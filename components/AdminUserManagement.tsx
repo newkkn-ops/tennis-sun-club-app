@@ -1083,26 +1083,6 @@ export default function AdminUserManagement({
                       </div>
                     </div>
 
-                    {/* 관리자모드 권한 부여 / 해제 전용 원클릭 버튼 */}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleQuickRoleChange(u, u.role === 'admin' ? 'member' : 'admin')
-                      }
-                      className={`w-full py-2 px-3 rounded-xl font-black text-[11px] transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm ${
-                        u.role === 'admin'
-                          ? 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700'
-                          : 'bg-gradient-to-r from-amber-500/20 via-red-500/20 to-orange-500/20 hover:from-amber-500/35 hover:to-red-500/35 text-amber-300 border border-amber-500/45'
-                      }`}
-                    >
-                      <span>{u.role === 'admin' ? '👤' : '👑'}</span>
-                      <span>
-                        {u.role === 'admin'
-                          ? '관리자모드 권한 해제 (일반회원 전환)'
-                          : '관리자모드 권한 부여'}
-                      </span>
-                    </button>
-
                     {/* 하단: [회원정보 수정] 버튼 & [회원가입 취소(탈퇴)] 버튼 */}
                     <div className="flex gap-2">
                       <button
