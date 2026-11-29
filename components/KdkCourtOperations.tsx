@@ -432,15 +432,8 @@ export default function KdkCourtOperations({
 
   // 현재 선택된 코트 탭 번호
   const [selectedCourtNum, setSelectedCourtNum] = useState<number>(1);
-  // 코트별 출전 선수 상태 관리 아코디언 펼침/접힘 상태: Record<courtNumber, boolean> (기본값: false, 개별 토글 가능)
-  const [courtStatusAccordion, setCourtStatusAccordion] = useState<Record<number, boolean>>({});
-
-  const toggleCourtStatusAccordion = (courtNum: number) => {
-    setCourtStatusAccordion((prev) => ({
-      ...prev,
-      [courtNum]: !prev[courtNum],
-    }));
-  };
+  // 활성 코트의 출전 선수 상태 관리 패널 펼침/접힘 상태 (기본값: true 또는 코트 버튼 클릭 시 유지)
+  const [showActiveCourtPlayerStatus, setShowActiveCourtPlayerStatus] = useState<boolean>(true);
 
   // 코트별 임의 선수 추가 폼 상태 (이름 + 등급 + 구력 + 나이)
   const [guestName, setGuestName] = useState<string>('');
@@ -2407,13 +2400,13 @@ export default function KdkCourtOperations({
           </div>
 
           {/* ========================================================== */}
-          {/* [KDK_V2025 시트 스타일] 상단 라운드/게임별 대진표 */}
+          {/* [KDK 시트 스타일] 상단 라운드/게임별 대진표 */}
           {/* ========================================================== */}
           <div className="bg-slate-900 border border-emerald-500/35 rounded-2xl p-4 shadow-xl space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
-                  <span>📅</span> KDK_V2025 라운드/게임별 대진표 ({activeCourt.courtNumber}번 코트)
+                  <span>📅</span> KDK 라운드/게임별 대진표 ({activeCourt.courtNumber}번 코트)
                 </span>
                 <span className="text-[10px] text-slate-400">
                   (총 {activeCourt.games.length}경기 · 완료 {completedGamesCount}경기)
@@ -2432,7 +2425,7 @@ export default function KdkCourtOperations({
               </div>
             </div>
 
-            {/* KDK_V2025 라운드별 경기 카드 / 테이블 그리드 */}
+            {/* KDK 라운드별 경기 카드 / 테이블 그리드 */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {activeCourt.games.map((g) => {
                 const isCurrentLive = !g.completed && currentPlayingGame && currentPlayingGame.id === g.id;
@@ -2939,13 +2932,13 @@ export default function KdkCourtOperations({
             </div>
 
             {/* ========================================================== */}
-            {/* [KDK_V2025 시트 하단 전용 양식] 개인별 라운드 기록표 */}
+            {/* [KDK 시트 하단 전용 양식] 개인별 라운드 기록표 */}
             {/* 번호/시드 | 이름 | 1round ~ Nround | 승수 | 게임 득 | 게임 실 | 득실차 | 순위 */}
             {/* ========================================================== */}
             <div className="pt-3 border-t border-slate-800/80 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
-                  <span>📊</span> KDK_V2025 개인별 라운드 종합 기록표 (5단계 순위 산정 기준 실시간 집계)
+                  <span>📊</span> KDK 개인별 라운드 종합 기록표 (5단계 순위 산정 기준 실시간 집계)
                 </span>
                 <span className="text-[10px] text-slate-400">
                   선택 게임 수({activeCourt.minGamesPerPlayer}G) 기준 동적 라운드 표시

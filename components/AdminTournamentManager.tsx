@@ -1567,7 +1567,7 @@ export default function AdminTournamentManager({
                   <span>🎯</span> 참여선수 1인당 게임 수 선택 (최소 2게임 ~ 최대 6게임)
                 </span>
                 <span className="text-[10px] text-amber-300 font-bold bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20">
-                  선택: 인당 {minGamesPerPlayer}게임 (V2025 표준)
+                  선택: 인당 {minGamesPerPlayer}게임 (KDK 표준)
                 </span>
               </div>
               <p className="text-[11px] text-slate-300 leading-relaxed">
@@ -2247,7 +2247,7 @@ export default function AdminTournamentManager({
                     </span>
                   </button>
                   <p className="text-[10px] text-center text-slate-400">
-                    💡 각 그룹에 배정된 선수를 기준으로 V2025 표준 파트너 순환 대진표가 자동 편성되며, 경기 진행 중 관리자가 지정한 코트로 자동 투입됩니다.
+                    💡 각 그룹에 배정된 선수를 기준으로 KDK 표준 파트너 순환 대진표가 자동 편성되며, 경기 진행 중 관리자가 지정한 코트로 자동 투입됩니다.
                   </p>
                 </div>
               </div>

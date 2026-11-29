@@ -203,7 +203,7 @@ export default function KdkOverallScheduleBoard({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-1 rounded-xl text-xs font-black bg-emerald-400 text-slate-950 shadow-sm flex items-center gap-1">
-              <span>🎾</span> KDK_V2025
+              <span>🎾</span> KDK
             </span>
             <h2 className="text-sm sm:text-base font-black text-emerald-300">
               전체 게임현황 · KDK 라운드 기록표
@@ -276,13 +276,13 @@ export default function KdkOverallScheduleBoard({
       </div>
 
       {/* ---------------------------------------------------- */}
-      {/* 2. 상단: 전체 게임현황 (KDK_V2025 대진 순서표) */}
+      {/* 2. 상단: 전체 게임현황 (KDK 대진 순서표) */}
       {/* ---------------------------------------------------- */}
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 shadow-xl space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
           <div className="flex items-center gap-1.5">
             <span className="text-sm font-black text-amber-400 flex items-center gap-1">
-              <span>📅</span> KDK_V2025 전체 게임 대진 순서표
+              <span>📅</span> KDK 전체 게임 대진 순서표
             </span>
             <span className="text-[10px] text-slate-400">
               ({filteredMatches.length}경기 표시됨)
@@ -508,12 +508,12 @@ export default function KdkOverallScheduleBoard({
       </div>
 
       {/* ---------------------------------------------------- */}
-      {/* 3. 하단: KDK_V2025 개인별 라운드 기록표 및 순위표 */}
+      {/* 3. 하단: KDK 개인별 라운드 기록표 및 순위표 */}
       {/* ---------------------------------------------------- */}
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 shadow-xl space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-800 pb-2">
           <span className="text-sm font-black text-emerald-300 flex items-center gap-1.5">
-            <span>📊</span> KDK_V2025 개인별 라운드 종합 기록표 & 순위표
+            <span>📊</span> KDK 개인별 라운드 종합 기록표 & 순위표
           </span>
           <span className="text-[10px] text-slate-400">
             총 {totalPlayersCount}명 선수 순위 실시간 자동 집계

@@ -560,7 +560,7 @@ export default function TennisApp() {
   // 진행중 대회 수정 모달 상태 (선수 추가, 그룹/코트 재조정)
   const [showEditTourModal, setShowEditTourModal] = useState<boolean>(false);
   const [editingTournamentRecord, setEditingTournamentRecord] = useState<TournamentRecord | null>(null);
-  // 전체 게임현황 및 KDK_V2025 기록표 전용 공용 모달 상태 (회원/관리자 공용)
+  // 전체 게임현황 및 KDK 기록표 전용 공용 모달 상태 (회원/관리자 공용)
   const [showKdkOverallBoard, setShowKdkOverallBoard] = useState<boolean>(false);
   const [newTourName, setNewTourName] = useState<string>('');
   const [newTourDate, setNewTourDate] = useState<string>(() => {
@@ -3614,7 +3614,7 @@ export default function TennisApp() {
                         </div>
                       </div>
 
-                      {/* 2. 경기종료 전 '다음 대기 선수(NEXT)' 미리보기 박스 (KDK_V2025 대진 순서표 실시간 연동) */}
+                      {/* 2. 경기종료 전 '다음 대기 선수(NEXT)' 미리보기 박스 (KDK 대진 순서표 실시간 연동) */}
                       {(() => {
                         // kdkStorageVersion을 키로 참조하여 실시간 동적 재렌더링
                         const _ver = kdkStorageVersion;
@@ -5771,7 +5771,7 @@ export default function TennisApp() {
       )}
 
       {/* ======================================================== */}
-      {/* [모달 4]: 관리자·회원 공용 전체 게임현황 & KDK_V2025 기록표 모달 */}
+      {/* [모달 4]: 관리자·회원 공용 전체 게임현황 & KDK 기록표 모달 */}
       {/* ======================================================== */}
       {showKdkOverallBoard && (
         <div className="fixed inset-0 z-[110] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
