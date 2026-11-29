@@ -2068,336 +2068,294 @@ export default function KdkCourtOperations({
           )}
 
           {/* ========================================================== */}
-          {/* 🌟 [코트별 출전 선수 상태 관리 아코디언]: 개별 접기/펼치기 & 해당 코트 연결 그룹 전체 선수 표시 */}
+          {/* 🌟 [선택된 코트 출전 선수 상태 관리]: 코트 선택 버튼과 직결된 상시 패널/아코디언 */}
           {/* ========================================================== */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-                <span>👥</span> 코트별 출전 선수 상태 관리 (배정 그룹 전체 선수 · 휴식 · 대타 · 기권)
-              </span>
-              <span className="text-[10px] text-slate-400">
-                코트 클릭 시 펼침 / 해당 코트 연결 그룹 소속 선수 전체 노출
-              </span>
-            </div>
+          {activeCourt && (() => {
+            const cNum = activeCourt.courtNumber;
 
-            {kdkCourts.map((courtItem) => {
-              const cNum = courtItem.courtNumber;
-              const isExpanded = Boolean(courtStatusAccordion[cNum]);
+            // 1. 해당 코트에 연결된 그룹 매핑 조회 (localStorage 및 실시간 매핑)
+            let activeGroupCourtMap: Record<string, number[]> = {};
+            try {
+              const rawGroupMap = localStorage.getItem('sun_tennis_group_courts');
+              if (rawGroupMap) activeGroupCourtMap = JSON.parse(rawGroupMap);
+            } catch {}
 
-              // 1. 해당 코트에 연결된 그룹 매핑 조회 (localStorage 및 실시간 매핑)
-              let activeGroupCourtMap: Record<string, number[]> = {};
-              try {
-                const rawGroupMap = localStorage.getItem('sun_tennis_group_courts');
-                if (rawGroupMap) activeGroupCourtMap = JSON.parse(rawGroupMap);
-              } catch {}
+            const linkedGroupNames = Object.entries(activeGroupCourtMap)
+              .filter(([_, courtList]) => Array.isArray(courtList) && courtList.includes(cNum))
+              .map(([gName]) => gName);
 
-              const linkedGroupNames = Object.entries(activeGroupCourtMap)
-                .filter(([_, courtList]) => Array.isArray(courtList) && courtList.includes(cNum))
-                .map(([gName]) => gName);
+            // 2. 연결된 그룹의 전체 선수 ID 수집
+            let linkedGroupPlayerIds = new Set<string>();
+            try {
+              const rawHistory = localStorage.getItem('sun_tennis_tournament_history');
+              if (rawHistory) {
+                const hist = JSON.parse(rawHistory);
+                if (Array.isArray(hist) && hist.length > 0) {
+                  const curT = hist[0];
+                  if (Array.isArray(curT?.groups)) {
+                    curT.groups.forEach((g: any) => {
+                      if (linkedGroupNames.includes(g.groupName) && Array.isArray(g.playerIds)) {
+                        g.playerIds.forEach((pid: string) => linkedGroupPlayerIds.add(pid));
+                      }
+                    });
+                  }
+                }
+              }
+            } catch {}
 
-              // 2. 연결된 그룹의 전체 선수 ID 수집
-              let linkedGroupPlayerIds = new Set<string>();
-              try {
-                const rawHistory = localStorage.getItem('sun_tennis_tournament_history');
-                if (rawHistory) {
-                  const hist = JSON.parse(rawHistory);
-                  if (Array.isArray(hist) && hist.length > 0) {
-                    const curT = hist[0];
-                    if (Array.isArray(curT?.groups)) {
-                      curT.groups.forEach((g: any) => {
-                        if (linkedGroupNames.includes(g.groupName) && Array.isArray(g.playerIds)) {
-                          g.playerIds.forEach((pid: string) => linkedGroupPlayerIds.add(pid));
-                        }
-                      });
+            // 3. 해당 코트 연결 그룹 선수 전체 목록 추출
+            const groupPlayersMap = new Map<string, Player>();
+
+            // 1) 기본: 코트에 직접 배정된 선수들
+            activeCourt.players.forEach((p) => {
+              groupPlayersMap.set(p.id, p);
+            });
+
+            // 2) 연결된 그룹이 있으면 해당 그룹 선수 추가 (다른 코트 선수 또는 풀에서 탐색)
+            if (linkedGroupPlayerIds.size > 0) {
+              linkedGroupPlayerIds.forEach((pid) => {
+                if (!groupPlayersMap.has(pid)) {
+                  for (const oc of kdkCourts) {
+                    const found = oc.players.find((p) => p.id === pid);
+                    if (found) {
+                      groupPlayersMap.set(pid, found);
+                      break;
+                    }
+                  }
+                  if (!groupPlayersMap.has(pid)) {
+                    const poolFound = playerPool.find((p) => p.id === pid);
+                    if (poolFound) {
+                      groupPlayersMap.set(pid, poolFound);
                     }
                   }
                 }
-              } catch {}
-
-              // 3. 해당 코트 연결 그룹 선수 전체 목록 추출
-              const groupPlayersMap = new Map<string, Player>();
-
-              // 1) 기본: 코트에 직접 배정된 선수들
-              courtItem.players.forEach((p) => {
-                groupPlayersMap.set(p.id, p);
               });
-
-              // 2) 연결된 그룹이 있으면 해당 그룹 선수 추가 (다른 코트 선수 또는 풀에서 탐색)
-              if (linkedGroupPlayerIds.size > 0) {
-                linkedGroupPlayerIds.forEach((pid) => {
-                  if (!groupPlayersMap.has(pid)) {
-                    // 전체 코트에서 먼저 검색
-                    for (const oc of kdkCourts) {
-                      const found = oc.players.find((p) => p.id === pid);
-                      if (found) {
-                        groupPlayersMap.set(pid, found);
-                        break;
+            } else if (linkedGroupNames.length > 0) {
+              kdkCourts.forEach((oc) => {
+                (oc.games || []).forEach((g: any) => {
+                  const rName = g.roundName || g.id || '';
+                  if (linkedGroupNames.some((gn) => rName.includes(gn))) {
+                    [...g.teamA, ...g.teamB].forEach((p: Player) => {
+                      if (p && p.id && !groupPlayersMap.has(p.id)) {
+                        groupPlayersMap.set(p.id, p);
                       }
-                    }
-                    // 코트에 없으면 전체 playerPool에서 검색
-                    if (!groupPlayersMap.has(pid)) {
-                      const poolFound = playerPool.find((p) => p.id === pid);
-                      if (poolFound) {
-                        groupPlayersMap.set(pid, poolFound);
-                      }
-                    }
+                    });
                   }
                 });
-              } else if (linkedGroupNames.length > 0) {
-                // 그룹 이름은 연결되었으나 그룹 내 선수 ID가 저장 안 된 경우:
-                // 해당 그룹 경기에 참여한 모든 선수를 찾아 추가
-                kdkCourts.forEach((oc) => {
-                  (oc.games || []).forEach((g: any) => {
-                    const rName = g.roundName || g.id || '';
-                    if (linkedGroupNames.some((gn) => rName.includes(gn))) {
-                      [...g.teamA, ...g.teamB].forEach((p: Player) => {
-                        if (p && p.id && !groupPlayersMap.has(p.id)) {
-                          groupPlayersMap.set(p.id, p);
-                        }
-                      });
-                    }
-                  });
-                });
-              }
+              });
+            }
 
-              const displayPlayers = Array.from(groupPlayersMap.values());
+            const displayPlayers = Array.from(groupPlayersMap.values());
 
-              // 통계 카운트 (연결 그룹 전체 선수 기준)
-              const restingCount = displayPlayers.filter((p) => p.isResting && !p.isWithdrawn).length;
-              const withdrawnCount = displayPlayers.filter((p) => p.isWithdrawn).length;
-              const subCount = displayPlayers.filter((p) => p.isSubstitute).length;
+            // 통계 카운트 (연결 그룹 전체 선수 기준)
+            const restingCount = displayPlayers.filter((p) => p.isResting && !p.isWithdrawn).length;
+            const withdrawnCount = displayPlayers.filter((p) => p.isWithdrawn).length;
+            const subCount = displayPlayers.filter((p) => p.isSubstitute).length;
 
-              // 실시간 경기/대기 상태 판별을 위한 매치 정보 수집
-              const currentCourtPlaying = !courtItem.games.find((g) => g.completed === false)?.completed
-                ? courtItem.games.find((g) => !g.completed && !g.isDeferred)
-                : null;
-
-              return (
-                <div
-                  key={cNum}
-                  className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-md transition"
-                >
-                  {/* 코트 아코디언 헤더 바 (한 줄 깔끔한 정보 요약 & 화살표) */}
-                  <button
-                    type="button"
-                    onClick={() => toggleCourtStatusAccordion(cNum)}
-                    className="w-full p-3 flex items-center justify-between gap-2 text-left bg-slate-900/90 hover:bg-slate-850 cursor-pointer transition select-none"
-                  >
-                    <div className="flex items-center gap-2 flex-wrap min-w-0">
-                      <span className="text-xs font-black text-white flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-                        {cNum}번 코트
+            return (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg transition-all space-y-3 p-3.5 sm:p-4">
+                {/* 상단 요약 바 & [👥 배정 그룹 선수 상태 관리 열기/접기] 토글 버튼 */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5">
+                      <span>👥</span> {cNum}번 코트 선수 상태 관리
+                    </span>
+                    {linkedGroupNames.length > 0 && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 font-black border border-emerald-500/30">
+                        {linkedGroupNames.join(', ')}
                       </span>
-
-                      {/* 연결된 그룹 태그 */}
-                      {linkedGroupNames.length > 0 ? (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 font-black border border-emerald-500/30 shrink-0">
-                          {linkedGroupNames.join(', ')}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-bold shrink-0">
-                          전체 배정
-                        </span>
-                      )}
-
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold shrink-0">
-                        그룹 소속 {displayPlayers.length}명
+                    )}
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold border border-slate-700">
+                      총 {displayPlayers.length}명
+                    </span>
+                    {restingCount > 0 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-950/80 text-amber-400 border border-amber-500/40">
+                        휴식 {restingCount}명
                       </span>
-
-                      {/* 상태 요약 배지 */}
-                      {restingCount > 0 && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-black shrink-0">
-                          ☕ 휴식 {restingCount}명
-                        </span>
-                      )}
-                      {withdrawnCount > 0 && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 font-black shrink-0">
-                          🚫 기권 {withdrawnCount}명
-                        </span>
-                      )}
-                      {subCount > 0 && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold shrink-0">
-                          대타 {subCount}명
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0 text-slate-400">
-                      <span className="text-[10px] font-bold">
-                        {isExpanded ? '접기' : '펼치기'}
+                    )}
+                    {withdrawnCount > 0 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-950/80 text-red-400 border border-red-500/40">
+                        기권 {withdrawnCount}명
                       </span>
-                      <span className="text-xs font-black text-amber-400">
-                        {isExpanded ? '▲' : '▼'}
+                    )}
+                    {subCount > 0 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-950/80 text-purple-400 border border-purple-500/40">
+                        대타 {subCount}명
                       </span>
-                    </div>
-                  </button>
+                    )}
+                  </div>
 
-                  {/* 아코디언 내부: 모바일 최적화 100% 폭 행(Row) 리스트 */}
-                  {isExpanded && (
-                    <div className="p-3 border-t border-slate-800 bg-slate-950/80 space-y-2">
-                      <div className="text-[10px] text-slate-400 flex items-center justify-between pb-1 flex-wrap gap-1">
-                        <span>
-                          {linkedGroupNames.length > 0 ? `[${linkedGroupNames.join(', ')}] 소속 전체 선수` : '코트 참여 선수'} (부수 / 현재 상태)
-                        </span>
-                        <span>휴식 토글 · 대타/기권 관리</span>
-                      </div>
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => setShowActiveCourtPlayerStatus(!showActiveCourtPlayerStatus)}
+                      className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-750 text-amber-300 border border-amber-500/30 transition-colors flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>👥 배정 그룹 선수 상태 관리</span>
+                      <span>{showActiveCourtPlayerStatus ? '접기 ▲' : '열기 ▼'}</span>
+                    </button>
+                  </div>
+                </div>
 
-                      <div className="space-y-1.5">
-                        {displayPlayers.map((p) => {
-                          const isResting = Boolean(p.isResting);
-                          const isWithdrawn = Boolean(p.isWithdrawn);
-                          const isSub = Boolean(p.isSubstitute);
+                {/* 상태 관리 본문 (열렸을 때 노출) */}
+                {showActiveCourtPlayerStatus && (
+                  <div className="space-y-2 pt-1">
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      💡 <strong>휴식 설정 시</strong>: 해당 선수가 포함된 다음 대기 경기만 자동 후순위로 밀리고, 정상 대기 선수의 경기가 먼저 배정됩니다. <br className="hidden sm:inline" />
+                      💡 <strong>대타/기권 설정 시</strong>: 과거 완료 경기 및 점수는 안전하게 보존되며, 이후 대기 경기만 대타 선수로 교체 투입됩니다.
+                    </p>
 
-                          // 실시간 코트 경기중 여부 판별 (현재 코트 또는 다른 코트에서 플레이 중인지)
-                          let isCurrentlyPlaying = false;
-                          let playingCourtNum = 0;
-                          for (const oc of kdkCourts) {
-                            const liveMatch = (oc.games || []).find((g) => !g.completed && !g.isDeferred);
-                            if (liveMatch && [...liveMatch.teamA, ...liveMatch.teamB].some((mp) => mp.id === p.id)) {
-                              isCurrentlyPlaying = true;
-                              playingCourtNum = oc.courtNumber;
-                              break;
-                            }
+                    <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-1 custom-scrollbar">
+                      {displayPlayers.map((p) => {
+                        const isResting = Boolean(p.isResting);
+                        const isWithdrawn = Boolean(p.isWithdrawn);
+                        const isSub = Boolean(p.isSubstitute);
+
+                        // 실시간 코트 경기중 여부 판별
+                        let isCurrentlyPlaying = false;
+                        let playingCourtNum = 0;
+                        for (const oc of kdkCourts) {
+                          const liveMatch = (oc.games || []).find((g) => !g.completed && !g.isDeferred);
+                          if (liveMatch && [...liveMatch.teamA, ...liveMatch.teamB].some((mp) => mp.id === p.id)) {
+                            isCurrentlyPlaying = true;
+                            playingCourtNum = oc.courtNumber;
+                            break;
                           }
+                        }
 
-                          return (
-                            <div
-                              key={p.id}
-                              className={`w-full p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition ${
-                                isWithdrawn
-                                  ? 'bg-rose-950/20 border-rose-900/50 text-slate-400 opacity-75'
-                                  : isResting
-                                  ? 'bg-amber-950/30 border-amber-500/40 text-amber-200'
-                                  : isCurrentlyPlaying
-                                  ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
-                                  : isSub
-                                  ? 'bg-sky-950/40 border-sky-500/40 text-sky-200'
-                                  : 'bg-slate-900/90 border-slate-800 text-slate-200'
-                              }`}
-                            >
-                              {/* 좌측 선수 정보: 부수 / 이름 / 상태 배지 (줄바꿈/세로깨짐 방지: whitespace-nowrap shrink-0) */}
-                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-bold whitespace-nowrap shrink-0 border border-slate-700/60">
-                                  {p.grade}
+                        return (
+                          <div
+                            key={p.id}
+                            className={`w-full p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition ${
+                              isWithdrawn
+                                ? 'bg-rose-950/20 border-rose-900/50 text-slate-400 opacity-75'
+                                : isResting
+                                ? 'bg-amber-950/30 border-amber-500/40 text-amber-200'
+                                : isCurrentlyPlaying
+                                ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
+                                : isSub
+                                ? 'bg-sky-950/40 border-sky-500/40 text-sky-200'
+                                : 'bg-slate-900/90 border-slate-800 text-slate-200'
+                            }`}
+                          >
+                            {/* 좌측 선수 정보: 부수 / 이름 / 상태 배지 */}
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-bold whitespace-nowrap shrink-0 border border-slate-700/60">
+                                {p.grade}
+                              </span>
+                              <span className="font-bold text-xs text-white truncate min-w-0 flex-1">
+                                {p.name}
+                              </span>
+
+                              {/* 현재 상태 배지: 경기중 / 대기중 / 휴식중 / 기권 / 대타 */}
+                              {isWithdrawn ? (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-600 text-white font-black whitespace-nowrap shrink-0 shadow-sm">
+                                  기권
                                 </span>
-                                <span className="font-bold text-xs text-white truncate min-w-0 flex-1">
-                                  {p.name}
+                              ) : isResting ? (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black whitespace-nowrap shrink-0 shadow-sm animate-pulse">
+                                  휴식중
                                 </span>
+                              ) : isCurrentlyPlaying ? (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-black whitespace-nowrap shrink-0 shadow-sm flex items-center gap-0.5">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-slate-950 animate-ping"></span>
+                                  {playingCourtNum === cNum ? '경기중' : `${playingCourtNum}코트 경기중`}
+                                </span>
+                              ) : (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold whitespace-nowrap shrink-0 border border-slate-700">
+                                  대기중
+                                </span>
+                              )}
 
-                                {/* 현재 상태 배지: 경기중 / 대기중 / 휴식중 / 기권 / 대타 */}
-                                {isWithdrawn ? (
-                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-600 text-white font-black whitespace-nowrap shrink-0 shadow-sm">
-                                    기권
-                                  </span>
-                                ) : isResting ? (
-                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black whitespace-nowrap shrink-0 shadow-sm animate-pulse">
-                                    휴식중
-                                  </span>
-                                ) : isCurrentlyPlaying ? (
-                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-black whitespace-nowrap shrink-0 shadow-sm flex items-center gap-0.5">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-slate-950 animate-ping"></span>
-                                    {playingCourtNum === cNum ? '경기중' : `${playingCourtNum}코트 경기중`}
-                                  </span>
-                                ) : (
-                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold whitespace-nowrap shrink-0 border border-slate-700">
-                                    대기중
-                                  </span>
-                                )}
-
-                                {isSub && (
-                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold whitespace-nowrap shrink-0">
-                                    대타
-                                  </span>
-                                )}
-                              </div>
-
-                              {/* 우측 액션 버튼: 모바일 최소 터치 높이 h-9 확보 & 충분한 간격 */}
-                              {isAdmin && !isLocked && (
-                                <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto w-full sm:w-auto">
-                                  {isWithdrawn ? (
-                                    /* 기권 상태일 때: 복귀 버튼과 대타 투입 버튼 제공 */
-                                    <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRestoreWithdrawnPlayer(cNum, p.id)}
-                                        className="h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm transition flex items-center justify-center gap-1 cursor-pointer"
-                                        title="기권 해제 및 출전 대기 명단 복귀"
-                                      >
-                                        <span>▶</span>
-                                        <span className="whitespace-nowrap">복귀</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setSubstituteModalState({
-                                            isOpen: true,
-                                            courtNum: cNum,
-                                            originalPlayer: p,
-                                          });
-                                          setSelectedSubPlayerId('');
-                                          setSubActionType('SUBSTITUTE');
-                                        }}
-                                        className="h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 transition flex items-center justify-center gap-1 cursor-pointer"
-                                        title="기권한 선수를 대신할 대타 선수 지정"
-                                      >
-                                        <span>👤</span>
-                                        <span className="whitespace-nowrap">대타</span>
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    /* 출전 가능 또는 휴식 상태 */
-                                    <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                                      {/* [⏸️ 휴식] / [▶ 복귀] 토글 버튼 */}
-                                      <button
-                                        type="button"
-                                        onClick={() => handleTogglePlayerResting(cNum, p.id)}
-                                        className={`h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-black border transition flex items-center justify-center gap-1 cursor-pointer active:scale-95 ${
-                                          isResting
-                                            ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm hover:bg-emerald-400 ring-2 ring-emerald-400/40'
-                                            : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border-amber-500/40'
-                                        }`}
-                                        title={
-                                          isResting
-                                            ? '휴식 해제 및 정상 순번 대기열 복귀'
-                                            : '선수 휴식 설정 (이 선수 포함 대기경기만 뒤로 밀림)'
-                                        }
-                                      >
-                                        <span>{isResting ? '▶' : '⏸️'}</span>
-                                        <span className="whitespace-nowrap">{isResting ? '복귀' : '휴식'}</span>
-                                      </button>
-
-                                      {/* [🔄 대타/기권] 모달 오픈 버튼 */}
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setSubstituteModalState({
-                                            isOpen: true,
-                                            courtNum: cNum,
-                                            originalPlayer: p,
-                                          });
-                                          setSelectedSubPlayerId('');
-                                          setSubActionType('SUBSTITUTE');
-                                        }}
-                                        className="h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-rose-300 border border-rose-500/35 transition flex items-center justify-center gap-1 cursor-pointer active:scale-95"
-                                        title="부상/이탈 시 대타 기용 또는 기권 처리"
-                                      >
-                                        <span>🔄</span>
-                                        <span className="whitespace-nowrap">대타/기권</span>
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
+                              {isSub && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold whitespace-nowrap shrink-0">
+                                  대타
+                                </span>
                               )}
                             </div>
-                          );
-                        })}
-                      </div>
+
+                            {/* 우측 액션 버튼: 모바일 최소 터치 높이 h-9 확보 */}
+                            {isAdmin && !isLocked && (
+                              <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto w-full sm:w-auto">
+                                {isWithdrawn ? (
+                                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRestoreWithdrawnPlayer(cNum, p.id)}
+                                      className="h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm transition flex items-center justify-center gap-1 cursor-pointer"
+                                      title="기권 해제 및 출전 대기 명단 복귀"
+                                    >
+                                      <span>▶</span>
+                                      <span className="whitespace-nowrap">복귀</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSubstituteModalState({
+                                          isOpen: true,
+                                          courtNum: cNum,
+                                          originalPlayer: p,
+                                        });
+                                        setSelectedSubPlayerId('');
+                                        setSubActionType('SUBSTITUTE');
+                                      }}
+                                      className="h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 transition flex items-center justify-center gap-1 cursor-pointer"
+                                      title="기권한 선수를 대신할 대타 선수 지정"
+                                    >
+                                      <span>👤</span>
+                                      <span className="whitespace-nowrap">대타</span>
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleTogglePlayerResting(cNum, p.id)}
+                                      className={`h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-black border transition flex items-center justify-center gap-1 cursor-pointer active:scale-95 ${
+                                        isResting
+                                          ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm hover:bg-emerald-400 ring-2 ring-emerald-400/40'
+                                          : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border-amber-500/40'
+                                      }`}
+                                      title={
+                                        isResting
+                                          ? '휴식 해제 및 정상 순번 대기열 복귀'
+                                          : '선수 휴식 설정 (이 선수 포함 대기경기만 뒤로 밀림)'
+                                      }
+                                    >
+                                      <span>{isResting ? '▶' : '⏸️'}</span>
+                                      <span className="whitespace-nowrap">{isResting ? '복귀' : '휴식'}</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSubstituteModalState({
+                                          isOpen: true,
+                                          courtNum: cNum,
+                                          originalPlayer: p,
+                                        });
+                                        setSelectedSubPlayerId('');
+                                        setSubActionType('SUBSTITUTE');
+                                      }}
+                                      className="h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-rose-300 border border-rose-500/35 transition flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                                      title="부상/이탈 시 대타 기용 또는 기권 처리"
+                                    >
+                                      <span>🔄</span>
+                                      <span className="whitespace-nowrap">대타/기권</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* ========================================================== */}
           {/* [KDK 시트 스타일] 상단 라운드/게임별 대진표 */}
