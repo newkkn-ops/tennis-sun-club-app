@@ -3142,8 +3142,8 @@ export default function TennisApp() {
 
           {/* 메인 탭 컨텐츠 영역 */}
           <div className="p-4 space-y-4 flex-1">
-            {/* 🔒 종료된 대회 잠금(Read-Only) 안내 배너 (모든 탭 공통 상단 표시) */}
-            {isTournamentLocked && (
+            {/* 🔒 종료된 대회 잠금(Read-Only) 안내 배너 (개인 전적/프로필 조회용인 VIP 마이페이지 탭에서는 제외) */}
+            {isTournamentLocked && activeTab !== 'mypage' && (
               <div className="bg-gradient-to-r from-rose-950/90 via-slate-900 to-amber-950/80 border border-rose-500/50 rounded-2xl p-3.5 shadow-xl flex items-center gap-3">
                 <span className="text-2xl shrink-0">🔒</span>
                 <div className="flex-1 min-w-0">
