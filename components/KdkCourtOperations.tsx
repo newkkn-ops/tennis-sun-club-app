@@ -152,6 +152,35 @@ function rebuildGamesForCourt(
   return { gameCount: games.length, games };
 }
 
+/**
+ * 선수의 이름을 5글자 이내로 정제하고 나이(예: '나지환 39세')만 깔끔하게 반환하는 헬퍼 함수
+ * - '테스트_' 접두사 및 끝자리 숫자 제거
+ * - 5글자 초과 시 말줄임표(...) 처리
+ * - 나이(세) 표기 결합
+ */
+function formatShortPlayerLabel(player: Player | { name: string; age?: number; birthDate?: string }): string {
+  if (!player) return '';
+  let rawName = (player.name || '').trim();
+  // 1. 접두사 '테스트_' 제거
+  rawName = rawName.replace(/^테스트_/, '');
+  // 2. 이름 끝의 1~3자리 숫자 제거 (예: 나지환01 -> 나지환, 김철수39 -> 김철수)
+  rawName = rawName.replace(/\d+$/, '').trim();
+  // 이름이 비어있다면 원본 사용
+  if (!rawName) rawName = (player.name || '').trim();
+  // 3. 5글자 초과 시 말줄임표(...) 처리
+  const displayName = rawName.length > 5 ? `${rawName.slice(0, 5)}…` : rawName;
+  // 4. 나이 계산
+  const age = resolvePlayerAge(player, 40);
+  return `${displayName} ${age}세`;
+}
+
+/**
+ * 2인 복식 파트너 조합을 '나지환 39세 / 배소율 24세' 형태로 간결하게 반환하는 헬퍼
+ */
+function formatTeamPairLabel(p1: Player, p2: Player): string {
+  return `${formatShortPlayerLabel(p1)} / ${formatShortPlayerLabel(p2)}`;
+}
+
 const KDK_COURTS_STORAGE_KEY = 'sun_tennis_kdk_courts_v3';
 const KDK_POOL_STORAGE_KEY = 'sun_tennis_kdk_pool_v3';
 const KDK_SYNC_EVENT = 'sun-tennis-kdk-sync';
@@ -2432,7 +2461,7 @@ export default function KdkCourtOperations({
                 return (
                   <div
                     key={g.id}
-                    className={`rounded-xl border p-3 transition ${
+                    className={`rounded-xl border p-3 transition overflow-hidden min-w-0 ${
                       isCurrentLive
                         ? 'bg-gradient-to-r from-emerald-950/60 via-slate-950 to-slate-950 border-emerald-400 shadow-lg ring-1 ring-emerald-400/40'
                         : g.completed
@@ -2456,29 +2485,27 @@ export default function KdkCourtOperations({
                     </div>
 
                     {/* 중단: Team A vs Team B 매치업 및 점수 */}
-                    <div className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="py-2 flex items-center justify-between gap-1.5 text-xs min-w-0">
                       {/* Team A */}
-                      <div className="flex-1 min-w-0">
+                      <div className="flex-1 min-w-0 text-left">
                         <div className="text-[10px] font-black text-slate-400 mb-0.5">TEAM A</div>
-                        <div className="font-black text-emerald-300 truncate">
+                        <div className="font-black text-emerald-300 truncate" title={`${g.teamA[0].name} (${g.teamA[0].grade})`}>
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[0].id) && '🌟'}
-                          {g.teamA[0].name}
-                          <span className="text-[10px] text-slate-400 font-normal ml-1">({g.teamA[0].grade})</span>
+                          {formatShortPlayerLabel(g.teamA[0])}
                         </div>
-                        <div className="font-black text-emerald-300 truncate">
+                        <div className="font-black text-emerald-300 truncate" title={`${g.teamA[1].name} (${g.teamA[1].grade})`}>
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[1].id) && '🌟'}
-                          {g.teamA[1].name}
-                          <span className="text-[10px] text-slate-400 font-normal ml-1">({g.teamA[1].grade})</span>
+                          {formatShortPlayerLabel(g.teamA[1])}
                         </div>
                       </div>
 
                       {/* 점수 디스플레이 */}
-                      <div className="shrink-0 flex items-center gap-1.5 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800 text-center">
-                        <span className={`text-base font-black ${g.completed && g.scoreA > g.scoreB ? 'text-amber-300' : 'text-white'}`}>
+                      <div className="shrink-0 flex items-center gap-1 bg-slate-900 px-2 py-1 rounded-xl border border-slate-800 text-center">
+                        <span className={`text-sm sm:text-base font-black ${g.completed && g.scoreA > g.scoreB ? 'text-amber-300' : 'text-white'}`}>
                           {g.scoreA}
                         </span>
                         <span className="text-xs font-black text-slate-500">:</span>
-                        <span className={`text-base font-black ${g.completed && g.scoreB > g.scoreA ? 'text-amber-300' : 'text-white'}`}>
+                        <span className={`text-sm sm:text-base font-black ${g.completed && g.scoreB > g.scoreA ? 'text-amber-300' : 'text-white'}`}>
                           {g.scoreB}
                         </span>
                       </div>
@@ -2486,15 +2513,13 @@ export default function KdkCourtOperations({
                       {/* Team B */}
                       <div className="flex-1 min-w-0 text-right">
                         <div className="text-[10px] font-black text-slate-400 mb-0.5">TEAM B</div>
-                        <div className="font-black text-amber-300 truncate">
+                        <div className="font-black text-amber-300 truncate" title={`${g.teamB[0].name} (${g.teamB[0].grade})`}>
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[0].id) && '🌟'}
-                          {g.teamB[0].name}
-                          <span className="text-[10px] text-slate-400 font-normal ml-1">({g.teamB[0].grade})</span>
+                          {formatShortPlayerLabel(g.teamB[0])}
                         </div>
-                        <div className="font-black text-amber-300 truncate">
+                        <div className="font-black text-amber-300 truncate" title={`${g.teamB[1].name} (${g.teamB[1].grade})`}>
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[1].id) && '🌟'}
-                          {g.teamB[1].name}
-                          <span className="text-[10px] text-slate-400 font-normal ml-1">({g.teamB[1].grade})</span>
+                          {formatShortPlayerLabel(g.teamB[1])}
                         </div>
                       </div>
                     </div>
@@ -2502,8 +2527,8 @@ export default function KdkCourtOperations({
                     {/* 하단: 휴식/대기 인원 */}
                     {g.resting && g.resting.length > 0 && (
                       <div className="pt-1.5 border-t border-slate-800/60 text-[10px] text-slate-400 flex items-center gap-1.5 truncate">
-                        <span className="text-amber-300">☕ 휴식:</span>
-                        <span className="truncate">{g.resting.map((rp) => `${rp.name}(${rp.grade})`).join(', ')}</span>
+                        <span className="text-amber-300 shrink-0">☕ 휴식:</span>
+                        <span className="truncate">{g.resting.map((rp) => formatShortPlayerLabel(rp)).join(', ')}</span>
                       </div>
                     )}
                   </div>
@@ -2547,7 +2572,7 @@ export default function KdkCourtOperations({
 
             {currentPlayingGame ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                <div className="bg-slate-950 p-3 rounded-xl border border-emerald-500/40 space-y-1.5">
+                <div className="bg-slate-950 p-3 rounded-xl border border-emerald-500/40 space-y-1.5 min-w-0 overflow-hidden">
                   <div className="flex justify-between items-center">
                     <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-500 text-slate-950">
                       🔴 현재 코트 경기 중 (제 {currentPlayingGame.gameNumber} 게임)
@@ -2556,24 +2581,24 @@ export default function KdkCourtOperations({
                       {currentPlayingGame.scoreA} : {currentPlayingGame.scoreB}
                     </span>
                   </div>
-                  <p className="font-black text-white">
+                  <p className="font-black text-white truncate text-[11px] sm:text-xs">
                     <span className="text-emerald-300">
-                      {currentPlayingGame.teamA[0].name}/{currentPlayingGame.teamA[1].name}
+                      {formatTeamPairLabel(currentPlayingGame.teamA[0], currentPlayingGame.teamA[1])}
                     </span>
                     {' '}VS{' '}
                     <span className="text-amber-300">
-                      {currentPlayingGame.teamB[0].name}/{currentPlayingGame.teamB[1].name}
+                      {formatTeamPairLabel(currentPlayingGame.teamB[0], currentPlayingGame.teamB[1])}
                     </span>
                   </p>
                   {currentPlayingGame.resting && currentPlayingGame.resting.length > 0 && (
-                    <p className="text-[10px] text-amber-200">
-                      ☕ 현재 코트 대기(휴식) 선수:{' '}
-                      <strong>{currentPlayingGame.resting.map((rp) => rp.name).join(', ')}</strong>
+                    <p className="text-[10px] text-amber-200 truncate">
+                      ☕ 대기(휴식):{' '}
+                      <strong>{currentPlayingGame.resting.map((rp) => formatShortPlayerLabel(rp)).join(', ')}</strong>
                     </p>
                   )}
                 </div>
 
-                <div className="bg-slate-950 p-3 rounded-xl border border-amber-500/35 space-y-1.5">
+                <div className="bg-slate-950 p-3 rounded-xl border border-amber-500/35 space-y-1.5 min-w-0 overflow-hidden">
                   <div className="flex justify-between items-center">
                     <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30">
                       ⏳ 게임 종료 시 자동 투입 (다음 대기자)
@@ -2586,17 +2611,17 @@ export default function KdkCourtOperations({
                   </div>
                   {nextQueuedGame ? (
                     <>
-                      <p className="font-black text-white">
+                      <p className="font-black text-white truncate text-[11px] sm:text-xs">
                         <span className="text-emerald-300">
-                          {nextQueuedGame.teamA[0].name}/{nextQueuedGame.teamA[1].name}
+                          {formatTeamPairLabel(nextQueuedGame.teamA[0], nextQueuedGame.teamA[1])}
                         </span>
                         {' '}VS{' '}
                         <span className="text-amber-300">
-                          {nextQueuedGame.teamB[0].name}/{nextQueuedGame.teamB[1].name}
+                          {formatTeamPairLabel(nextQueuedGame.teamB[0], nextQueuedGame.teamB[1])}
                         </span>
                       </p>
-                      <p className="text-[10px] text-slate-400">
-                        현재 게임 종료 버튼을 누르면 위 대기자 조가 코트에 자동 연동됩니다.
+                      <p className="text-[10px] text-slate-400 truncate">
+                        게임 종료 버튼 클릭 시 위 대기자 조가 코트에 자동 투입됩니다.
                       </p>
                     </>
                   ) : (
@@ -2665,7 +2690,7 @@ export default function KdkCourtOperations({
                 return (
                   <div
                     key={g.id}
-                    className={`bg-slate-950 p-3 rounded-xl border space-y-2.5 ${
+                    className={`bg-slate-950 p-3 rounded-xl border space-y-2.5 min-w-0 overflow-hidden ${
                       g.completed
                         ? 'border-emerald-500/40 opacity-85'
                         : isCurrentLive
@@ -2674,21 +2699,21 @@ export default function KdkCourtOperations({
                     }`}
                   >
                     <div className="flex flex-wrap justify-between items-center gap-1.5">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="px-2 py-0.5 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/30 font-black text-[10px]">
+                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <span className="px-2 py-0.5 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/30 font-black text-[10px] shrink-0">
                           제 {g.gameNumber} 게임
                         </span>
                         {isCurrentLive && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px]">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px] shrink-0">
                             🔴 현재 코트 진행 중
                           </span>
                         )}
                         {isNextWaiting && (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 font-black text-[10px]">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 font-black text-[10px] shrink-0">
                             ⏳ 다음 대기 투입 예정
                           </span>
                         )}
-                        <span className="text-[10px] px-2 py-0.5 rounded-full font-extrabold border bg-slate-900 text-slate-300 border-slate-700">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-extrabold border bg-slate-900 text-slate-300 border-slate-700 shrink-0">
                           ⚖️ 종합전력 {g.teamAWeight} vs {g.teamBWeight}
                         </span>
                       </div>
@@ -2697,7 +2722,7 @@ export default function KdkCourtOperations({
                         <button
                           type="button"
                           onClick={() => handleToggleGameComplete(activeCourt.courtNumber, g.id)}
-                          className={`text-[10px] px-2.5 py-1 rounded-lg font-black border cursor-pointer transition ${
+                          className={`text-[10px] px-2.5 py-1 rounded-lg font-black border cursor-pointer transition shrink-0 whitespace-nowrap ${
                             g.completed
                               ? 'bg-emerald-500 text-slate-950 border-emerald-400'
                               : 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 border-amber-300 shadow-sm'
@@ -2707,7 +2732,7 @@ export default function KdkCourtOperations({
                         </button>
                       ) : (
                         <span
-                          className={`text-[10px] px-2 py-0.5 rounded-lg font-black ${
+                          className={`text-[10px] px-2 py-0.5 rounded-lg font-black shrink-0 whitespace-nowrap ${
                             g.completed
                               ? 'bg-emerald-500/20 text-emerald-300'
                               : isCurrentLive
@@ -2720,32 +2745,33 @@ export default function KdkCourtOperations({
                       )}
                     </div>
 
-                    <div className="flex justify-between items-center text-xs">
-                      <div className="flex-1 text-left">
-                        <p className="font-bold text-emerald-300 truncate">
+                    <div className="flex items-center justify-between gap-1.5 text-xs min-w-0">
+                      <div className="flex-1 min-w-0 text-left">
+                        <p className="font-bold text-emerald-300 truncate" title={`${g.teamA[0].name} / ${g.teamA[1].name}`}>
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[0].id) ? '🌟' : ''}
-                          {g.teamA[0].name} /{' '}
+                          {formatShortPlayerLabel(g.teamA[0])}
+                          <span className="text-slate-500 font-normal mx-0.5">/</span>
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[1].id) ? '🌟' : ''}
-                          {g.teamA[1].name}
+                          {formatShortPlayerLabel(g.teamA[1])}
                         </p>
-                        <span className="text-[9px] text-slate-400">
+                        <span className="text-[9px] text-slate-400 truncate block">
                           만 나이합 {ageSumA}세 ({ageA0}+{ageA1})
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5 mx-2 bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-800">
+                      <div className="shrink-0 flex items-center gap-1 mx-1 bg-slate-900 px-2 py-1 rounded-xl border border-slate-800">
                         {isAdmin && (
                           <button
                             type="button"
                             onClick={() =>
                               handleUpdateGameScore(activeCourt.courtNumber, g.id, -1, 0)
                             }
-                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-black cursor-pointer"
+                            className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
                           >
                             -
                           </button>
                         )}
-                        <span className="text-base font-black text-white w-5 text-center">
+                        <span className="text-sm sm:text-base font-black text-white w-4 sm:w-5 text-center shrink-0">
                           {g.scoreA}
                         </span>
                         {isAdmin && (
@@ -2754,24 +2780,24 @@ export default function KdkCourtOperations({
                             onClick={() =>
                               handleUpdateGameScore(activeCourt.courtNumber, g.id, 1, 0)
                             }
-                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-black cursor-pointer"
+                            className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
                           >
                             +
                           </button>
                         )}
-                        <span className="text-[10px] font-black text-slate-500">:</span>
+                        <span className="text-[10px] font-black text-slate-500 shrink-0 px-0.5">:</span>
                         {isAdmin && (
                           <button
                             type="button"
                             onClick={() =>
                               handleUpdateGameScore(activeCourt.courtNumber, g.id, 0, -1)
                             }
-                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-black cursor-pointer"
+                            className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
                           >
                             -
                           </button>
                         )}
-                        <span className="text-base font-black text-white w-5 text-center">
+                        <span className="text-sm sm:text-base font-black text-white w-4 sm:w-5 text-center shrink-0">
                           {g.scoreB}
                         </span>
                         {isAdmin && (
@@ -2780,29 +2806,31 @@ export default function KdkCourtOperations({
                             onClick={() =>
                               handleUpdateGameScore(activeCourt.courtNumber, g.id, 0, 1)
                             }
-                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-black cursor-pointer"
+                            className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
                           >
                             +
                           </button>
                         )}
                       </div>
 
-                      <div className="flex-1 text-right">
-                        <p className="font-bold text-amber-300 truncate">
+                      <div className="flex-1 min-w-0 text-right">
+                        <p className="font-bold text-amber-300 truncate" title={`${g.teamB[0].name} / ${g.teamB[1].name}`}>
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[0].id) ? '🌟' : ''}
-                          {g.teamB[0].name} /{' '}
+                          {formatShortPlayerLabel(g.teamB[0])}
+                          <span className="text-slate-500 font-normal mx-0.5">/</span>
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[1].id) ? '🌟' : ''}
-                          {g.teamB[1].name}
+                          {formatShortPlayerLabel(g.teamB[1])}
                         </p>
-                        <span className="text-[9px] text-slate-400">
+                        <span className="text-[9px] text-slate-400 truncate block">
                           만 나이합 {ageSumB}세 ({ageB0}+{ageB1})
                         </span>
                       </div>
                     </div>
 
                     {g.resting && g.resting.length > 0 && (
-                      <div className="text-[10px] text-slate-400 bg-slate-900/70 px-2.5 py-1 rounded-lg border border-slate-800/80">
-                        ☕ 휴식 대기자 (다음 게임 우선 연동): {g.resting.map((rp) => `${rp.name}(${rp.grade})`).join(', ')}
+                      <div className="text-[10px] text-slate-400 bg-slate-900/70 px-2.5 py-1 rounded-lg border border-slate-800/80 truncate">
+                        <span className="text-amber-300 shrink-0">☕ 휴식: </span>
+                        <span>{g.resting.map((rp) => formatShortPlayerLabel(rp)).join(', ')}</span>
                       </div>
                     )}
                   </div>
