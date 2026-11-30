@@ -1087,9 +1087,17 @@ export default function KdkCourtOperations({
     }
   };
 
-  // 코트 전체 경기 종료 및 1·2·3등 즉시 자동 집계 버튼 (관리자 전용)
+  // 코트 전체 경기 종료 및 1·2·3등 즉시 자동 집계 버튼 (관리자 전용 & 모든 경기 완료 시에만 실행 가능)
   const handleFinishCourtAndAggregate = (courtNum: number) => {
     if (!isAdmin) return;
+    const targetCourt = kdkCourts.find((c) => c.courtNumber === courtNum);
+    if (!targetCourt) return;
+    const totalCount = targetCourt.games.length;
+    const compCount = targetCourt.games.filter((g) => g.completed).length;
+    if (totalCount === 0 || compCount < totalCount) {
+      alert(`⚠️ 아직 완료되지 않은 경기가 있습니다 (${compCount}/${totalCount} 경기 완료).\n모든 게임의 경기 종료가 확정된 후 전체종료 및 자동집계를 진행해 주세요.`);
+      return;
+    }
     updateCourt(courtNum, (court) => {
       const completedGames = court.games.map((g) => ({ ...g, completed: true }));
       return {
@@ -1118,6 +1126,9 @@ export default function KdkCourtOperations({
   const completedGamesCount = activeCourt
     ? activeCourt.games.filter((g) => g.completed).length
     : 0;
+
+  const totalGamesCount = activeCourt?.games?.length || 0;
+  const isAllGamesCompleted = totalGamesCount > 0 && completedGamesCount >= totalGamesCount;
 
   // 현재 코트 선수별 배정 경기 수 집계 (1인 필수 최소 게임 수 달성 확인용)
   const scheduledCountByPlayer: Record<string, number> = {};
@@ -2015,32 +2026,51 @@ export default function KdkCourtOperations({
           )}
         </div>
 
-        {/* 코트 선택 탭 바 */}
+        {/* 코트/그룹 선택 탭 바 (1번 코트 대신 A그룹, B그룹, C그룹 등으로 표시) */}
         <div className="flex flex-wrap gap-1.5 pt-0.5">
-          {kdkCourts.map((c) => {
+          {kdkCourts.map((c, idx) => {
             const isActive = activeCourt && c.courtNumber === activeCourt.courtNumber;
             const doneCount = c.games.filter((g) => g.completed).length;
+
+            // 연결된 그룹명 확인 (없을 경우 인덱스 기준 A그룹, B그룹, C그룹...)
+            let groupLabel = '';
+            try {
+              const rawGroupMap = localStorage.getItem('sun_tennis_group_courts');
+              if (rawGroupMap) {
+                const parsed = JSON.parse(rawGroupMap);
+                const matched = Object.entries(parsed).find(
+                  ([_, cNums]) => Array.isArray(cNums) && cNums.includes(c.courtNumber)
+                );
+                if (matched) groupLabel = matched[0];
+              }
+            } catch {}
+            if (!groupLabel) {
+              const groupLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+              groupLabel = `${groupLetters[idx] || String.fromCharCode(65 + idx)}그룹`;
+            }
+
             return (
               <div key={c.courtNumber} className="flex items-center">
                 <button
                   type="button"
                   onClick={() => setSelectedCourtNum(c.courtNumber)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black border transition flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black border transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
                     isActive
                       ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md'
                       : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
                   }`}
+                  title={`${groupLabel} (${c.courtNumber}번 코트)`}
                 >
-                  <span>🏟️ {c.courtNumber}번 코트</span>
+                  <span className="whitespace-nowrap shrink-0">🏟️ {groupLabel}</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                      isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-slate-400'
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full whitespace-nowrap shrink-0 ${
+                      isActive ? 'bg-slate-950/20 text-slate-950 font-bold' : 'bg-slate-800 text-slate-400'
                     }`}
                   >
                     {c.players.length}명·{doneCount}/{c.games.length}G
                   </span>
-                  {c.assignMode === 'SEED_AUTO' && <span>🌟</span>}
-                  {c.isFinished && <span>🏆</span>}
+                  {c.assignMode === 'SEED_AUTO' && <span className="shrink-0">🌟</span>}
+                  {c.isFinished && <span className="shrink-0">🏆</span>}
                 </button>
               </div>
             );
@@ -2152,46 +2182,48 @@ export default function KdkCourtOperations({
             const withdrawnCount = displayPlayers.filter((p) => p.isWithdrawn).length;
             const subCount = displayPlayers.filter((p) => p.isSubstitute).length;
 
+            // 해당 코트의 그룹 명칭 결정 (연결 그룹명이 있으면 사용, 없으면 인덱스 기준 A그룹, B그룹, C그룹...)
+            const activeCourtIdx = kdkCourts.findIndex((c) => c.courtNumber === cNum);
+            const fallbackGroupLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+            const activeGroupTitle = linkedGroupNames.length > 0
+              ? linkedGroupNames.join(', ')
+              : `${fallbackGroupLetters[activeCourtIdx] || String.fromCharCode(65 + (activeCourtIdx >= 0 ? activeCourtIdx : 0))}그룹`;
+
             return (
               <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg transition-all space-y-3 p-3.5 sm:p-4">
-                {/* 상단 요약 바 & [👥 배정 그룹 선수 상태 관리 열기/접기] 토글 버튼 */}
+                {/* 상단 요약 바 & [👥 {activeGroupTitle} 선수 상태 관리 열기/접기] 토글 버튼 */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5">
-                      <span>👥</span> {cNum}번 코트 선수 상태 관리
+                    <span className="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5 whitespace-nowrap">
+                      <span>👥</span> {activeGroupTitle} 선수 상태 관리
                     </span>
-                    {linkedGroupNames.length > 0 && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 font-black border border-emerald-500/30">
-                        {linkedGroupNames.join(', ')}
-                      </span>
-                    )}
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold border border-slate-700">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold border border-slate-700 whitespace-nowrap">
                       총 {displayPlayers.length}명
                     </span>
                     {restingCount > 0 && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-950/80 text-amber-400 border border-amber-500/40">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-950/80 text-amber-400 border border-amber-500/40 whitespace-nowrap">
                         휴식 {restingCount}명
                       </span>
                     )}
                     {withdrawnCount > 0 && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-950/80 text-red-400 border border-red-500/40">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-950/80 text-red-400 border border-red-500/40 whitespace-nowrap">
                         기권 {withdrawnCount}명
                       </span>
                     )}
                     {subCount > 0 && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-950/80 text-purple-400 border border-purple-500/40">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-950/80 text-purple-400 border border-purple-500/40 whitespace-nowrap">
                         대타 {subCount}명
                       </span>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
                     <button
                       type="button"
                       onClick={() => setShowActiveCourtPlayerStatus(!showActiveCourtPlayerStatus)}
-                      className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-750 text-amber-300 border border-amber-500/30 transition-colors flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-750 text-amber-300 border border-amber-500/30 transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <span>👥 배정 그룹 선수 상태 관리</span>
+                      <span>👥 {activeGroupTitle} 선수 상태 관리</span>
                       <span>{showActiveCourtPlayerStatus ? '접기 ▲' : '열기 ▼'}</span>
                     </button>
                   </div>
@@ -2599,8 +2631,18 @@ export default function KdkCourtOperations({
               {isAdmin && (
                 <button
                   type="button"
+                  disabled={!isAllGamesCompleted}
                   onClick={() => handleFinishCourtAndAggregate(activeCourt.courtNumber)}
-                  className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black rounded-xl text-[11px] shadow-md cursor-pointer"
+                  title={
+                    isAllGamesCompleted
+                      ? '모든 게임이 종료되었습니다. 최종 순위 집계를 확정합니다.'
+                      : `아직 종료되지 않은 게임이 있습니다 (${completedGamesCount}/${totalGamesCount} 완료). 모든 게임이 끝난 후 집계할 수 있습니다.`
+                  }
+                  className={`px-3 py-1.5 font-black rounded-xl text-[11px] shadow-md whitespace-nowrap shrink-0 transition ${
+                    isAllGamesCompleted
+                      ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 cursor-pointer'
+                      : 'opacity-45 cursor-not-allowed bg-slate-700 text-slate-300 pointer-events-none'
+                  }`}
                 >
                   🏁 코트 전체종료·자동집계
                 </button>
