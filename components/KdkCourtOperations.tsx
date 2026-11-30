@@ -463,6 +463,8 @@ export default function KdkCourtOperations({
   const [selectedCourtNum, setSelectedCourtNum] = useState<number>(1);
   // 활성 코트의 출전 선수 상태 관리 패널 펼침/접힘 상태 (기본값: false, 탭 진입 및 코트 전환 시에도 기본 접힌 상태 유지)
   const [showActiveCourtPlayerStatus, setShowActiveCourtPlayerStatus] = useState<boolean>(false);
+  // 이미 종료된 게임 중 관리자가 '재수정' 버튼을 눌러 점수 편집 모드로 전환한 게임 ID (null이면 수정 모드 아님)
+  const [editingCompletedGameId, setEditingCompletedGameId] = useState<string | null>(null);
 
   // 코트별 임의 선수 추가 폼 상태 (이름 + 등급 + 구력 + 나이)
   const [guestName, setGuestName] = useState<string>('');
@@ -2680,12 +2682,12 @@ export default function KdkCourtOperations({
                 const ageA1 = resolvePlayerAge(g.teamA[1], 40);
                 const ageB0 = resolvePlayerAge(g.teamB[0], 40);
                 const ageB1 = resolvePlayerAge(g.teamB[1], 40);
-                const ageSumA = ageA0 + ageA1;
-                const ageSumB = ageB0 + ageB1;
                 const isCurrentLive =
                   !g.completed && currentPlayingGame && currentPlayingGame.id === g.id;
                 const isNextWaiting =
                   !g.completed && nextQueuedGame && nextQueuedGame.id === g.id;
+                const isEditingThisCompletedGame = editingCompletedGameId === g.id;
+                const canAdjustScore = isAdmin && (!g.completed || isEditingThisCompletedGame);
 
                 return (
                   <div
@@ -2719,17 +2721,54 @@ export default function KdkCourtOperations({
                       </div>
 
                       {isAdmin ? (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleGameComplete(activeCourt.courtNumber, g.id)}
-                          className={`text-[10px] px-2.5 py-1 rounded-lg font-black border cursor-pointer transition shrink-0 whitespace-nowrap ${
-                            g.completed
-                              ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                              : 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 border-amber-300 shadow-sm'
-                          }`}
-                        >
-                          {g.completed ? '✓ 게임종료됨 (재수정)' : '🏁 게임 종료 · 다음 대기자 연동'}
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {g.completed && isEditingThisCompletedGame && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingCompletedGameId(null)}
+                              className="text-[10px] px-2 py-1 rounded-lg font-black border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer transition shrink-0 whitespace-nowrap active:scale-95"
+                              title="수정 모드를 종료하고 점수를 확정합니다"
+                            >
+                              ✕ 수정완료
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (g.completed) {
+                                // 이미 종료된 게임인 경우: 재수정 모드 토글
+                                if (isEditingThisCompletedGame) {
+                                  setEditingCompletedGameId(null);
+                                } else {
+                                  setEditingCompletedGameId(g.id);
+                                }
+                              } else {
+                                // 진행 중/미완료 게임: 경기 종료 및 다음 대기자 연동
+                                handleToggleGameComplete(activeCourt.courtNumber, g.id);
+                              }
+                            }}
+                            className={`text-[10px] px-2.5 py-1 rounded-lg font-black border cursor-pointer transition shrink-0 whitespace-nowrap active:scale-95 ${
+                              g.completed
+                                ? isEditingThisCompletedGame
+                                  ? 'bg-amber-400 text-slate-950 border-amber-300 ring-2 ring-amber-400/40 shadow-sm'
+                                  : 'bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400'
+                                : 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 border-amber-300 shadow-sm'
+                            }`}
+                            title={
+                              g.completed
+                                ? isEditingThisCompletedGame
+                                  ? '점수 수정을 확정하고 완료합니다'
+                                  : '클릭하여 스코어 수정 모드로 진입합니다'
+                                : '게임을 종료하고 스코어를 확정합니다'
+                            }
+                          >
+                            {g.completed
+                              ? isEditingThisCompletedGame
+                                ? '💾 점수 수정 확정'
+                                : '✓ 게임종료됨 (재수정)'
+                              : '🏁 게임 종료 · 다음 대기자 연동'}
+                          </button>
+                        </div>
                       ) : (
                         <span
                           className={`text-[10px] px-2 py-0.5 rounded-lg font-black shrink-0 whitespace-nowrap ${
@@ -2755,58 +2794,62 @@ export default function KdkCourtOperations({
                           {formatShortPlayerLabel(g.teamA[1])}
                         </p>
                         <span className="text-[9px] text-slate-400 truncate block">
-                          만 나이합 {ageSumA}세 ({ageA0}+{ageA1})
+                          만 {ageA0}세 / 만 {ageA1}세
                         </span>
                       </div>
 
                       <div className="shrink-0 flex items-center gap-1 mx-1 bg-slate-900 px-2 py-1 rounded-xl border border-slate-800">
-                        {isAdmin && (
+                        {canAdjustScore && (
                           <button
                             type="button"
                             onClick={() =>
                               handleUpdateGameScore(activeCourt.courtNumber, g.id, -1, 0)
                             }
                             className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
+                            title="A팀 점수 1 감소"
                           >
                             -
                           </button>
                         )}
-                        <span className="text-sm sm:text-base font-black text-white w-4 sm:w-5 text-center shrink-0">
+                        <span className="text-sm sm:text-base font-black text-white w-4 sm:w-5 text-center shrink-0 font-mono">
                           {g.scoreA}
                         </span>
-                        {isAdmin && (
+                        {canAdjustScore && (
                           <button
                             type="button"
                             onClick={() =>
                               handleUpdateGameScore(activeCourt.courtNumber, g.id, 1, 0)
                             }
                             className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
+                            title="A팀 점수 1 증가"
                           >
                             +
                           </button>
                         )}
                         <span className="text-[10px] font-black text-slate-500 shrink-0 px-0.5">:</span>
-                        {isAdmin && (
+                        {canAdjustScore && (
                           <button
                             type="button"
                             onClick={() =>
                               handleUpdateGameScore(activeCourt.courtNumber, g.id, 0, -1)
                             }
                             className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
+                            title="B팀 점수 1 감소"
                           >
                             -
                           </button>
                         )}
-                        <span className="text-sm sm:text-base font-black text-white w-4 sm:w-5 text-center shrink-0">
+                        <span className="text-sm sm:text-base font-black text-white w-4 sm:w-5 text-center shrink-0 font-mono">
                           {g.scoreB}
                         </span>
-                        {isAdmin && (
+                        {canAdjustScore && (
                           <button
                             type="button"
                             onClick={() =>
                               handleUpdateGameScore(activeCourt.courtNumber, g.id, 0, 1)
                             }
                             className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
+                            title="B팀 점수 1 증가"
                           >
                             +
                           </button>
@@ -2822,7 +2865,7 @@ export default function KdkCourtOperations({
                           {formatShortPlayerLabel(g.teamB[1])}
                         </p>
                         <span className="text-[9px] text-slate-400 truncate block">
-                          만 나이합 {ageSumB}세 ({ageB0}+{ageB1})
+                          만 {ageB0}세 / 만 {ageB1}세
                         </span>
                       </div>
                     </div>
