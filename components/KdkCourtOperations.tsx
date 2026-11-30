@@ -432,8 +432,8 @@ export default function KdkCourtOperations({
 
   // 현재 선택된 코트 탭 번호
   const [selectedCourtNum, setSelectedCourtNum] = useState<number>(1);
-  // 활성 코트의 출전 선수 상태 관리 패널 펼침/접힘 상태 (기본값: true 또는 코트 버튼 클릭 시 유지)
-  const [showActiveCourtPlayerStatus, setShowActiveCourtPlayerStatus] = useState<boolean>(true);
+  // 활성 코트의 출전 선수 상태 관리 패널 펼침/접힘 상태 (기본값: false, 탭 진입 및 코트 전환 시에도 기본 접힌 상태 유지)
+  const [showActiveCourtPlayerStatus, setShowActiveCourtPlayerStatus] = useState<boolean>(false);
 
   // 코트별 임의 선수 추가 폼 상태 (이름 + 등급 + 구력 + 나이)
   const [guestName, setGuestName] = useState<string>('');
