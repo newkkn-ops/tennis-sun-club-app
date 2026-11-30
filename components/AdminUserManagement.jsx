@@ -42,6 +42,7 @@ export interface ManagedMember {
 interface AdminUserManagementProps {
   externalUsers?: ManagedMember[];
   currentUserId?: string;
+  activeTab?: string;
   onUpdateMember?: (updated: ManagedMember) => void;
   onCancelMembership?: (userId: string, userName: string) => void;
   onAddMember?: (newMember: ManagedMember) => void;
@@ -53,6 +54,7 @@ interface AdminUserManagementProps {
 export default function AdminUserManagement({
   externalUsers,
   currentUserId,
+  activeTab,
   onUpdateMember,
   onCancelMembership,
   onAddMember,
@@ -65,13 +67,19 @@ export default function AdminUserManagement({
   // 검색 필터 상태
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // 섹션별 및 개별 회원 항목 접기/펼치기 상태 (기본값: 접힌 상태, 항목 클릭 시 펼쳐서 수정)
+  // 섹션별 및 개별 회원 항목 접기/펼치기 상태
   const [isPendingSectionOpen, setIsPendingSectionOpen] = useState<boolean>(false);
   const [isMemberSectionOpen, setIsMemberSectionOpen] = useState<boolean>(false);
-  const [expandedMemberIds, setExpandedMemberIds] = useState<Record<string, boolean>>({});
+  // 한 번에 한 명만 펼쳐지도록 string | null (기본값: null)
+  const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
+
+  // 탭 진입 또는 변경 시 전체 접힘 초기화
+  useEffect(() => {
+    setExpandedUserId(null);
+  }, [activeTab]);
 
   const toggleExpandMember = (memberId: string) => {
-    setExpandedMemberIds((prev) => ({ ...prev, [memberId]: !prev[memberId] }));
+    setExpandedUserId((prev) => (prev === memberId ? null : memberId));
   };
 
   // 상세 정보 수정 모달 대상 회원 상태
@@ -734,7 +742,7 @@ export default function AdminUserManagement({
             ) : (
               <div className="space-y-2">
                 {pendingUsers.map((u) => {
-                  const isExpanded = Boolean(expandedMemberIds[u.id]);
+                  const isExpanded = expandedUserId === u.id;
                   const manAgeBadge = formatManAgeLabel(u.birthDate, u.age);
                   const birthStr = formatBirthDateDisplay(u.birthDate);
                   return (
@@ -985,7 +993,7 @@ export default function AdminUserManagement({
         <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
           {filteredUsers.map((u) => {
             const isMe = currentUserId && String(u.id) === String(currentUserId);
-            const isExpanded = Boolean(expandedMemberIds[u.id]);
+            const isExpanded = expandedUserId === u.id;
             const manAgeBadge = formatManAgeLabel(u.birthDate, u.age);
             const birthStr = formatBirthDateDisplay(u.birthDate);
             return (

@@ -4812,6 +4812,7 @@ export default function TennisApp() {
                 <AdminUserManagement
                   externalUsers={registeredPlayers}
                   currentUserId={currentUser?.id}
+                  activeTab={activeTab}
                   onRefreshUsers={fetchUsersFromSupabase}
                   onApproveMember={(approved: ManagedMember) => {
                     setRegisteredPlayers((prev) =>
