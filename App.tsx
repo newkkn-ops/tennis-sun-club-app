@@ -3710,64 +3710,111 @@ export default function TennisApp() {
             )}
 
             {/* ---------------------------------------------------- */}
+            {/* ---------------------------------------------------- */}
             {/* [탭 2]: KDK 파트너 순환 진행 (KDK 방식 대회 선택 시에만 노출) */}
             {/* ---------------------------------------------------- */}
-            {activeTab === 'kdk' && currentTournament.format === 'kdk' && (
-              <div className="space-y-4">
-                {/* 상단 공용 [전체 게임현황 · KDK 기록표] 팝업 열기 배너 */}
-                <div className="bg-gradient-to-r from-emerald-950/80 via-slate-900 to-amber-950/60 p-3 rounded-2xl border border-emerald-500/40 shadow-md flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">📊</span>
-                    <div>
-                      <h4 className="text-xs font-black text-emerald-300">
-                        전체 게임현황 & KDK 5단계 순위 종합 기록표
-                      </h4>
-                      <p className="text-[10px] text-slate-400">
-                        모든 코트의 게임 순번과 개인별 라운드 기록·순위를 한눈에 확인합니다.
+            {activeTab === 'kdk' && (
+              <SafeBoundary title="KDK 순환 진행">
+                {isTournamentInProgress && currentTournament?.format === 'kdk' ? (
+                  <div className="space-y-4">
+                    {/* 상단 공용 [전체 게임현황 · KDK 기록표] 팝업 열기 배너 */}
+                    <div className="bg-gradient-to-r from-emerald-950/80 via-slate-900 to-amber-950/60 p-3 rounded-2xl border border-emerald-500/40 shadow-md flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xl">📊</span>
+                        <div>
+                          <h4 className="text-xs font-black text-emerald-300">
+                            전체 게임현황 & KDK 5단계 순위 종합 기록표
+                          </h4>
+                          <p className="text-[10px] text-slate-400">
+                            모든 코트의 게임 순번과 개인별 라운드 기록·순위를 한눈에 확인합니다.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowKdkOverallBoard(true)}
+                        className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black rounded-xl text-xs shadow-md transition flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <span>🔍</span>
+                        <span>전체 현황표 열기</span>
+                      </button>
+                    </div>
+
+                    <KdkCourtOperations
+                      tournamentName={`${currentTournament.name} (${currentTournament.date})`}
+                      availablePlayers={approvedPlayers}
+                      isAdmin={isAdmin}
+                      isLocked={isTournamentLocked}
+                      viewMode="PLAY"
+                      onNavigateToTab={setActiveTab}
+                      onSyncCourtsToApp={(syncedCourts) => {
+                        setCourts(syncedCourts);
+                      }}
+                      onAddNewPlayerToClub={(newPlayer) => {
+                        setRegisteredPlayers((prev) => {
+                          if (prev.some((p) => p.id === newPlayer.id)) return prev;
+                          return [
+                            ...prev,
+                            {
+                              id: newPlayer.id,
+                              name: newPlayer.name,
+                              grade: newPlayer.grade,
+                              gender: newPlayer.gender === 'F' || newPlayer.gender === '여' ? 'F' : 'M',
+                              birthDate: newPlayer.birthDate,
+                              age: resolvePlayerAge(newPlayer, 45),
+                              experienceYears: newPlayer.experienceYears,
+                              role: 'member',
+                              isGuest: true,
+                            },
+                          ];
+                        });
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div className="bg-slate-900/60 border border-slate-800/80 rounded-3xl p-10 text-center space-y-4 my-2 shadow-xl">
+                    <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center text-3xl mx-auto shadow-inner">
+                      🔄
+                    </div>
+                    <div className="space-y-1.5 max-w-md mx-auto">
+                      <h4 className="text-base font-black text-white">현재 진행 중인 대회가 없습니다</h4>
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        새 대회를 개설하고 경기를 시작해 주세요. 대회가 시작되면 KDK 파트너 순환 대진표와 실시간 개인 순위표가 활성화됩니다.
                       </p>
                     </div>
+                    {isAdmin ? (
+                      <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowNewTourModal(true)}
+                          className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black rounded-xl text-xs shadow-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <span>+</span>
+                          <span>새 대회 개설</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('admin')}
+                          className="w-full sm:w-auto px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs border border-slate-700 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <span>⚙️</span>
+                          <span>운영자 관리 센터 이동</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('admin')}
+                          className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs border border-slate-700 transition cursor-pointer"
+                        >
+                          운영자 관리 센터 이동 ➔
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowKdkOverallBoard(true)}
-                    className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black rounded-xl text-xs shadow-md transition flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <span>🔍</span>
-                    <span>전체 현황표 열기</span>
-                  </button>
-                </div>
-
-                <KdkCourtOperations
-                  tournamentName={`${currentTournament.name} (${currentTournament.date})`}
-                  availablePlayers={approvedPlayers}
-                  isAdmin={isAdmin}
-                  isLocked={isTournamentLocked}
-                  viewMode="PLAY"
-                  onNavigateToTab={setActiveTab}
-                  onSyncCourtsToApp={(syncedCourts) => {
-                    setCourts(syncedCourts);
-                  }}
-                  onAddNewPlayerToClub={(newPlayer) => {
-                    setRegisteredPlayers((prev) => {
-                      if (prev.some((p) => p.id === newPlayer.id)) return prev;
-                      return [
-                        ...prev,
-                        {
-                          id: newPlayer.id,
-                          name: newPlayer.name,
-                          grade: newPlayer.grade,
-                          gender: newPlayer.gender === 'F' || newPlayer.gender === '여' ? 'F' : 'M',
-                          birthDate: newPlayer.birthDate,
-                          age: resolvePlayerAge(newPlayer, 45),
-                          experienceYears: newPlayer.experienceYears,
-                          role: 'member',
-                          isGuest: true,
-                        },
-                      ];
-                    });
-                  }}
-                />
-              </div>
+                )}
+              </SafeBoundary>
             )}
 
             {/* ---------------------------------------------------- */}
