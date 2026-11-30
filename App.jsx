@@ -3376,25 +3376,30 @@ export default function TennisApp() {
                         🏟️
                       </div>
                       <div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-black text-white">실시간 코트 운영 현황</span>
                           <span className="text-[10px] text-amber-400 bg-amber-400/10 px-1.5 py-0.2 rounded font-bold">
-                            총 {courts.length}개 코트 가동 중
+                            {isTournamentInProgress ? `총 ${courts.length}개 코트 가동 중` : '진행중인 대회가 없습니다'}
                           </span>
                         </div>
                         <p className="text-[10px] text-slate-400 mt-0.5">
-                          대회 생성, 방식 설정, 코트 증감 및 선수 배정은 관리자 전용 기능입니다.
+                          {isTournamentInProgress
+                            ? '대회 생성, 방식 설정, 코트 증감 및 선수 배정은 관리자 전용 기능입니다.'
+                            : '새 대회가 개설되면 코트별 실시간 경기와 스코어가 표시됩니다.'}
                         </p>
                       </div>
                     </div>
-                    <span className="text-[10px] font-extrabold text-emerald-400 bg-emerald-950/70 border border-emerald-500/30 px-2 py-1 rounded-lg shrink-0">
-                      🔴 LIVE 실시간
-                    </span>
+                    {isTournamentInProgress && (
+                      <span className="text-[10px] font-extrabold text-emerald-400 bg-emerald-950/70 border border-emerald-500/30 px-2 py-1 rounded-lg shrink-0">
+                        🔴 LIVE 실시간
+                      </span>
+                    )}
                   </div>
                 )}
 
-                {/* 코트 카드 리스트 (동적 생성된 모든 코트 출력) */}
-                <div className="space-y-3">
+                {/* 코트 카드 리스트 (새 대회가 개설되고 실제 진행 중일 때만 노출) */}
+                {isTournamentInProgress ? (
+                  <div className="space-y-3">
                   {courts.map((court) => {
                     const isMyAssignedCourt =
                       Boolean(currentUser?.name) &&
@@ -3642,6 +3647,15 @@ export default function TennisApp() {
                   );
                   })}
                 </div>
+                ) : (
+                  <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-8 text-center space-y-2">
+                    <span className="text-3xl block">🎾</span>
+                    <h4 className="text-sm font-black text-slate-300">진행중인 대회가 없습니다</h4>
+                    <p className="text-xs text-slate-400 leading-relaxed max-w-sm mx-auto">
+                      새 대회가 개설되고 경기가 시작되면 코트별 실시간 경기 현황과 스코어보드가 활성화됩니다.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
 
