@@ -16,6 +16,11 @@ import {
 } from '../lib/kdk';
 import { calculateKoreanManAge } from '../lib/age';
 import { recordMatchResultToSupabase } from '../lib/supabase';
+import {
+  GradeBadge,
+  formatPlayerCleanName,
+  formatPlayerNameWithAge,
+} from '../lib/playerFormat';
 
 export interface KdkCourtState {
   courtNumber: number;
@@ -2213,13 +2218,14 @@ export default function KdkCourtOperations({
                                 : 'bg-slate-900/90 border-slate-800 text-slate-200'
                             }`}
                           >
-                            {/* 좌측 선수 정보: 부수 / 이름 / 상태 배지 */}
+                            {/* 좌측 선수 정보: 부수 배지 마크 + 5글자 이내 이름 + 만 나이 */}
                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-bold whitespace-nowrap shrink-0 border border-slate-700/60">
-                                {p.grade}
+                              <GradeBadge grade={p.grade} size="sm" />
+                              <span className="font-bold text-xs text-white truncate whitespace-nowrap">
+                                {formatPlayerCleanName(p.name)}
                               </span>
-                              <span className="font-bold text-xs text-white truncate min-w-0 flex-1">
-                                {p.name}
+                              <span className="text-[11px] text-slate-400 font-normal whitespace-nowrap shrink-0">
+                                만 {resolvePlayerAge(p, 40)}세
                               </span>
 
                               {/* 현재 상태 배지: 경기중 / 대기중 / 휴식중 / 기권 / 대타 */}
@@ -2401,15 +2407,19 @@ export default function KdkCourtOperations({
                     {/* 중단: Team A vs Team B 매치업 및 점수 */}
                     <div className="py-2 flex items-center justify-between gap-1.5 text-xs min-w-0">
                       {/* Team A */}
-                      <div className="flex-1 min-w-0 text-left">
+                      <div className="flex-1 min-w-0 text-left space-y-0.5">
                         <div className="text-[10px] font-black text-slate-400 mb-0.5">TEAM A</div>
-                        <div className="font-black text-emerald-300 truncate" title={`${g.teamA[0].name} (${g.teamA[0].grade})`}>
-                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[0].id) && '🌟'}
-                          {formatShortPlayerLabel(g.teamA[0])}
+                        <div className="font-black text-emerald-300 truncate flex items-center gap-1 min-w-0" title={`${g.teamA[0].name} (${g.teamA[0].grade})`}>
+                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[0].id) && <span className="shrink-0">🌟</span>}
+                          <GradeBadge grade={g.teamA[0].grade} size="sm" />
+                          <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamA[0].name)}</span>
+                          <span className="text-[10px] text-slate-400 font-normal shrink-0">만 {resolvePlayerAge(g.teamA[0], 40)}세</span>
                         </div>
-                        <div className="font-black text-emerald-300 truncate" title={`${g.teamA[1].name} (${g.teamA[1].grade})`}>
-                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[1].id) && '🌟'}
-                          {formatShortPlayerLabel(g.teamA[1])}
+                        <div className="font-black text-emerald-300 truncate flex items-center gap-1 min-w-0" title={`${g.teamA[1].name} (${g.teamA[1].grade})`}>
+                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[1].id) && <span className="shrink-0">🌟</span>}
+                          <GradeBadge grade={g.teamA[1].grade} size="sm" />
+                          <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamA[1].name)}</span>
+                          <span className="text-[10px] text-slate-400 font-normal shrink-0">만 {resolvePlayerAge(g.teamA[1], 40)}세</span>
                         </div>
                       </div>
 
@@ -2425,15 +2435,19 @@ export default function KdkCourtOperations({
                       </div>
 
                       {/* Team B */}
-                      <div className="flex-1 min-w-0 text-right">
+                      <div className="flex-1 min-w-0 text-right space-y-0.5">
                         <div className="text-[10px] font-black text-slate-400 mb-0.5">TEAM B</div>
-                        <div className="font-black text-amber-300 truncate" title={`${g.teamB[0].name} (${g.teamB[0].grade})`}>
-                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[0].id) && '🌟'}
-                          {formatShortPlayerLabel(g.teamB[0])}
+                        <div className="font-black text-amber-300 truncate flex items-center justify-end gap-1 min-w-0" title={`${g.teamB[0].name} (${g.teamB[0].grade})`}>
+                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[0].id) && <span className="shrink-0">🌟</span>}
+                          <GradeBadge grade={g.teamB[0].grade} size="sm" />
+                          <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamB[0].name)}</span>
+                          <span className="text-[10px] text-slate-400 font-normal shrink-0">만 {resolvePlayerAge(g.teamB[0], 40)}세</span>
                         </div>
-                        <div className="font-black text-amber-300 truncate" title={`${g.teamB[1].name} (${g.teamB[1].grade})`}>
-                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[1].id) && '🌟'}
-                          {formatShortPlayerLabel(g.teamB[1])}
+                        <div className="font-black text-amber-300 truncate flex items-center justify-end gap-1 min-w-0" title={`${g.teamB[1].name} (${g.teamB[1].grade})`}>
+                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[1].id) && <span className="shrink-0">🌟</span>}
+                          <GradeBadge grade={g.teamB[1].grade} size="sm" />
+                          <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamB[1].name)}</span>
+                          <span className="text-[10px] text-slate-400 font-normal shrink-0">만 {resolvePlayerAge(g.teamB[1], 40)}세</span>
                         </div>
                       </div>
                     </div>
@@ -2684,16 +2698,21 @@ export default function KdkCourtOperations({
 
                     <div className="flex items-center justify-between gap-1.5 text-xs min-w-0">
                       <div className="flex-1 min-w-0 text-left">
-                        <p className="font-bold text-emerald-300 truncate" title={`${g.teamA[0].name} / ${g.teamA[1].name}`}>
-                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[0].id) ? '🌟' : ''}
-                          {formatShortPlayerLabel(g.teamA[0])}
+                        <div className="font-bold text-emerald-300 truncate flex items-center gap-1 min-w-0 flex-wrap" title={`${g.teamA[0].name} (${g.teamA[0].grade}) / ${g.teamA[1].name} (${g.teamA[1].grade})`}>
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[0].id) && <span>🌟</span>}
+                            <GradeBadge grade={g.teamA[0].grade} size="sm" />
+                            <span className="truncate">{formatPlayerCleanName(g.teamA[0].name)}</span>
+                            <span className="text-[10px] text-slate-400 font-normal">만 {ageA0}세</span>
+                          </span>
                           <span className="text-slate-500 font-normal mx-0.5">/</span>
-                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[1].id) ? '🌟' : ''}
-                          {formatShortPlayerLabel(g.teamA[1])}
-                        </p>
-                        <span className="text-[9px] text-slate-400 truncate block">
-                          만 {ageA0}세 / 만 {ageA1}세
-                        </span>
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[1].id) && <span>🌟</span>}
+                            <GradeBadge grade={g.teamA[1].grade} size="sm" />
+                            <span className="truncate">{formatPlayerCleanName(g.teamA[1].name)}</span>
+                            <span className="text-[10px] text-slate-400 font-normal">만 {ageA1}세</span>
+                          </span>
+                        </div>
                       </div>
 
                       <div className="shrink-0 flex items-center gap-1 mx-1 bg-slate-900 px-2 py-1 rounded-xl border border-slate-800">
@@ -2755,16 +2774,21 @@ export default function KdkCourtOperations({
                       </div>
 
                       <div className="flex-1 min-w-0 text-right">
-                        <p className="font-bold text-amber-300 truncate" title={`${g.teamB[0].name} / ${g.teamB[1].name}`}>
-                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[0].id) ? '🌟' : ''}
-                          {formatShortPlayerLabel(g.teamB[0])}
+                        <div className="font-bold text-amber-300 truncate flex items-center justify-end gap-1 min-w-0 flex-wrap" title={`${g.teamB[0].name} (${g.teamB[0].grade}) / ${g.teamB[1].name} (${g.teamB[1].grade})`}>
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[0].id) && <span>🌟</span>}
+                            <GradeBadge grade={g.teamB[0].grade} size="sm" />
+                            <span className="truncate">{formatPlayerCleanName(g.teamB[0].name)}</span>
+                            <span className="text-[10px] text-slate-400 font-normal">만 {ageB0}세</span>
+                          </span>
                           <span className="text-slate-500 font-normal mx-0.5">/</span>
-                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[1].id) ? '🌟' : ''}
-                          {formatShortPlayerLabel(g.teamB[1])}
-                        </p>
-                        <span className="text-[9px] text-slate-400 truncate block">
-                          만 {ageB0}세 / 만 {ageB1}세
-                        </span>
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[1].id) && <span>🌟</span>}
+                            <GradeBadge grade={g.teamB[1].grade} size="sm" />
+                            <span className="truncate">{formatPlayerCleanName(g.teamB[1].name)}</span>
+                            <span className="text-[10px] text-slate-400 font-normal">만 {ageB1}세</span>
+                          </span>
+                        </div>
                       </div>
                     </div>
 
@@ -2808,56 +2832,65 @@ export default function KdkCourtOperations({
             {activeCourtStandings.length >= 3 && (
               <div className="grid grid-cols-3 gap-2">
                 {/* 1등 */}
-                <div className="bg-gradient-to-b from-amber-500/25 to-slate-950 p-3 rounded-2xl border border-amber-400/60 text-center space-y-1 shadow-lg">
+                <div className="bg-gradient-to-b from-amber-500/25 to-slate-950 p-3 rounded-2xl border border-amber-400/60 text-center space-y-1.5 shadow-lg">
                   <span className="text-xl block">🥇</span>
                   <span className="text-[10px] font-black text-amber-300 block">1등 (우승)</span>
-                  <p className="text-xs font-black text-white truncate">
-                    {activeCourtStandings[0].name}
-                  </p>
+                  <div className="flex items-center justify-center gap-1 min-w-0">
+                    <GradeBadge grade={activeCourtStandings[0].grade} size="sm" />
+                    <span className="text-xs font-black text-white truncate">
+                      {formatPlayerCleanName(activeCourtStandings[0].name)}
+                    </span>
+                  </div>
                   <p className="text-[10px] text-emerald-300 font-bold">
                     {activeCourtStandings[0].wins}승 · 득실{' '}
                     {activeCourtStandings[0].pointDiff >= 0
                       ? `+${activeCourtStandings[0].pointDiff}`
                       : activeCourtStandings[0].pointDiff}
                   </p>
-                  <p className="text-[10px] text-amber-200/90 font-medium">
-                    {activeCourtStandings[0].grade} · 만 {activeCourtStandings[0].age}세
+                  <p className="text-[10px] text-slate-300 font-normal">
+                    만 {activeCourtStandings[0].age}세
                   </p>
                 </div>
 
                 {/* 2등 */}
-                <div className="bg-gradient-to-b from-slate-400/20 to-slate-950 p-3 rounded-2xl border border-slate-400/50 text-center space-y-1 shadow-md">
+                <div className="bg-gradient-to-b from-slate-400/20 to-slate-950 p-3 rounded-2xl border border-slate-400/50 text-center space-y-1.5 shadow-md">
                   <span className="text-xl block">🥈</span>
                   <span className="text-[10px] font-black text-slate-300 block">2등 (준우승)</span>
-                  <p className="text-xs font-black text-white truncate">
-                    {activeCourtStandings[1].name}
-                  </p>
+                  <div className="flex items-center justify-center gap-1 min-w-0">
+                    <GradeBadge grade={activeCourtStandings[1].grade} size="sm" />
+                    <span className="text-xs font-black text-white truncate">
+                      {formatPlayerCleanName(activeCourtStandings[1].name)}
+                    </span>
+                  </div>
                   <p className="text-[10px] text-emerald-300 font-bold">
                     {activeCourtStandings[1].wins}승 · 득실{' '}
                     {activeCourtStandings[1].pointDiff >= 0
                       ? `+${activeCourtStandings[1].pointDiff}`
                       : activeCourtStandings[1].pointDiff}
                   </p>
-                  <p className="text-[10px] text-slate-300/90 font-medium">
-                    {activeCourtStandings[1].grade} · 만 {activeCourtStandings[1].age}세
+                  <p className="text-[10px] text-slate-300 font-normal">
+                    만 {activeCourtStandings[1].age}세
                   </p>
                 </div>
 
                 {/* 3등 */}
-                <div className="bg-gradient-to-b from-orange-600/20 to-slate-950 p-3 rounded-2xl border border-orange-500/50 text-center space-y-1 shadow-md">
+                <div className="bg-gradient-to-b from-orange-600/20 to-slate-950 p-3 rounded-2xl border border-orange-500/50 text-center space-y-1.5 shadow-md">
                   <span className="text-xl block">🥉</span>
                   <span className="text-[10px] font-black text-orange-300 block">3등 (입상)</span>
-                  <p className="text-xs font-black text-white truncate">
-                    {activeCourtStandings[2].name}
-                  </p>
+                  <div className="flex items-center justify-center gap-1 min-w-0">
+                    <GradeBadge grade={activeCourtStandings[2].grade} size="sm" />
+                    <span className="text-xs font-black text-white truncate">
+                      {formatPlayerCleanName(activeCourtStandings[2].name)}
+                    </span>
+                  </div>
                   <p className="text-[10px] text-emerald-300 font-bold">
                     {activeCourtStandings[2].wins}승 · 득실{' '}
                     {activeCourtStandings[2].pointDiff >= 0
                       ? `+${activeCourtStandings[2].pointDiff}`
                       : activeCourtStandings[2].pointDiff}
                   </p>
-                  <p className="text-[10px] text-orange-200/90 font-medium">
-                    {activeCourtStandings[2].grade} · 만 {activeCourtStandings[2].age}세
+                  <p className="text-[10px] text-slate-300 font-normal">
+                    만 {activeCourtStandings[2].age}세
                   </p>
                 </div>
               </div>
@@ -2869,7 +2902,7 @@ export default function KdkCourtOperations({
                 <thead>
                   <tr className="text-slate-400 border-b border-slate-800 text-[10px]">
                     <th className="py-1.5">순위</th>
-                    <th className="py-1.5 text-left px-2">선수(급수·만나이)</th>
+                    <th className="py-1.5 text-left px-2">선수</th>
                     <th className="py-1.5">승-패</th>
                     <th className="py-1.5">득실</th>
                     <th className="py-1.5">득점</th>
@@ -2892,10 +2925,11 @@ export default function KdkCourtOperations({
                           : `${s.rank}위`}
                       </td>
                       <td className="py-2 text-left px-2 text-white">
-                        <div>
-                          {s.name}{' '}
-                          <span className="text-[10px] text-slate-400 font-normal">
-                            ({s.grade}·만 {s.age}세)
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <GradeBadge grade={s.grade} size="sm" />
+                          <span className="font-bold truncate">{formatPlayerCleanName(s.name)}</span>
+                          <span className="text-[10px] text-slate-400 font-normal whitespace-nowrap">
+                            만 {s.age}세
                           </span>
                         </div>
                         {s.tieBreakApplied && (
@@ -2985,12 +3019,15 @@ export default function KdkCourtOperations({
                             )}
                           </td>
 
-                          {/* 이름 및 등급 */}
+                          {/* 이름 및 등급 마크 + 만 나이 */}
                           <td className="py-2 px-2.5 text-left font-black text-white">
-                            <span className="truncate">{s.name}</span>
-                            <span className="text-[10px] text-slate-400 font-normal ml-1">
-                              ({s.grade}·만{s.age}세)
-                            </span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <GradeBadge grade={s.grade} size="sm" />
+                              <span className="truncate">{formatPlayerCleanName(s.name)}</span>
+                              <span className="text-[10px] text-slate-400 font-normal whitespace-nowrap">
+                                만 {s.age}세
+                              </span>
+                            </div>
                           </td>
 
                           {/* 1round ~ Nround 동적 표시 */}
@@ -3098,12 +3135,15 @@ export default function KdkCourtOperations({
                     <span className="text-sm block">
                       {idx === 0 ? '🥇 1등' : idx === 1 ? '🥈 2등' : '🥉 3등'}
                     </span>
-                    <p className="font-black text-white truncate mt-0.5">{row.name}</p>
+                    <div className="flex items-center justify-center gap-1 min-w-0 mt-0.5">
+                      <GradeBadge grade={row.grade} size="sm" />
+                      <span className="font-black text-white truncate">{formatPlayerCleanName(row.name)}</span>
+                    </div>
                     <p className="text-[10px] text-emerald-400">
                       {row.wins}승 (득실 {row.pointDiff >= 0 ? `+${row.pointDiff}` : row.pointDiff})
                     </p>
-                    <p className="text-[10px] text-amber-300 font-medium">
-                      {row.grade} · 만 {row.age}세
+                    <p className="text-[10px] text-slate-300 font-normal">
+                      만 {row.age}세
                     </p>
                   </div>
                 ))}
