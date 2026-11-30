@@ -3367,29 +3367,9 @@ export default function TennisApp() {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 pt-0.5">
-                          {/* 코트 넘버를 코트 수에 맞게 계속 생성하는 버튼 */}
-                          <button
-                            onClick={handleAddCourt}
-                            className="py-2 px-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black rounded-xl text-xs transition flex items-center justify-center gap-1 shadow-md cursor-pointer"
-                          >
-                            <span className="text-sm">+</span>
-                            <span>코트 추가 ({courts.length + 1}번)</span>
-                          </button>
-
-                          {/* 등록된 선수를 코트에 자동 배정하는 버튼 */}
-                          <button
-                            onClick={handleAutoAssignPlayers}
-                            className="py-2 px-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black rounded-xl text-xs transition flex items-center justify-center gap-1 shadow-md cursor-pointer"
-                          >
-                            <span>🎲</span>
-                            <span>선수 자동 배정</span>
-                          </button>
-                        </div>
-
                         <button
                           onClick={() => setActiveTab('admin')}
-                          className="w-full py-2 bg-slate-950/90 hover:bg-slate-800 text-amber-300 font-bold rounded-xl text-xs border border-amber-500/30 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="w-full py-2.5 bg-slate-950/90 hover:bg-slate-800 text-amber-300 font-bold rounded-xl text-xs border border-amber-500/30 transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                         >
                           <span>⚙️</span>
                           <span>운영관리 창에서 대회·방식·선수·코트 종합 설정 ➔</span>
