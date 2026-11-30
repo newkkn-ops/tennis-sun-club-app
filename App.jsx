@@ -3637,28 +3637,6 @@ export default function TennisApp() {
                                 </div>
                               );
                             })()}
-
-                            {/* 하단 경기종료 및 수동 배정/수정 액션 바 (관리자 전용 & 미종료 대회) */}
-                            {isAdmin && (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleFinishCourtMatch(court)}
-                                  className="py-2 px-3 bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black rounded-xl text-xs transition shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
-                                >
-                                  <span>🏁</span>
-                                  <span>{court.courtNumber}번 코트 경기종료 · 다음 선수 자동배정</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openCourtPlayerEditModal(court)}
-                                  className="py-2 px-3 bg-slate-950/90 hover:bg-slate-800 text-slate-300 hover:text-white font-bold rounded-xl text-xs border border-slate-800 transition flex items-center justify-center gap-1.5 cursor-pointer"
-                                >
-                                  <span>👤</span>
-                                  <span>선수 수동 배정 및 수정</span>
-                                </button>
-                              </div>
-                            )}
                           </div>
                         );
                       })}
