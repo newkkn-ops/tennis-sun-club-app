@@ -2951,14 +2951,6 @@ export default function TennisApp() {
               <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20">
                 ACTIVE TOURNAMENT
               </span>
-              {isAdmin && (
-                <button
-                  onClick={() => setShowNewTourModal(true)}
-                  className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl text-xs font-black transition flex items-center gap-1 shadow-xs cursor-pointer"
-                >
-                  <span>+</span> 새 대회 개설
-                </button>
-              )}
             </div>
 
             <div>
@@ -3678,14 +3670,6 @@ export default function TennisApp() {
                       <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
                         <button
                           type="button"
-                          onClick={() => setShowNewTourModal(true)}
-                          className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black rounded-xl text-xs shadow-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <span>+</span>
-                          <span>새 대회 개설</span>
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => setActiveTab('admin')}
                           className="w-full sm:w-auto px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs border border-slate-700 transition flex items-center justify-center gap-1.5 cursor-pointer"
                         >
@@ -3784,14 +3768,6 @@ export default function TennisApp() {
                     </div>
                     {isAdmin ? (
                       <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowNewTourModal(true)}
-                          className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black rounded-xl text-xs shadow-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <span>+</span>
-                          <span>새 대회 개설</span>
-                        </button>
                         <button
                           type="button"
                           onClick={() => setActiveTab('admin')}
@@ -4747,13 +4723,6 @@ export default function TennisApp() {
                         </div>
 
                         <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setShowNewTourModal(true)}
-                            className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-[10px] cursor-pointer"
-                          >
-                            + 새 대회
-                          </button>
                           {tournamentHistory.some((t) => t.status === 'completed') && (
                             <button
                               type="button"
