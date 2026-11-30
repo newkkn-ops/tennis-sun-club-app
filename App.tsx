@@ -358,6 +358,14 @@ export default function TennisApp() {
     return inProg || null;
   }, [tournamentHistory]);
 
+  // 개설된 대회가 없거나 현재 대회가 빈 상태인지 판별
+  const hasNoTournament = Boolean(
+    !currentTournament ||
+    currentTournament.id === 'tour-empty' ||
+    !tournamentHistory ||
+    tournamentHistory.length === 0
+  );
+
   // 2. 진행 중 화면은 '새로운 대회가 개설되고 실제 진행(시작) 상태일 때만' 활성화
   const isTournamentInProgress = Boolean(
     activeTournament &&
@@ -368,6 +376,7 @@ export default function TennisApp() {
 
   // 3. 종료된 대회(completed) 잠금 기준: 과거 종료된 대회만 남아 있다고 해서 자동으로 잠금 배너나 코트 카드를 띄우지 않고, 명시적으로 선택했을 때만 잠금 적용
   const isTournamentLocked = Boolean(
+    !hasNoTournament &&
     currentTournament &&
     currentTournament.id !== 'tour-empty' &&
     (currentTournament.status === 'completed' || (currentTournament as any)?.status === 'ended' || (currentTournament as any)?.is_ended === true)
