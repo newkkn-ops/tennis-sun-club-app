@@ -544,14 +544,26 @@ export default function AdminTournamentManager({
   const [manualTeamB1, setManualTeamB1] = useState<string>('');
   const [manualTeamB2, setManualTeamB2] = useState<string>('');
 
-  // 단계별 및 매치별 접기/펼치기 아코디언 상태 (기본값: 모두 펼쳐진 상태로 한눈에 설정 가능)
+  // 단계별 및 매치별 접기/펼치기 아코디언 상태 (기본값: 모두 접힌 상태 [수정 ▼] 로 시작)
   const [openSteps, setOpenSteps] = useState<Record<'step1' | 'step2' | 'step3' | 'step4', boolean>>({
-    step1: true,
-    step2: true,
-    step3: true,
-    step4: true,
+    step1: false,
+    step2: false,
+    step3: false,
+    step4: false,
   });
   const [expandedMatchIds, setExpandedMatchIds] = useState<Record<string, boolean>>({});
+
+  // 모달이 새로 열릴 때마다 1~4단계를 모두 접힌 상태로 초기화
+  useEffect(() => {
+    if (isModal) {
+      setOpenSteps({
+        step1: false,
+        step2: false,
+        step3: false,
+        step4: false,
+      });
+    }
+  }, [isModal]);
 
   const toggleStep = (stepKey: 'step1' | 'step2' | 'step3' | 'step4') => {
     setOpenSteps((prev) => ({ ...prev, [stepKey]: !prev[stepKey] }));
@@ -1388,7 +1400,9 @@ export default function AdminTournamentManager({
         <p className="text-[11px] text-slate-300 mt-1.5 leading-relaxed">
           {isEditMode
             ? '중도 합류 선수를 추가하고 그룹 및 코트를 재조정할 수 있습니다. 이미 완료·진행 중인 경기는 안전하게 보존되며 대기 중인 대진표만 갱신됩니다.'
-            : '대회명 → 방식 → 참여선수 → 코트·선수 배정 4단계가 모두 펼쳐져 있습니다. 순서대로 설정 후 맨 아래 버튼을 누르면 새 대회가 즉시 개설됩니다.'}
+            : allStepsOpen
+            ? '대회명 → 방식 → 참여선수 → 코트·선수 배정 4단계가 모두 펼쳐져 있습니다. 순서대로 설정 후 맨 아래 버튼을 누르면 새 대회가 즉시 개설됩니다.'
+            : '각 단계의 [수정 ▼] 또는 상단 [단계 모두 펼치기]를 눌러 순서대로 설정 후 맨 아래 버튼을 누르면 새 대회가 개설됩니다.'}
         </p>
       </div>
 
