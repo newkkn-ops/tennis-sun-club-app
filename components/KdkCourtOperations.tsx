@@ -2057,28 +2057,15 @@ export default function KdkCourtOperations({
           )}
         </div>
 
-        {/* 코트/그룹 선택 탭 바 (1번 코트 대신 A그룹, B그룹, C그룹 등으로 표시) */}
+        {/* 코트/그룹 선택 탭 바 (각 코트/그룹을 A그룹, B그룹, C그룹 순으로 중복 없이 1:1 고유 매핑) */}
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           {kdkCourts.map((c, idx) => {
             const isActive = activeCourt && c.courtNumber === activeCourt.courtNumber;
             const doneCount = c.games.filter((g) => g.completed).length;
 
-            // 연결된 그룹명 확인 (없을 경우 인덱스 기준 A그룹, B그룹, C그룹...)
-            let groupLabel = '';
-            try {
-              const rawGroupMap = localStorage.getItem('sun_tennis_group_courts');
-              if (rawGroupMap) {
-                const parsed = JSON.parse(rawGroupMap);
-                const matched = Object.entries(parsed).find(
-                  ([_, cNums]) => Array.isArray(cNums) && cNums.includes(c.courtNumber)
-                );
-                if (matched) groupLabel = matched[0];
-              }
-            } catch {}
-            if (!groupLabel) {
-              const groupLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-              groupLabel = `${groupLetters[idx] || String.fromCharCode(65 + idx)}그룹`;
-            }
+            // 각 코트(kdkCourt)를 순서대로 A그룹, B그룹, C그룹, D그룹...으로 1:1 명확히 매핑
+            const groupLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+            const defaultGroupLabel = `${groupLetters[idx] || String.fromCharCode(65 + idx)}그룹`;
 
             return (
               <div key={c.courtNumber} className="flex items-center">
@@ -2090,9 +2077,9 @@ export default function KdkCourtOperations({
                       ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md'
                       : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
                   }`}
-                  title={`${groupLabel} (${c.courtNumber}번 코트)`}
+                  title={`${defaultGroupLabel} (${c.courtNumber}번 코트)`}
                 >
-                  <span className="whitespace-nowrap shrink-0">🏟️ {groupLabel}</span>
+                  <span className="whitespace-nowrap shrink-0">🏟️ {defaultGroupLabel}</span>
                   <span
                     className={`text-[10px] px-1.5 py-0.2 rounded-full whitespace-nowrap shrink-0 ${
                       isActive ? 'bg-slate-950/20 text-slate-950 font-bold' : 'bg-slate-800 text-slate-400'
@@ -2133,92 +2120,17 @@ export default function KdkCourtOperations({
           {/* ========================================================== */}
           {activeCourt && (() => {
             const cNum = activeCourt.courtNumber;
+            const activeCourtIdx = kdkCourts.findIndex((c) => c.courtNumber === cNum);
+            const groupLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+            const activeGroupTitle = `${groupLetters[activeCourtIdx] || String.fromCharCode(65 + (activeCourtIdx >= 0 ? activeCourtIdx : 0))}그룹`;
 
-            // 1. 해당 코트에 연결된 그룹 매핑 조회 (localStorage 및 실시간 매핑)
-            let activeGroupCourtMap: Record<string, number[]> = {};
-            try {
-              const rawGroupMap = localStorage.getItem('sun_tennis_group_courts');
-              if (rawGroupMap) activeGroupCourtMap = JSON.parse(rawGroupMap);
-            } catch {}
+            // 해당 단일 선택 코트/그룹에 배정된 고유 선수 목록만 추출 (다른 코트/그룹 선수와 혼합/합산 방지)
+            const displayPlayers = activeCourt.players || [];
 
-            const linkedGroupNames = Object.entries(activeGroupCourtMap)
-              .filter(([_, courtList]) => Array.isArray(courtList) && courtList.includes(cNum))
-              .map(([gName]) => gName);
-
-            // 2. 연결된 그룹의 전체 선수 ID 수집
-            let linkedGroupPlayerIds = new Set<string>();
-            try {
-              const rawHistory = localStorage.getItem('sun_tennis_tournament_history');
-              if (rawHistory) {
-                const hist = JSON.parse(rawHistory);
-                if (Array.isArray(hist) && hist.length > 0) {
-                  const curT = hist[0];
-                  if (Array.isArray(curT?.groups)) {
-                    curT.groups.forEach((g: any) => {
-                      if (linkedGroupNames.includes(g.groupName) && Array.isArray(g.playerIds)) {
-                        g.playerIds.forEach((pid: string) => linkedGroupPlayerIds.add(pid));
-                      }
-                    });
-                  }
-                }
-              }
-            } catch {}
-
-            // 3. 해당 코트 연결 그룹 선수 전체 목록 추출
-            const groupPlayersMap = new Map<string, Player>();
-
-            // 1) 기본: 코트에 직접 배정된 선수들
-            activeCourt.players.forEach((p) => {
-              groupPlayersMap.set(p.id, p);
-            });
-
-            // 2) 연결된 그룹이 있으면 해당 그룹 선수 추가 (다른 코트 선수 또는 풀에서 탐색)
-            if (linkedGroupPlayerIds.size > 0) {
-              linkedGroupPlayerIds.forEach((pid) => {
-                if (!groupPlayersMap.has(pid)) {
-                  for (const oc of kdkCourts) {
-                    const found = oc.players.find((p) => p.id === pid);
-                    if (found) {
-                      groupPlayersMap.set(pid, found);
-                      break;
-                    }
-                  }
-                  if (!groupPlayersMap.has(pid)) {
-                    const poolFound = playerPool.find((p) => p.id === pid);
-                    if (poolFound) {
-                      groupPlayersMap.set(pid, poolFound);
-                    }
-                  }
-                }
-              });
-            } else if (linkedGroupNames.length > 0) {
-              kdkCourts.forEach((oc) => {
-                (oc.games || []).forEach((g: any) => {
-                  const rName = g.roundName || g.id || '';
-                  if (linkedGroupNames.some((gn) => rName.includes(gn))) {
-                    [...g.teamA, ...g.teamB].forEach((p: Player) => {
-                      if (p && p.id && !groupPlayersMap.has(p.id)) {
-                        groupPlayersMap.set(p.id, p);
-                      }
-                    });
-                  }
-                });
-              });
-            }
-
-            const displayPlayers = Array.from(groupPlayersMap.values());
-
-            // 통계 카운트 (연결 그룹 전체 선수 기준)
+            // 통계 카운트 (해당 선택 그룹 선수 기준)
             const restingCount = displayPlayers.filter((p) => p.isResting && !p.isWithdrawn).length;
             const withdrawnCount = displayPlayers.filter((p) => p.isWithdrawn).length;
             const subCount = displayPlayers.filter((p) => p.isSubstitute).length;
-
-            // 해당 코트의 그룹 명칭 결정 (연결 그룹명이 있으면 사용, 없으면 인덱스 기준 A그룹, B그룹, C그룹...)
-            const activeCourtIdx = kdkCourts.findIndex((c) => c.courtNumber === cNum);
-            const fallbackGroupLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-            const activeGroupTitle = linkedGroupNames.length > 0
-              ? linkedGroupNames.join(', ')
-              : `${fallbackGroupLetters[activeCourtIdx] || String.fromCharCode(65 + (activeCourtIdx >= 0 ? activeCourtIdx : 0))}그룹`;
 
             return (
               <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg transition-all space-y-3 p-3.5 sm:p-4">
@@ -2254,8 +2166,8 @@ export default function KdkCourtOperations({
                       onClick={() => setShowActiveCourtPlayerStatus(!showActiveCourtPlayerStatus)}
                       className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-750 text-amber-300 border border-amber-500/30 transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <span>👥 {activeGroupTitle} 선수 상태 관리</span>
-                      <span>{showActiveCourtPlayerStatus ? '접기 ▲' : '열기 ▼'}</span>
+                      <span className="whitespace-nowrap shrink-0">👥 {activeGroupTitle} 선수 상태 관리</span>
+                      <span className="whitespace-nowrap shrink-0">{showActiveCourtPlayerStatus ? '접기 ▲' : '열기 ▼'}</span>
                     </button>
                   </div>
                 </div>
@@ -2427,7 +2339,7 @@ export default function KdkCourtOperations({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
-                  <span>📅</span> KDK 라운드/게임별 대진표 ({activeCourt.courtNumber}번 코트)
+                  <span>📅</span> KDK 라운드/게임별 대진표 ({activeGroupTitle})
                 </span>
                 <span className="text-[10px] text-slate-400">
                   (총 {activeCourt.games.length}경기 · 완료 {completedGamesCount}경기)
@@ -2546,26 +2458,12 @@ export default function KdkCourtOperations({
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                 <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
-                  <span>🔴</span> {activeCourt.courtNumber}번 코트 실시간 진행 & 다음 대기자 자동연동 현황
+                  <span>🔴</span> {activeGroupTitle} 실시간 진행 & 다음 대기자 자동연동 현황
                 </span>
-                {(() => {
-                  let activeGroupCourtMap: Record<string, number[]> = {};
-                  try {
-                    const rawGroupMap = localStorage.getItem('sun_tennis_group_courts');
-                    if (rawGroupMap) activeGroupCourtMap = JSON.parse(rawGroupMap);
-                  } catch {}
-                  const assignedGroups = Object.entries(activeGroupCourtMap)
-                    .filter(([_, cNums]) => Array.isArray(cNums) && cNums.includes(activeCourt.courtNumber))
-                    .map(([gName]) => gName.replace('그룹', ''));
-                  if (assignedGroups.length === 0) return null;
-                  const groupTitle = `${assignedGroups.join('·')}그룹`;
-                  return (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/40 whitespace-nowrap shrink-0">
-                      <span>🎾</span>
-                      <span>{currentPlayingGame ? `${groupTitle} 경기중` : groupTitle}</span>
-                    </span>
-                  );
-                })()}
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/40 whitespace-nowrap shrink-0">
+                  <span>🎾</span>
+                  <span>{currentPlayingGame ? `${activeGroupTitle} 경기중` : activeGroupTitle}</span>
+                </span>
               </div>
               <span className="text-[10px] font-bold text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/30">
                 {activeCourt.players.length}명 참여 · 1인 필수 {activeCourt.minGamesPerPlayer}G (총 {activeCourt.games.length}경기)
@@ -2647,7 +2545,7 @@ export default function KdkCourtOperations({
             <div className="flex justify-between items-center border-b border-slate-800 pb-2">
               <div>
                 <h4 className="text-xs font-black text-emerald-400">
-                  🎾 {activeCourt.courtNumber}번 코트 경기 스코어 입력 & 게임 종료 ({completedGamesCount}/{activeCourt.games.length} 게임 완료)
+                  🎾 {activeGroupTitle} 경기 스코어 입력 & 게임 종료 ({completedGamesCount}/{activeCourt.games.length} 게임 완료)
                 </h4>
                 <p className="text-[10px] text-slate-400">
                   {isAdmin
@@ -2671,7 +2569,7 @@ export default function KdkCourtOperations({
                       : 'opacity-45 cursor-not-allowed bg-slate-700 text-slate-300 pointer-events-none'
                   }`}
                 >
-                  🏁 코트 전체종료·자동집계
+                  🏁 그룹 전체종료·자동집계
                 </button>
               )}
             </div>
@@ -2889,7 +2787,7 @@ export default function KdkCourtOperations({
             <div className="flex justify-between items-center border-b border-slate-800 pb-2">
               <div>
                 <h4 className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-                  <span>🏆</span> {activeCourt.courtNumber}번 코트 자동 집계 순위 (1등 · 2등 · 3등)
+                  <span>🏆</span> {activeGroupTitle} 자동 집계 순위 (1등 · 2등 · 3등)
                 </h4>
                 <p className="text-[10px] text-slate-400">
                   정렬기준: ① 승수 ➔ ② 득실차 ➔ ③ 다득점 ➔ ④ <strong className="text-amber-300">연장자순</strong> ➔ ⑤ <strong className="text-emerald-300">하위부수순</strong>
