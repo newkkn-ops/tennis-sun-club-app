@@ -3437,13 +3437,15 @@ export default function TennisApp() {
                                 : 'border-slate-800 hover:border-slate-700'
                             }`}
                           >
-                            <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="px-2 py-0.5 rounded-lg text-xs font-black bg-amber-400 text-slate-950">
+                            {/* 코트 카드 헤더: 코트명·상태 / 관리자 액션 컨트롤 */}
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                              {/* 좌측 배지 영역 (줄바꿈 방지 및 자동 맞춤) */}
+                              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                <span className="px-2 py-1 rounded-lg text-xs font-black bg-amber-400 text-slate-950 whitespace-nowrap shrink-0">
                                   {court.courtNumber}번 코트
                                 </span>
                                 <span
-                                  className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full ${
+                                  className={`text-[11px] font-extrabold px-2 py-1 rounded-lg whitespace-nowrap shrink-0 ${
                                     court.status === 'playing'
                                       ? 'bg-red-500/20 text-red-400 border border-red-500/30 animate-pulse'
                                       : court.status === 'completed'
@@ -3454,35 +3456,36 @@ export default function TennisApp() {
                                   {court.status === 'playing' ? '🔴 LIVE 경기 중' : court.status === 'completed' ? '🏁 경기 완료' : '⚪ 대기 중'}
                                 </span>
                                 {isMyAssignedCourt && (
-                                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950">
+                                  <span className="text-[10px] font-black px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 whitespace-nowrap shrink-0 shadow-sm">
                                     🎾 내 배정 코트
                                   </span>
                                 )}
                               </div>
 
+                              {/* 우측 액션 버튼 영역 (줄바꿈/세로깨짐 방지 및 균일한 h-9 높이 정렬) */}
                               {isAdmin && (
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
                                   <button
                                     type="button"
                                     onClick={() => handleFinishCourtMatch(court)}
-                                    className="text-[11px] px-2.5 py-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black shadow-md transition cursor-pointer flex items-center gap-1"
+                                    className="h-9 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black shadow-md transition cursor-pointer inline-flex items-center justify-center gap-1.5 text-xs whitespace-nowrap shrink-0 active:scale-95"
                                     title="현재 경기 점수를 확정·종료하고 다음 선수를 자동 배정합니다"
                                   >
                                     <span>🏁</span>
-                                    <span>경기종료</span>
+                                    <span className="whitespace-nowrap">경기종료</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => openScoreModal(court)}
-                                    className="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold border border-slate-700 transition cursor-pointer"
+                                    className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold border border-slate-700 transition cursor-pointer inline-flex items-center justify-center gap-1 text-xs whitespace-nowrap shrink-0 active:scale-95"
                                   >
-                                    점수 수정 ✎
+                                    <span className="whitespace-nowrap">점수 수정 ✎</span>
                                   </button>
                                   {courts.length > 1 && (
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteCourt(court.id)}
-                                      className="text-[11px] px-2 py-1 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300 font-bold border border-red-500/30 transition cursor-pointer"
+                                      className="w-9 h-9 rounded-xl bg-red-950/60 hover:bg-red-900 text-red-300 font-black border border-red-500/30 transition cursor-pointer inline-flex items-center justify-center text-sm shrink-0 active:scale-95"
                                       title="코트 삭제"
                                     >
                                       ✕
@@ -3499,12 +3502,12 @@ export default function TennisApp() {
                                 onClick={() => {
                                   if (isAdmin) openCourtPlayerEditModal(court);
                                 }}
-                                className={`bg-slate-950/80 p-3 rounded-xl border border-slate-800/80 space-y-1 transition group ${
+                                className={`bg-slate-950/80 p-3 rounded-xl border border-slate-800/80 space-y-1.5 transition group ${
                                   isAdmin ? 'cursor-pointer hover:border-amber-400/50' : ''
                                 }`}
                               >
                                 <div className="flex justify-between items-center">
-                                  <span className="text-[10px] font-black text-amber-400">TEAM A</span>
+                                  <span className="text-[10px] font-black text-amber-400 whitespace-nowrap">TEAM A</span>
                                   <div className="flex items-center gap-1.5">
                                     {isAdmin && (
                                       <button
@@ -3513,12 +3516,12 @@ export default function TennisApp() {
                                           e.stopPropagation();
                                           handleQuickAdjustCourtScore(court.id, 'A', -1);
                                         }}
-                                        className="w-5 h-5 rounded bg-slate-850 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center cursor-pointer border border-slate-750"
+                                        className="w-7 h-7 rounded-lg bg-slate-850 hover:bg-slate-700 text-slate-300 font-black text-xs flex items-center justify-center cursor-pointer border border-slate-750 shrink-0 active:scale-95"
                                       >
                                         -
                                       </button>
                                     )}
-                                    <span className="text-xl font-black text-white px-0.5">{court.scoreA}</span>
+                                    <span className="text-xl font-black text-white px-1 font-mono">{court.scoreA}</span>
                                     {isAdmin && (
                                       <button
                                         type="button"
@@ -3526,7 +3529,7 @@ export default function TennisApp() {
                                           e.stopPropagation();
                                           handleQuickAdjustCourtScore(court.id, 'A', 1);
                                         }}
-                                        className="w-5 h-5 rounded bg-slate-850 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center cursor-pointer border border-slate-750"
+                                        className="w-7 h-7 rounded-lg bg-slate-850 hover:bg-slate-700 text-slate-300 font-black text-xs flex items-center justify-center cursor-pointer border border-slate-750 shrink-0 active:scale-95"
                                       >
                                         +
                                       </button>
@@ -3539,7 +3542,9 @@ export default function TennisApp() {
                                   ))}
                                 </div>
                                 {isAdmin && (
-                                  <span className="text-[9px] text-slate-500 block text-right pt-0.5">선수 수정 ✎</span>
+                                  <span className="text-[10px] text-slate-400 group-hover:text-amber-300 block text-right pt-0.5 whitespace-nowrap font-medium transition-colors">
+                                    선수 수정 ✎
+                                  </span>
                                 )}
                               </div>
 
@@ -3548,12 +3553,12 @@ export default function TennisApp() {
                                 onClick={() => {
                                   if (isAdmin) openCourtPlayerEditModal(court);
                                 }}
-                                className={`bg-slate-950/80 p-3 rounded-xl border border-slate-800/80 space-y-1 transition group ${
+                                className={`bg-slate-950/80 p-3 rounded-xl border border-slate-800/80 space-y-1.5 transition group ${
                                   isAdmin ? 'cursor-pointer hover:border-emerald-400/50' : ''
                                 }`}
                               >
                                 <div className="flex justify-between items-center">
-                                  <span className="text-[10px] font-black text-emerald-400">TEAM B</span>
+                                  <span className="text-[10px] font-black text-emerald-400 whitespace-nowrap">TEAM B</span>
                                   <div className="flex items-center gap-1.5">
                                     {isAdmin && (
                                       <button
@@ -3562,12 +3567,12 @@ export default function TennisApp() {
                                           e.stopPropagation();
                                           handleQuickAdjustCourtScore(court.id, 'B', -1);
                                         }}
-                                        className="w-5 h-5 rounded bg-slate-850 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center cursor-pointer border border-slate-750"
+                                        className="w-7 h-7 rounded-lg bg-slate-850 hover:bg-slate-700 text-slate-300 font-black text-xs flex items-center justify-center cursor-pointer border border-slate-750 shrink-0 active:scale-95"
                                       >
                                         -
                                       </button>
                                     )}
-                                    <span className="text-xl font-black text-white px-0.5">{court.scoreB}</span>
+                                    <span className="text-xl font-black text-white px-1 font-mono">{court.scoreB}</span>
                                     {isAdmin && (
                                       <button
                                         type="button"
@@ -3575,7 +3580,7 @@ export default function TennisApp() {
                                           e.stopPropagation();
                                           handleQuickAdjustCourtScore(court.id, 'B', 1);
                                         }}
-                                        className="w-5 h-5 rounded bg-slate-850 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center cursor-pointer border border-slate-750"
+                                        className="w-7 h-7 rounded-lg bg-slate-850 hover:bg-slate-700 text-slate-300 font-black text-xs flex items-center justify-center cursor-pointer border border-slate-750 shrink-0 active:scale-95"
                                       >
                                         +
                                       </button>
@@ -3588,7 +3593,9 @@ export default function TennisApp() {
                                   ))}
                                 </div>
                                 {isAdmin && (
-                                  <span className="text-[9px] text-slate-500 block text-right pt-0.5">선수 수정 ✎</span>
+                                  <span className="text-[10px] text-slate-400 group-hover:text-emerald-300 block text-right pt-0.5 whitespace-nowrap font-medium transition-colors">
+                                    선수 수정 ✎
+                                  </span>
                                 )}
                               </div>
                             </div>
