@@ -360,19 +360,22 @@ export default function TennisApp() {
   const [adminTourFilter, setAdminTourFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
 
   // 종료된 대회 판별 기준: status가 'completed' 또는 'ended'인 경우 잠금(Read-Only)
+  const hasNoTournament = !currentTournament || currentTournament.id === 'tour-empty' || !tournamentHistory || tournamentHistory.length === 0;
+  const isTournamentInProgress = !hasNoTournament && currentTournament?.status !== 'completed' && (currentTournament as any)?.status !== 'ended' && (currentTournament as any)?.is_ended !== true;
   const isTournamentLocked = Boolean(
+    !hasNoTournament &&
     currentTournament &&
-    (currentTournament.status === 'completed' || (currentTournament as any).status === 'ended' || (currentTournament as any).is_ended === true)
+    (currentTournament.status === 'completed' || (currentTournament as any)?.status === 'ended' || (currentTournament as any)?.is_ended === true)
   );
 
   // 선택한 대회 방식(KDK vs 토너먼트)에 연계된 화면만 노출되도록 탭 자동 동기화
   useEffect(() => {
-    if (activeTab === 'tournament' && currentTournament.format === 'kdk') {
+    if (activeTab === 'tournament' && currentTournament?.format === 'kdk') {
       setActiveTab('kdk');
-    } else if (activeTab === 'kdk' && currentTournament.format === 'tournament') {
+    } else if (activeTab === 'kdk' && currentTournament?.format === 'tournament') {
       setActiveTab('tournament');
     }
-  }, [currentTournament.format, activeTab]);
+  }, [currentTournament?.format, activeTab]);
   const [openAdminTourSection, setOpenAdminTourSection] = useState<boolean>(false);
   const [expandedAdminTourIds, setExpandedAdminTourIds] = useState<Record<string, boolean>>({});
 
@@ -408,7 +411,18 @@ export default function TennisApp() {
         const parsed: TournamentRecord[] = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           setTournamentHistory(parsed);
-          setCurrentTournament(parsed[0] || EMPTY_TOURNAMENT);
+          // 진행 중인 대회가 있으면 우선 선택, 없으면 빈 대회
+          const inProgress = parsed.find((t) => t.status === 'in_progress');
+          if (inProgress) {
+            setCurrentTournament(inProgress);
+          } else {
+            setCurrentTournament(EMPTY_TOURNAMENT);
+            setCourts([]);
+            try {
+              localStorage.removeItem('sun_tennis_kdk_courts_v3');
+              localStorage.removeItem('sun_tennis_kdk_pool_v3');
+            } catch {}
+          }
         }
       }
     } catch {}
@@ -438,8 +452,19 @@ export default function TennisApp() {
     setTournamentHistory(nextList);
     persistTournamentHistory(nextList);
 
-    if (currentTournament.id === tourId) {
-      setCurrentTournament(nextList[0] || EMPTY_TOURNAMENT);
+    if (currentTournament?.id === tourId) {
+      const nextActive = nextList.find((t) => t.status === 'in_progress');
+      if (nextActive) {
+        setCurrentTournament(nextActive);
+      } else {
+        setCurrentTournament(EMPTY_TOURNAMENT);
+        setCourts([]);
+        try {
+          localStorage.removeItem('sun_tennis_kdk_courts_v3');
+          localStorage.removeItem('sun_tennis_kdk_pool_v3');
+          window.dispatchEvent(new CustomEvent('sun-tennis-kdk-sync'));
+        } catch {}
+      }
     }
     alert(`🗑️ [${target.name}] 대회가 삭제되었습니다.`);
   };
@@ -498,11 +523,27 @@ export default function TennisApp() {
         persistPastTourStats(updated);
         return updated;
       });
-    }
 
-    if (currentTournament.id === tourId) {
-      const updated = nextList.find((t) => t.id === tourId);
-      if (updated) setCurrentTournament(updated);
+      // 만약 종료된 대회가 현재 선택된 대회라면, 남은 진행 중인 대회를 찾거나 초기화
+      if (currentTournament?.id === tourId) {
+        const nextActive = nextList.find((t) => t.status === 'in_progress');
+        if (nextActive) {
+          setCurrentTournament(nextActive);
+        } else {
+          setCurrentTournament(EMPTY_TOURNAMENT);
+          setCourts([]);
+          try {
+            localStorage.removeItem('sun_tennis_kdk_courts_v3');
+            localStorage.removeItem('sun_tennis_kdk_pool_v3');
+            window.dispatchEvent(new CustomEvent('sun-tennis-kdk-sync'));
+          } catch {}
+        }
+      }
+    } else {
+      if (currentTournament?.id === tourId) {
+        const updated = nextList.find((t) => t.id === tourId);
+        if (updated) setCurrentTournament(updated);
+      }
     }
   };
 
@@ -525,8 +566,19 @@ export default function TennisApp() {
     setTournamentHistory(nextList);
     persistTournamentHistory(nextList);
 
-    if (currentTournament.status === 'completed') {
-      setCurrentTournament(nextList[0] || EMPTY_TOURNAMENT);
+    if (currentTournament?.status === 'completed' || currentTournament?.id === 'tour-empty') {
+      const nextActive = nextList.find((t) => t.status === 'in_progress');
+      if (nextActive) {
+        setCurrentTournament(nextActive);
+      } else {
+        setCurrentTournament(EMPTY_TOURNAMENT);
+        setCourts([]);
+        try {
+          localStorage.removeItem('sun_tennis_kdk_courts_v3');
+          localStorage.removeItem('sun_tennis_kdk_pool_v3');
+          window.dispatchEvent(new CustomEvent('sun-tennis-kdk-sync'));
+        } catch {}
+      }
     }
     alert(`🗑️ 종료된 대회 ${completedList.length}건이 일괄 삭제되었습니다.`);
   };
@@ -789,7 +841,24 @@ export default function TennisApp() {
     window.addEventListener('storage', handleKdkSync);
 
     // 초기 마운트 시 sun_tennis_kdk_courts_v3에 데이터가 있다면 첫 라이브 경기와 동기화
+    // 단, 진행 중인 대회가 없으면(isTournamentInProgress === false) 코트를 강제 초기화
     try {
+      const tourRaw = localStorage.getItem('sun_tennis_tournaments');
+      let hasActiveTour = true;
+      if (tourRaw) {
+        const parsedTours = JSON.parse(tourRaw);
+        if (Array.isArray(parsedTours)) {
+          hasActiveTour = parsedTours.some((t: any) => t.status === 'in_progress');
+        }
+      }
+
+      if (!hasActiveTour) {
+        setCourts([]);
+        localStorage.removeItem('sun_tennis_kdk_courts_v3');
+        localStorage.removeItem('sun_tennis_kdk_pool_v3');
+        return;
+      }
+
       const raw = localStorage.getItem('sun_tennis_kdk_courts_v3');
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -2916,10 +2985,17 @@ export default function TennisApp() {
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 uppercase tracking-wider shadow-sm">
                   Official Club
                 </span>
-                <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                  실시간 가동 중
-                </span>
+                {isTournamentInProgress ? (
+                  <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                    실시간 가동 중
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1 text-[11px] font-bold text-slate-400 bg-slate-900/80 px-2 py-0.5 rounded-full border border-slate-700">
+                    <span className="w-2 h-2 rounded-full bg-slate-500" />
+                    대기 중 (진행 대회 없음)
+                  </span>
+                )}
               </div>
               <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-2 drop-shadow-md">
                 <span className="text-amber-400">☀️</span> 썬 테니스 클럽
@@ -3009,7 +3085,9 @@ export default function TennisApp() {
                 <span className="text-base">🎾</span>
                 <div className="flex-1">
                   <p className="leading-tight">코트 현황 & 선수 배정</p>
-                  <p className="text-[10px] text-slate-500 font-normal">총 {courts.length}개 코트 가동 중</p>
+                  <p className="text-[10px] text-slate-500 font-normal">
+                    {isTournamentInProgress ? `총 ${courts?.length || 0}개 코트 가동 중` : '가동 중인 코트 없음'}
+                  </p>
                 </div>
               </button>
 
@@ -3142,8 +3220,16 @@ export default function TennisApp() {
 
           {/* 메인 탭 컨텐츠 영역 */}
           <div className="p-4 space-y-4 flex-1">
-            {/* 🔒 종료된 대회 잠금(Read-Only) 안내 배너 (개인 전적/프로필 조회용인 VIP 마이페이지 탭에서는 제외) */}
-            {isTournamentLocked && activeTab !== 'mypage' && (
+            {/* 1) 개설된 대회가 없을 때의 간결한 상단 안내 배너 */}
+            {hasNoTournament && activeTab !== 'mypage' && (
+              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 shadow-md flex items-center gap-2.5">
+                <span className="text-xl shrink-0">ℹ️</span>
+                <span className="text-xs font-bold text-slate-300">개설된 대회가 없습니다</span>
+              </div>
+            )}
+
+            {/* 🔒 종료된 대회 잠금(Read-Only) 안내 배너 (개설된 대회가 있는 실제 종료 대회 열람 시에만 표시, VIP 마이페이지 제외) */}
+            {!hasNoTournament && isTournamentLocked && activeTab !== 'mypage' && (
               <div className="bg-gradient-to-r from-rose-950/90 via-slate-900 to-amber-950/80 border border-rose-500/50 rounded-2xl p-3.5 shadow-xl flex items-center gap-3">
                 <span className="text-2xl shrink-0">🔒</span>
                 <div className="flex-1 min-w-0">
@@ -3152,7 +3238,7 @@ export default function TennisApp() {
                       종료된 대회 (읽기 전용)
                     </span>
                     <span className="text-xs font-black text-rose-300">
-                      {currentTournament.name}
+                      {currentTournament?.name || '종료된 대회'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
@@ -3236,10 +3322,11 @@ export default function TennisApp() {
             {/* [탭 1]: 실시간 코트 현황 & 관리자 코트/선수 배정 패널 */}
             {/* ---------------------------------------------------- */}
             {activeTab === 'courts' && (
+              <SafeBoundary title="코트 현황 & 선수 배정">
               <div className="space-y-3.5">
                 
-                {/* 관리자 코트 추가 생성 및 선수 자동 배정 툴바 (관리자 전용 & 미종료 대회) / 회원 모드 읽기전용 현황 */}
-                {isAdmin && !isTournamentLocked ? (
+                {/* 관리자 코트 추가 생성 및 선수 자동 배정 툴바 (진행 중인 대회가 있고 미종료 상태일 때만 노출) */}
+                {isAdmin && isTournamentInProgress ? (
                   <div className="bg-slate-900 border border-slate-750 rounded-2xl p-3 shadow-xl space-y-2.5">
                     <div className="flex justify-between items-center">
                       <span className="text-xs font-black text-white flex items-center gap-1.5">
@@ -3657,6 +3744,7 @@ export default function TennisApp() {
                   </div>
                 )}
               </div>
+              </SafeBoundary>
             )}
 
             {/* ---------------------------------------------------- */}
