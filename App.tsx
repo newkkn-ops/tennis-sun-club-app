@@ -3326,10 +3326,19 @@ export default function TennisApp() {
                           <div className="grid grid-cols-2 gap-1.5">
                             {['A그룹', 'B그룹', 'C그룹', 'D그룹'].map((gName) => {
                               const assigned = groupCourtMapping[gName] || [];
+                              const activeLiveCourts = courts.filter((c) => assigned.includes(c.courtNumber) && c.status === 'playing');
                               return (
                                 <div key={gName} className="bg-slate-900 p-1.5 rounded-lg border border-slate-800 space-y-1 text-[10px]">
                                   <div className="flex justify-between items-center">
-                                    <span className="font-bold text-emerald-400">{gName}</span>
+                                    <div className="flex items-center gap-1 min-w-0">
+                                      <span className="font-bold text-emerald-400">{gName}</span>
+                                      {activeLiveCourts.length > 0 && (
+                                        <span className="inline-flex items-center gap-0.5 text-[8.5px] font-black text-rose-400 bg-rose-500/15 border border-rose-500/30 px-1 py-0.2 rounded leading-tight whitespace-nowrap shrink-0">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse"></span>
+                                          LIVE
+                                        </span>
+                                      )}
+                                    </div>
                                     <span className="text-[9px] text-slate-400">
                                       {assigned.length > 0 ? `${assigned.join(', ')}코트` : '코트 미지정'}
                                     </span>
@@ -3337,6 +3346,7 @@ export default function TennisApp() {
                                   <div className="flex gap-1 flex-wrap">
                                     {courts.map((c) => {
                                       const isChecked = assigned.includes(c.courtNumber);
+                                      const isCourtPlaying = c.status === 'playing';
                                       return (
                                         <button
                                           key={c.courtNumber}
@@ -3350,13 +3360,21 @@ export default function TennisApp() {
                                               [gName]: nextCourts,
                                             });
                                           }}
-                                          className={`px-1.5 py-0.5 rounded text-[9px] font-black border transition cursor-pointer ${
+                                          className={`px-1.5 py-0.5 rounded text-[9px] font-black border transition cursor-pointer inline-flex items-center gap-0.5 ${
                                             isChecked
                                               ? 'bg-amber-400 text-slate-950 border-amber-300'
                                               : 'bg-slate-950 text-slate-500 border-slate-800 hover:border-slate-700'
                                           }`}
+                                          title={isCourtPlaying ? `${c.courtNumber}코트 LIVE 경기 진행 중` : `${c.courtNumber}코트`}
                                         >
-                                          {c.courtNumber}코트
+                                          <span>{c.courtNumber}코트</span>
+                                          {isCourtPlaying && (
+                                            <span
+                                              className={`w-1.5 h-1.5 rounded-full inline-block ${
+                                                isChecked ? 'bg-rose-600 animate-ping' : 'bg-rose-400 animate-pulse'
+                                              }`}
+                                            />
+                                          )}
                                         </button>
                                       );
                                     })}
@@ -3408,6 +3426,30 @@ export default function TennisApp() {
                           Boolean(currentUser?.name) &&
                           (court.teamA.some((m) => m.includes(currentUser.name)) ||
                             court.teamB.some((m) => m.includes(currentUser.name)));
+
+                        // 해당 코트가 속한 그룹명 확인 (예: A그룹)
+                        const assignedGroups = Object.entries(groupCourtMapping)
+                          .filter(([_, cNums]) => Array.isArray(cNums) && cNums.includes(court.courtNumber))
+                          .map(([gName]) => gName.replace('그룹', ''));
+                        const courtGroupName = assignedGroups.length > 0 ? `${assignedGroups.join('·')}그룹` : 'A그룹';
+
+                        // 해당 코트의 KDK 진행 순서 번호 (완료된 경기 수 + 1)
+                        let currentGameNum = 1;
+                        try {
+                          const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+                          if (rawKdk) {
+                            const parsed = JSON.parse(rawKdk);
+                            const targetCourt = parsed.find((c: any) => c.courtNumber === court.courtNumber);
+                            if (targetCourt && Array.isArray(targetCourt.games)) {
+                              const completedCount = targetCourt.games.filter((g: any) => g.completed).length;
+                              currentGameNum = completedCount + 1;
+                            }
+                          }
+                        } catch {}
+
+                        const nextMatch = getNextWaitingMatchForCourt(court.courtNumber);
+                        const nextGameNum = nextMatch?.gameNumber || (currentGameNum + 1);
+
                         return (
                           <div
                             key={court.id}
@@ -3424,6 +3466,27 @@ export default function TennisApp() {
                                 <span className="px-2 py-1 rounded-lg text-xs font-black bg-amber-400 text-slate-950 whitespace-nowrap shrink-0">
                                   {court.courtNumber}번 코트
                                 </span>
+
+                                {/* 현재 코트 배정/진행 그룹 배지 (세로 높이 늘어나지 않는 일관된 h-6 / text-[11px] 배지) */}
+                                {(() => {
+                                  if (assignedGroups.length === 0) return null;
+                                  const groupTitle = `${assignedGroups.join('·')}그룹`;
+                                  const badgeText = court.status === 'playing' ? `${groupTitle} 경기중` : `${groupTitle}`;
+
+                                  return (
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-black whitespace-nowrap shrink-0 transition-colors ${
+                                        court.status === 'playing'
+                                          ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40 shadow-xs'
+                                          : 'bg-indigo-500/15 text-indigo-300 border border-indigo-400/30'
+                                      }`}
+                                    >
+                                      <span className="text-[10px]">{court.status === 'playing' ? '🎾' : '🏷️'}</span>
+                                      <span>{badgeText}</span>
+                                    </span>
+                                  );
+                                })()}
+
                                 <span
                                   className={`text-[11px] font-extrabold px-2 py-1 rounded-lg whitespace-nowrap shrink-0 ${
                                     court.status === 'playing'
@@ -3475,9 +3538,9 @@ export default function TennisApp() {
                               )}
                             </div>
 
-                            {/* 팀 선수 정보 (관리자일 때만 클릭 수정 가능) */}
+                            {/* 팀 선수 정보 (TEAM A / TEAM B 라벨 대신 그룹 & 코트 기준 경기 우선 번호 표기) */}
                             <div className="grid grid-cols-2 gap-3 items-center">
-                              {/* 팀 A */}
+                              {/* 팀 1 */}
                               <div
                                 onClick={() => {
                                   if (isAdmin) openCourtPlayerEditModal(court);
@@ -3487,7 +3550,10 @@ export default function TennisApp() {
                                 }`}
                               >
                                 <div className="flex justify-between items-center">
-                                  <span className="text-[10px] font-black text-amber-400 whitespace-nowrap">TEAM A</span>
+                                  <span className="text-[10px] font-black text-amber-400 whitespace-nowrap flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                                    <span>{courtGroupName} · {court.courtNumber}코트 · 경기 {currentGameNum}</span>
+                                  </span>
                                   <div className="flex items-center gap-1.5">
                                     {isAdmin && (
                                       <button
@@ -3528,7 +3594,7 @@ export default function TennisApp() {
                                 )}
                               </div>
 
-                              {/* 팀 B */}
+                              {/* 팀 2 (상대팀) */}
                               <div
                                 onClick={() => {
                                   if (isAdmin) openCourtPlayerEditModal(court);
@@ -3538,7 +3604,10 @@ export default function TennisApp() {
                                 }`}
                               >
                                 <div className="flex justify-between items-center">
-                                  <span className="text-[10px] font-black text-emerald-400 whitespace-nowrap">TEAM B</span>
+                                  <span className="text-[10px] font-black text-emerald-400 whitespace-nowrap flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                    <span>경기 {currentGameNum} (상대팀)</span>
+                                  </span>
                                   <div className="flex items-center gap-1.5">
                                     {isAdmin && (
                                       <button
@@ -3584,12 +3653,11 @@ export default function TennisApp() {
                             {(() => {
                               // kdkStorageVersion을 키로 참조하여 실시간 동적 재렌더링
                               const _ver = kdkStorageVersion;
-                              const nextMatch = getNextWaitingMatchForCourt(court.courtNumber);
                               return (
                                 <div className="bg-slate-950/80 border border-slate-750/90 rounded-xl p-3 text-[11px] space-y-1.5 shadow-inner">
                                   <div className="flex items-center justify-between">
                                     <span className="font-black text-amber-400 text-xs flex items-center gap-1">
-                                      <span>⏳</span> NEXT 대기 {nextMatch ? `[게임 ${nextMatch.gameNumber}]` : ''}
+                                      <span>⏳</span> NEXT 대기 {nextMatch ? `· ${courtGroupName} · ${court.courtNumber}코트 · 경기 ${nextGameNum}` : ''}
                                     </span>
                                     <span className="text-[10px] text-slate-400 font-medium">
                                       {nextMatch ? '경기종료 시 즉시 자동 투입' : '배정 완료'}
@@ -3599,12 +3667,10 @@ export default function TennisApp() {
                                     <div className="bg-slate-900/90 border border-slate-800 rounded-lg p-2 space-y-1">
                                       <div className="text-slate-200 font-bold text-xs flex items-center justify-between gap-2">
                                         <div className="text-emerald-300 truncate">
-                                          <span className="text-[10px] text-slate-500 mr-1">Team A:</span>
                                           {nextMatch.teamA.join(' · ')}
                                         </div>
                                         <span className="text-slate-600 font-black text-[10px] shrink-0">VS</span>
                                         <div className="text-amber-300 text-right truncate">
-                                          <span className="text-[10px] text-slate-500 mr-1">Team B:</span>
                                           {nextMatch.teamB.join(' · ')}
                                         </div>
                                       </div>

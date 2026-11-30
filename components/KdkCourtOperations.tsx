@@ -2485,9 +2485,29 @@ export default function KdkCourtOperations({
           {/* ========================================================== */}
           <div className="bg-slate-900 border border-emerald-500/35 rounded-2xl p-3.5 shadow-xl space-y-2.5">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
-                <span>🔴</span> {activeCourt.courtNumber}번 코트 실시간 진행 & 다음 대기자 자동연동 현황
-              </span>
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
+                  <span>🔴</span> {activeCourt.courtNumber}번 코트 실시간 진행 & 다음 대기자 자동연동 현황
+                </span>
+                {(() => {
+                  let activeGroupCourtMap: Record<string, number[]> = {};
+                  try {
+                    const rawGroupMap = localStorage.getItem('sun_tennis_group_courts');
+                    if (rawGroupMap) activeGroupCourtMap = JSON.parse(rawGroupMap);
+                  } catch {}
+                  const assignedGroups = Object.entries(activeGroupCourtMap)
+                    .filter(([_, cNums]) => Array.isArray(cNums) && cNums.includes(activeCourt.courtNumber))
+                    .map(([gName]) => gName.replace('그룹', ''));
+                  if (assignedGroups.length === 0) return null;
+                  const groupTitle = `${assignedGroups.join('·')}그룹`;
+                  return (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/40 whitespace-nowrap shrink-0">
+                      <span>🎾</span>
+                      <span>{currentPlayingGame ? `${groupTitle} 경기중` : groupTitle}</span>
+                    </span>
+                  );
+                })()}
+              </div>
               <span className="text-[10px] font-bold text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/30">
                 {activeCourt.players.length}명 참여 · 1인 필수 {activeCourt.minGamesPerPlayer}G (총 {activeCourt.games.length}경기)
               </span>
