@@ -3393,48 +3393,6 @@ export default function TennisApp() {
                   </div>
                 )}
 
-                {/* 현재 선택된 대회 방식(KDK 또는 토너먼트)에 연계된 빠른 이동 버튼만 단독 노출 */}
-                <div className="space-y-2">
-                  {currentTournament.format === 'kdk' ? (
-                      <button
-                        onClick={() => setActiveTab('kdk')}
-                        className="w-full p-3 bg-gradient-to-br from-emerald-950/60 to-slate-900 border border-emerald-500/30 hover:border-emerald-400 rounded-2xl text-left transition group shadow-md cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs font-black text-white group-hover:text-emerald-300 flex items-center gap-1.5">
-                            <span>🔄</span>
-                            <span>KDK 파트너 순환 대진표 & 순위 보기</span>
-                          </span>
-                          <span className="text-[10px] font-black bg-emerald-500 text-slate-950 px-2 py-0.5 rounded-md">
-                            KDK 바로가기 ➔
-                          </span>
-                        </div>
-                        <p className="text-[10px] text-slate-400">
-                          현재 대회({currentTournament.name})는 KDK 방식으로 진행됩니다.
-                        </p>
-                      </button>
-
-                  ) : (
-                    <button
-                      onClick={() => setActiveTab('tournament')}
-                      className="w-full p-3 bg-gradient-to-br from-amber-950/60 to-slate-900 border border-amber-500/30 hover:border-amber-400 rounded-2xl text-left transition group shadow-md cursor-pointer"
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-xs font-black text-white group-hover:text-amber-300 flex items-center gap-1.5">
-                          <span>🏆</span>
-                          <span>예선 조별리그 & 본선 토너먼트 대진표 보기</span>
-                        </span>
-                        <span className="text-[10px] font-black bg-amber-500 text-slate-950 px-2 py-0.5 rounded-md">
-                          토너먼트 바로가기 ➔
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-400">
-                        현재 대회({currentTournament.name})는 토너먼트 방식으로 진행됩니다.
-                      </p>
-                    </button>
-                  )}
-                </div>
-
                 {/* 코트 카드 리스트 (동적 생성된 모든 코트 출력) */}
                 <div className="space-y-3">
                   {courts.map((court) => {

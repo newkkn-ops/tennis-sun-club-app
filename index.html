@@ -309,31 +309,6 @@
             </span>
           </div>
 
-          <!-- 선택된 대회 방식(KDK 또는 토너먼트)에 연계된 전용 대진표 바로가기 -->
-          <div>
-            <button id="courtQuickBtnKdk" onclick="switchTab('kdk')" class="w-full p-3.5 bg-gradient-to-br from-emerald-950/60 to-slate-900 border border-emerald-500/30 hover:border-emerald-400 rounded-2xl text-left transition group shadow-md flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                <span class="text-xl">🔄</span>
-                <div>
-                  <p class="text-xs font-black text-white group-hover:text-emerald-300">KDK 파트너 순환 대진표 & 순위 보기</p>
-                  <p class="text-[10px] text-slate-400 mt-0.5">선택된 대회의 KDK 라운드 진행 및 개인 순위 확인</p>
-                </div>
-              </div>
-              <span class="text-[10px] font-black bg-emerald-500 text-slate-950 px-2.5 py-1 rounded-lg shrink-0">바로가기 →</span>
-            </button>
-
-            <button id="courtQuickBtnTournament" onclick="switchTab('tournament')" class="hidden w-full p-3.5 bg-gradient-to-br from-amber-950/60 to-slate-900 border border-amber-500/30 hover:border-amber-400 rounded-2xl text-left transition group shadow-md flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                <span class="text-xl">🏆</span>
-                <div>
-                  <p class="text-xs font-black text-white group-hover:text-amber-300">예선 조별리그 & 본선 토너먼트 대진표 보기</p>
-                  <p class="text-[10px] text-slate-400 mt-0.5">선택된 대회의 조별 풀리그 및 본선 브래킷 확인</p>
-                </div>
-              </div>
-              <span class="text-[10px] font-black bg-amber-500 text-slate-950 px-2.5 py-1 rounded-lg shrink-0">바로가기 →</span>
-            </button>
-          </div>
-
           <!-- 동적 생성된 코트 리스트 -->
           <div id="courtsListContainer" class="space-y-3.5"></div>
         </div>
@@ -2667,15 +2642,11 @@
       const isKdkFormat = currentTournament.format === 'kdk';
       const pcBtnKdk = document.getElementById('pcMenuBtnKdk');
       const pcBtnTour = document.getElementById('pcMenuBtnTournament');
-      const quickBtnKdk = document.getElementById('courtQuickBtnKdk');
-      const quickBtnTour = document.getElementById('courtQuickBtnTournament');
       const navBtnKdk = document.getElementById('navBtnKdk');
       const navBtnTour = document.getElementById('navBtnTournament');
 
       if (pcBtnKdk) pcBtnKdk.classList.toggle('hidden', !isKdkFormat);
       if (pcBtnTour) pcBtnTour.classList.toggle('hidden', isKdkFormat);
-      if (quickBtnKdk) quickBtnKdk.classList.toggle('hidden', !isKdkFormat);
-      if (quickBtnTour) quickBtnTour.classList.toggle('hidden', isKdkFormat);
       if (navBtnKdk) navBtnKdk.classList.toggle('hidden', !isKdkFormat);
       if (navBtnTour) navBtnTour.classList.toggle('hidden', isKdkFormat);
 
