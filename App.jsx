@@ -4015,14 +4015,15 @@ export default function TennisApp() {
             {/* ---------------------------------------------------- */}
             {activeTab === 'mypage' && (
               <div className="space-y-4">
-                <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-amber-500 via-orange-600 to-amber-700 p-5 text-slate-950 shadow-2xl">
-                  <div className="flex justify-between items-start gap-2">
-                    <div className="space-y-1.5">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-950/70 block">
-                        SUN TENNIS VIP CLUB
-                      </span>
+                <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-amber-500 via-orange-600 to-amber-700 p-3.5 sm:p-4 text-slate-950 shadow-xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    {/* 좌측: 이름 + 배지 + 간결한 정보 */}
+                    <div className="space-y-1.5 min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-xl font-black text-slate-950 flex items-center gap-1.5">
+                        <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-950/20 text-slate-950">
+                          SUN TENNIS VIP
+                        </span>
+                        <h2 className="text-base sm:text-lg font-black text-slate-950 flex items-center gap-1 truncate">
                           <span>{isAdmin ? '👑' : '☀️'}</span> {currentUser.name} {isAdmin ? '관리자님' : '회원님'}
                         </h2>
                         <button
@@ -4037,40 +4038,48 @@ export default function TennisApp() {
                               setIsEditingMyProfile(false);
                             }
                           }}
-                          className="px-2.5 py-1 rounded-xl text-[11px] font-black bg-slate-950/90 hover:bg-slate-900 text-amber-300 border border-slate-800 shadow-md cursor-pointer transition shrink-0"
+                          className="px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-black bg-slate-950/90 hover:bg-slate-900 text-amber-300 border border-slate-800 shadow-xs cursor-pointer transition shrink-0 ml-auto sm:ml-0"
                         >
-                          {isEditingMyProfile ? '✕ 수정 닫기' : '✏️ 내 정보 수정'}
+                          {isEditingMyProfile ? '✕ 닫기' : '✏️ 내 정보 수정'}
                         </button>
                       </div>
-                      <div className="flex gap-1.5 pt-0.5 flex-wrap items-center">
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-950 text-amber-300 shadow-sm">
+
+                      {/* 배지 한 줄 정렬: 부수, 권한/성별, 만 나이, 생년월일 */}
+                      <div className="flex gap-1.5 items-center flex-wrap">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-slate-950 text-amber-300 shadow-xs whitespace-nowrap shrink-0">
                           {currentUser.grade}
                         </span>
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/40 text-slate-950">
-                          {isAdmin ? '관리자 모드' : '정회원'} ({currentUser.gender === 'F' ? '여' : '남'})
+                        <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-white/40 text-slate-950 whitespace-nowrap shrink-0">
+                          {isAdmin ? '관리자' : '정회원'} ({currentUser.gender === 'F' ? '여' : '남'})
                         </span>
                         {formatManAgeLabel(currentUser.birthDate, currentUser.age) ? (
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-950/85 text-emerald-300 shadow-sm">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-slate-950/85 text-emerald-300 shadow-xs whitespace-nowrap shrink-0">
                             🎂 {formatManAgeLabel(currentUser.birthDate, currentUser.age)}
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-950/50 text-amber-200">
-                            생년월일 미입력
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-950/50 text-amber-200 whitespace-nowrap shrink-0">
+                            생일 미입력
+                          </span>
+                        )}
+                        {currentUser.birthDate && (
+                          <span className="text-[10px] font-extrabold text-slate-950/80 whitespace-nowrap shrink-0">
+                            ({formatBirthDateDisplay(currentUser.birthDate)})
                           </span>
                         )}
                       </div>
-                      {currentUser.birthDate && (
-                        <p className="text-[10px] font-bold text-slate-950/75">
-                          생년월일: {formatBirthDateDisplay(currentUser.birthDate)} (만 나이 실력균등 자동반영)
-                        </p>
-                      )}
                     </div>
-                    <div className="text-right shrink-0">
-                      <span className="text-[10px] font-extrabold text-slate-950/70 block">전체 누적 랭킹</span>
-                      <span className="text-2xl font-black text-slate-950">TOP {currentUserRank}위 🏆</span>
-                      <span className="text-[10px] font-black text-slate-950/80 block">
-                        누적 승률 {currentUserCumulative?.winRateStr || '0.0'}% ({currentUserCumulative?.totalWins || 0}승 {currentUserCumulative?.totalLosses || 0}패)
-                      </span>
+
+                    {/* 우측: 누적 랭킹 & 승률 컴팩트 정렬 */}
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 border-slate-950/15 pt-2 sm:pt-0 shrink-0">
+                      <div className="flex items-baseline gap-1.5 sm:gap-1">
+                        <span className="text-[10px] font-extrabold text-slate-950/70 sm:hidden">누적</span>
+                        <span className="text-lg sm:text-xl font-black text-slate-950">TOP {currentUserRank}위 🏆</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[10px] font-black text-slate-950/80 whitespace-nowrap">
+                          승률 {currentUserCumulative?.winRateStr || '0.0'}% ({currentUserCumulative?.totalWins || 0}승 {currentUserCumulative?.totalLosses || 0}패)
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
