@@ -480,6 +480,13 @@ export default function KdkCourtOperations({
   const activeCourt =
     kdkCourts.find((c) => c.courtNumber === selectedCourtNum) || kdkCourts[0];
 
+  // 활성 코트의 인덱스 및 그룹 명칭 (A그룹, B그룹, C그룹 등) - 뷰 전체에서 참조 가능하도록 상위 스코프에 선언
+  const activeCourtIdx = activeCourt
+    ? kdkCourts.findIndex((c) => c.courtNumber === activeCourt.courtNumber)
+    : 0;
+  const groupLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+  const activeGroupTitle = `${groupLetters[activeCourtIdx >= 0 ? activeCourtIdx : 0] || 'A'}그룹`;
+
   // 앱의 실시간 코트 현황판과 자동 동기화 헬퍼 (진행 중인 게임이 종료되면 다음 대기자 게임으로 즉시 자동 연동)
   const syncToMainApp = (courtsList: KdkCourtState[], updatedPool?: Player[]) => {
     persistAndBroadcastKdk(courtsList, updatedPool);
@@ -2125,9 +2132,6 @@ export default function KdkCourtOperations({
           {/* ========================================================== */}
           {activeCourt && (() => {
             const cNum = activeCourt.courtNumber;
-            const activeCourtIdx = kdkCourts.findIndex((c) => c.courtNumber === cNum);
-            const groupLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
-            const activeGroupTitle = `${groupLetters[activeCourtIdx] || String.fromCharCode(65 + (activeCourtIdx >= 0 ? activeCourtIdx : 0))}그룹`;
 
             // 해당 단일 선택 코트/그룹에 배정된 고유 선수 목록만 추출 (다른 코트/그룹 선수와 혼합/합산 방지)
             const displayPlayers = activeCourt.players || [];
