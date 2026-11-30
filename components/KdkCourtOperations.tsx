@@ -1101,7 +1101,7 @@ export default function KdkCourtOperations({
         if (nextWaitingGame) {
           rotationMsg = `🔄 [${court.courtNumber}번 코트] 제 ${targetGame.gameNumber} 게임(${targetGame.scoreA}:${targetGame.scoreB}) 종료! 다음 대기자 [${nextWaitingGame.teamA[0].name}/${nextWaitingGame.teamA[1].name} vs ${nextWaitingGame.teamB[0].name}/${nextWaitingGame.teamB[1].name}] 선수가 제 ${nextWaitingGame.gameNumber} 게임으로 코트에 자동 연동·투입되었습니다.`;
         } else if (allDone) {
-          rotationMsg = `🏆 [${court.courtNumber}번 코트] 전체 ${nextGames.length}게임이 모두 종료되어 1등·2등·3등 최종 순위(동점 시 나이합산)가 자동 집계되었습니다!`;
+          rotationMsg = `🏆 [${court.courtNumber}번 코트] 전체 ${nextGames.length}게임이 모두 종료되어 1등·2등·3등 최종 순위(동률 시 연장자 우세)가 자동 집계되었습니다!`;
         }
       }
 
@@ -2879,8 +2879,8 @@ export default function KdkCourtOperations({
                       ? `+${activeCourtStandings[0].pointDiff}`
                       : activeCourtStandings[0].pointDiff}
                   </p>
-                  <p className="text-[9px] text-amber-200">
-                    만 나이합 {activeCourtStandings[0].ageSumWithPartners}세 (만 {activeCourtStandings[0].age}세)
+                  <p className="text-[10px] text-amber-200/90 font-medium">
+                    {activeCourtStandings[0].grade} · 만 {activeCourtStandings[0].age}세
                   </p>
                 </div>
 
@@ -2897,8 +2897,8 @@ export default function KdkCourtOperations({
                       ? `+${activeCourtStandings[1].pointDiff}`
                       : activeCourtStandings[1].pointDiff}
                   </p>
-                  <p className="text-[9px] text-slate-300">
-                    만 나이합 {activeCourtStandings[1].ageSumWithPartners}세 (만 {activeCourtStandings[1].age}세)
+                  <p className="text-[10px] text-slate-300/90 font-medium">
+                    {activeCourtStandings[1].grade} · 만 {activeCourtStandings[1].age}세
                   </p>
                 </div>
 
@@ -2915,8 +2915,8 @@ export default function KdkCourtOperations({
                       ? `+${activeCourtStandings[2].pointDiff}`
                       : activeCourtStandings[2].pointDiff}
                   </p>
-                  <p className="text-[9px] text-orange-200">
-                    만 나이합 {activeCourtStandings[2].ageSumWithPartners}세 (만 {activeCourtStandings[2].age}세)
+                  <p className="text-[10px] text-orange-200/90 font-medium">
+                    {activeCourtStandings[2].grade} · 만 {activeCourtStandings[2].age}세
                   </p>
                 </div>
               </div>
@@ -2932,7 +2932,7 @@ export default function KdkCourtOperations({
                     <th className="py-1.5">승-패</th>
                     <th className="py-1.5">득실</th>
                     <th className="py-1.5">득점</th>
-                    <th className="py-1.5 text-amber-400">만 나이합산</th>
+                    <th className="py-1.5 text-amber-400">만 나이</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
@@ -2958,7 +2958,7 @@ export default function KdkCourtOperations({
                           </span>
                         </div>
                         {s.tieBreakApplied && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold inline-block mt-0.5">
                             ⚖️ {s.tieBreakReason}
                           </span>
                         )}
@@ -2971,7 +2971,7 @@ export default function KdkCourtOperations({
                       </td>
                       <td className="py-2 text-white font-bold">{s.pointsFor}</td>
                       <td className="py-2 font-black text-amber-400">
-                        {s.ageSumWithPartners}세
+                        만 {s.age}세
                       </td>
                     </tr>
                   ))}
@@ -3142,7 +3142,7 @@ export default function KdkCourtOperations({
             <div className="bg-slate-900 border border-slate-755 rounded-2xl p-3.5 shadow-xl space-y-2">
               <div className="flex justify-between items-center border-b border-slate-800 pb-1.5">
                 <span className="text-xs font-black text-emerald-300">
-                  🌐 전체 코트 통합 종합 순위 TOP 3 (동점 시 나이합산)
+                  🌐 전체 코트 통합 종합 순위 TOP 3 (동률 시 연장자 우세)
                 </span>
                 <span className="text-[10px] text-slate-400">
                   총 {kdkCourts.length}개 코트 합산
@@ -3161,8 +3161,8 @@ export default function KdkCourtOperations({
                     <p className="text-[10px] text-emerald-400">
                       {row.wins}승 (득실 {row.pointDiff >= 0 ? `+${row.pointDiff}` : row.pointDiff})
                     </p>
-                    <p className="text-[9px] text-amber-300">
-                      나이합 {row.ageSumWithPartners}세
+                    <p className="text-[10px] text-amber-300 font-medium">
+                      {row.grade} · 만 {row.age}세
                     </p>
                   </div>
                 ))}

@@ -479,11 +479,12 @@ export function generateCourtKDKGames(
 
 /**
  * 코트별 또는 전체 KDK 경기 결과 자동 집계 및 1등/2등/3등 순위 산출
- * - 정렬 기준:
- *   1) 승수(wins) 높은 순
+ * - 정렬 기준 (4순위 개인 만 나이 연장자 우세 타이브레이커):
+ *   1) 승수(wins) 높은 순 (다승)
  *   2) 득실차(pointDiff) 높은 순
  *   3) 총 득점(pointsFor) 높은 순
- *   4) 동점 시 나이합산(ageSumWithPartners: 본인 나이 + 파트너 나이 합산, 동률 시 본인 나이 연장자 우선)
+ *   4) 동점 시 개인 만 나이(age: 연장자 우세, 만 나이 많은 순)
+ *   5) 하위 부수 순 (테린이 > 개나리 > 동배 > 국화 > 은배 > 금배)
  */
 export function calculateKdkStandingsWithAgeTiebreak(
   players: Player[],
@@ -501,7 +502,7 @@ export function calculateKdkStandingsWithAgeTiebreak(
       name: p.name || '선수',
       grade: p.grade || '동배',
       age: playerAge,
-      ageSumWithPartners: 0,
+      ageSumWithPartners: playerAge,
       matches: 0,
       wins: 0,
       draws: 0,
@@ -527,7 +528,7 @@ export function calculateKdkStandingsWithAgeTiebreak(
         name: p.name || '선수',
         grade: p.grade || '동배',
         age: playerAge,
-        ageSumWithPartners: 0,
+        ageSumWithPartners: playerAge,
         matches: 0,
         wins: 0,
         draws: 0,
@@ -557,9 +558,6 @@ export function calculateKdkStandingsWithAgeTiebreak(
     const bWon = g.scoreB > g.scoreA;
     const isDraw = g.scoreA === g.scoreB;
 
-    const teamAAgeSum = (map[g.teamA[0].id]?.age || 40) + (map[g.teamA[1].id]?.age || 40);
-    const teamBAgeSum = (map[g.teamB[0].id]?.age || 40) + (map[g.teamB[1].id]?.age || 40);
-
     g.teamA.forEach((p) => {
       if (!p || !map[p.id]) return;
       const row = map[p.id];
@@ -567,7 +565,6 @@ export function calculateKdkStandingsWithAgeTiebreak(
       row.pointsFor += Number(g.scoreA || 0);
       row.pointsAgainst += Number(g.scoreB || 0);
       row.pointDiff = row.pointsFor - row.pointsAgainst;
-      row.ageSumWithPartners += teamAAgeSum;
       if (aWon) {
         row.wins += 1;
         row.winPoints += 3;
@@ -586,7 +583,6 @@ export function calculateKdkStandingsWithAgeTiebreak(
       row.pointsFor += Number(g.scoreB || 0);
       row.pointsAgainst += Number(g.scoreA || 0);
       row.pointDiff = row.pointsFor - row.pointsAgainst;
-      row.ageSumWithPartners += teamBAgeSum;
       if (bWon) {
         row.wins += 1;
         row.winPoints += 3;
@@ -599,13 +595,6 @@ export function calculateKdkStandingsWithAgeTiebreak(
     });
   });
 
-  // 경기를 아직 치르지 않은 경우 기본 ageSumWithPartners는 본인 나이로 초기화
-  Object.values(map).forEach((row) => {
-    if (row.matches === 0) {
-      row.ageSumWithPartners = row.age;
-    }
-  });
-
   const sorted = Object.values(map).sort((a, b) => {
     // 1순위: 승수 높은 순 (다승)
     if (b.wins !== a.wins) return b.wins - a.wins;
@@ -613,7 +602,7 @@ export function calculateKdkStandingsWithAgeTiebreak(
     if (b.pointDiff !== a.pointDiff) return b.pointDiff - a.pointDiff;
     // 3순위: 다득점 순 (총 게임 득점 높은 순)
     if (b.pointsFor !== a.pointsFor) return b.pointsFor - a.pointsFor;
-    // 4순위: 나이순 (연장자 우선, 나이 정보 없는 경우 후순위)
+    // 4순위: 개인 만 나이 순 (연장자 우세, 만 나이 많은 순)
     const ageA = typeof a.age === 'number' && !isNaN(a.age) && a.age > 0 ? a.age : -1;
     const ageB = typeof b.age === 'number' && !isNaN(b.age) && b.age > 0 ? b.age : -1;
     if (ageB !== ageA) {
@@ -628,7 +617,7 @@ export function calculateKdkStandingsWithAgeTiebreak(
     return a.name.localeCompare(b.name, 'ko');
   });
 
-  // 동점(1~3순위 동일) 발생 시 4순위(연장자) 또는 5순위(하위부수) 판정 사유 기록
+  // 동점(1~3순위 동일) 발생 시 4순위(연장자 우세) 또는 5순위(하위부수) 판정 사유 기록
   sorted.forEach((row, idx) => {
     row.rank = idx + 1;
     const prev = idx > 0 ? sorted[idx - 1] : null;
@@ -650,20 +639,20 @@ export function calculateKdkStandingsWithAgeTiebreak(
 
     if (tiedStatsWithPrev || tiedStatsWithNext) {
       row.tieBreakApplied = true;
-      // 인접 동점자와 비교하여 4순위(나이) 또는 5순위(부수) 판정 사유 생성
+      // 인접 동점자와 비교하여 4순위(개인 만 나이 연장자) 또는 5순위(부수) 판정 사유 생성
       const compareTarget = tiedStatsWithPrev ? prev : next;
       const targetAge = compareTarget && typeof compareTarget.age === 'number' ? compareTarget.age : -1;
       const myAge = typeof row.age === 'number' ? row.age : -1;
 
       if (targetAge !== myAge) {
-        row.tieBreakReason = `연장자 우세(만 ${myAge}세)`;
+        row.tieBreakReason = `동률 시 연장자 우세 · 만 ${myAge}세`;
       } else {
         const myWeight = GRADE_WEIGHTS[row.grade] ?? 6;
         const targetWeight = compareTarget ? (GRADE_WEIGHTS[compareTarget.grade] ?? 6) : 6;
         if (myWeight !== targetWeight) {
-          row.tieBreakReason = `부수 우세(${row.grade})`;
+          row.tieBreakReason = `동률 시 하위부수 우대 · ${row.grade}`;
         } else {
-          row.tieBreakReason = `동점(만 ${myAge}세·${row.grade})`;
+          row.tieBreakReason = `동률(만 ${myAge}세 · ${row.grade})`;
         }
       }
     }
