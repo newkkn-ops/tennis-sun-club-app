@@ -107,62 +107,58 @@ export function getGradeMarkConfig(grade?: string): { mark: string; label: strin
 }
 
 /**
- * 부수별 직관적·고대비 벡터 SVG 심볼 렌더러 (20px~24px 배지 안에서 꽉 차고 선명하게 표시)
+ * 부수별 직관적 벡터 SVG 심볼 렌더러 (불필요한 외곽 테두리 없이 20px 크기에 꽉 차고 선명하게 표시)
  */
 function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }) {
   switch (norm) {
     case '금배':
-      // 골드 왕관 심볼 (#FACC15 / #F59E0B)
+      // 골드 왕관 (1위·최상위 등급 상징: #FACC15 / #EAB308)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
           <path
-            d="M2.5 18L1.5 7L7.5 11.5L12 3.5L16.5 11.5L22.5 7L21.5 18H2.5Z"
+            d="M3 17.5L2 7.5L7.5 11.5L12 4L16.5 11.5L22 7.5L21 17.5H3Z"
             fill="#FACC15"
-            stroke="#FEF08A"
+            stroke="#CA8A04"
             strokeWidth="1.2"
             strokeLinejoin="round"
           />
-          <rect x="3" y="19" width="18" height="2.6" rx="1.2" fill="#F59E0B" />
-          <circle cx="12" cy="13.5" r="1.6" fill="#FFFFFF" />
+          <rect x="3.5" y="18.5" width="17" height="2.6" rx="1.2" fill="#EAB308" />
+          <circle cx="12" cy="13.5" r="1.4" fill="#FEF9C3" />
         </svg>
       );
     case '은배':
-      // 실버 다이아몬드/메달 심볼 (#E2E8F0 / #94A3B8)
+      // 실버 리본 메달 (2위 등급 상징: #E2E8F0 / #94A3B8)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
+          <path d="M7.5 2H11L12.5 8H9L7.5 2Z" fill="#64748B" />
+          <path d="M16.5 2H13L11.5 8H15L16.5 2Z" fill="#94A3B8" />
+          <circle cx="12" cy="14.5" r="7.2" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="1.4" />
+          <circle cx="12" cy="14.5" r="5" fill="#CBD5E1" stroke="#F8FAFC" strokeWidth="0.9" />
           <path
-            d="M6 3.5H18L22.5 9.5L12 21.5L1.5 9.5L6 3.5Z"
-            fill="#F1F5F9"
-            stroke="#94A3B8"
-            strokeWidth="1.4"
-            strokeLinejoin="round"
+            d="M10.2 12.6C10.5 11.7 11.2 11.3 12.1 11.3C13.2 11.3 13.9 11.9 13.9 12.8C13.9 13.6 13.4 14.1 12.4 14.8L10.3 16.3V17.4H14.1V16.2H12.1L13.2 15.4C14.3 14.6 15 13.9 15 12.7C15 11.2 13.8 10.2 12.1 10.2C10.6 10.2 9.5 11 9.2 12.3L10.2 12.6Z"
+            fill="#1E293B"
           />
-          <path d="M1.5 9.5H22.5" stroke="#64748B" strokeWidth="1.3" />
-          <path d="M8.5 3.5L7 9.5L12 21.5L17 9.5L15.5 3.5" stroke="#94A3B8" strokeWidth="1.2" strokeLinejoin="round" />
         </svg>
       );
     case '동배':
-      // 브론즈 방패/엠블럼 심볼 (#D97706 / #B45309)
+      // 브론즈 리본 메달 (3위 등급 상징: #D97706 / #B45309)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
+          <path d="M7.5 2H11L12.5 8H9L7.5 2Z" fill="#92400E" />
+          <path d="M16.5 2H13L11.5 8H15L16.5 2Z" fill="#B45309" />
+          <circle cx="12" cy="14.5" r="7.2" fill="#D97706" stroke="#92400E" strokeWidth="1.4" />
+          <circle cx="12" cy="14.5" r="5" fill="#F59E0B" stroke="#FDE68A" strokeWidth="0.9" />
           <path
-            d="M12 2L3.5 5.5V11.8C3.5 17 7.1 20.9 12 22.5C16.9 20.9 20.5 17 20.5 11.8V5.5L12 2Z"
-            fill="#EA580C"
-            stroke="#FDBA74"
-            strokeWidth="1.3"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M12 6.8L13.6 10L17.1 10.5L14.5 13L15.1 16.5L12 14.8L8.9 16.5L9.5 13L6.9 10.5L10.4 10L12 6.8Z"
-            fill="#FEF3C7"
+            d="M9.6 12.4C9.9 11.2 10.9 10.4 12.2 10.4C13.7 10.4 14.7 11.2 14.7 12.4C14.7 13.2 14.2 13.8 13.4 14C14.4 14.2 15 14.9 15 15.8C15 17.1 13.8 18 12.1 18C10.6 18 9.5 17.2 9.2 15.9L10.4 15.6C10.6 16.4 11.2 16.8 12.1 16.8C13 16.8 13.6 16.4 13.6 15.7C13.6 15 13 14.6 11.9 14.6H11.3V13.5H11.9C12.8 13.5 13.4 13.1 13.4 12.4C13.4 11.8 12.9 11.5 12.1 11.5C11.4 11.5 10.9 11.9 10.7 12.6L9.6 12.4Z"
+            fill="#451A03"
           />
         </svg>
       );
     case '국화':
-      // 선명한 국화꽃(다중 꽃잎) 심볼 (#E879F9 / #C084FC)
+      // 자주/보라 국화꽃 심볼 (#C084FC / #A855F7)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <g fill="#E879F9" stroke="#F5D0FE" strokeWidth="0.6">
+          <g fill="#C084FC" stroke="#A855F7" strokeWidth="0.7">
             <ellipse cx="12" cy="5" rx="2.4" ry="4.4" />
             <ellipse cx="12" cy="19" rx="2.4" ry="4.4" />
             <ellipse cx="5" cy="12" rx="4.4" ry="2.4" />
@@ -176,76 +172,45 @@ function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }
         </svg>
       );
     case '개나리':
-      // 노란 개나리꽃(4잎 꽃) 심볼 (#FDE047 / #EAB308)
+      // 선명한 노랑 개나리꽃(4잎 꽃) 심볼 (#FDE047 / #FACC15)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <path
-            d="M12 11C9.5 7.8 9.8 3.2 12 2C14.2 3.2 14.5 7.8 12 11Z"
-            fill="#FEF08A"
-            stroke="#EAB308"
-            strokeWidth="1.1"
-          />
-          <path
-            d="M12 13C9.5 16.2 9.8 20.8 12 22C14.2 20.8 14.5 16.2 12 13Z"
-            fill="#FEF08A"
-            stroke="#EAB308"
-            strokeWidth="1.1"
-          />
-          <path
-            d="M11 12C7.8 9.5 3.2 9.8 2 12C3.2 14.2 7.8 14.5 11 12Z"
-            fill="#FDE047"
-            stroke="#EAB308"
-            strokeWidth="1.1"
-          />
-          <path
-            d="M13 12C16.2 9.5 20.8 9.8 22 12C20.8 14.2 16.2 14.5 13 12Z"
-            fill="#FDE047"
-            stroke="#EAB308"
-            strokeWidth="1.1"
-          />
+          <path d="M12 11C9.5 7.8 9.8 3.2 12 2C14.2 3.2 14.5 7.8 12 11Z" fill="#FDE047" stroke="#EAB308" strokeWidth="1.1" />
+          <path d="M12 13C9.5 16.2 9.8 20.8 12 22C14.2 20.8 14.5 16.2 12 13Z" fill="#FDE047" stroke="#EAB308" strokeWidth="1.1" />
+          <path d="M11 12C7.8 9.5 3.2 9.8 2 12C3.2 14.2 7.8 14.5 11 12Z" fill="#FACC15" stroke="#EAB308" strokeWidth="1.1" />
+          <path d="M13 12C16.2 9.5 20.8 9.8 22 12C20.8 14.2 16.2 14.5 13 12Z" fill="#FACC15" stroke="#EAB308" strokeWidth="1.1" />
           <circle cx="12" cy="12" r="2.8" fill="#CA8A04" />
         </svg>
       );
     case '시니어':
-      // 월계관 + 별 훈장 심볼 (#34D399 / #10B981)
+      // 에메랄드/청록 월계수 + 별 훈장 심볼 (#34D399 / #059669)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <path
-            d="M7 19.5C3.5 17.2 2.5 12.5 4.2 8C4.9 6.2 6.1 4.8 7.5 3.8"
-            stroke="#34D399"
-            strokeWidth="2.3"
-            strokeLinecap="round"
-          />
-          <path
-            d="M17 19.5C20.5 17.2 21.5 12.5 19.8 8C19.1 6.2 17.9 4.8 16.5 3.8"
-            stroke="#34D399"
-            strokeWidth="2.3"
-            strokeLinecap="round"
-          />
+          <path d="M7 19.5C3.5 17.2 2.5 12.5 4.2 8C4.9 6.2 6.1 4.8 7.5 3.8" stroke="#34D399" strokeWidth="2.3" strokeLinecap="round" />
+          <path d="M17 19.5C20.5 17.2 21.5 12.5 19.8 8C19.1 6.2 17.9 4.8 16.5 3.8" stroke="#34D399" strokeWidth="2.3" strokeLinecap="round" />
           <path
             d="M12 6.5L13.7 10L17.5 10.6L14.7 13.3L15.4 17.1L12 15.3L8.6 17.1L9.3 13.3L6.5 10.6L10.3 10L12 6.5Z"
-            fill="#6EE7B7"
-            stroke="#10B981"
+            fill="#34D399"
+            stroke="#059669"
             strokeWidth="1"
             strokeLinejoin="round"
           />
-          <path d="M8.5 20.5H15.5" stroke="#10B981" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M8.5 20.5H15.5" stroke="#059669" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
       );
     case '테린이':
-      // 테니스공 + 새싹 심볼 (#A3E635 / #65A30D)
+      // 연두/라임 테니스공 + 새싹 심볼 (#A3E635 / #65A30D)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <circle cx="12" cy="15.5" r="6" fill="#A3E635" stroke="#ECFCCB" strokeWidth="1.2" />
+          <circle cx="12" cy="15.5" r="6" fill="#A3E635" stroke="#65A30D" strokeWidth="1.2" />
           <path d="M7.5 12.5C9.5 14 9.5 17 7.5 18.5" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" />
           <path d="M16.5 12.5C14.5 14 14.5 17 16.5 18.5" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" />
-          <path d="M12 10V6.5" stroke="#4D7C0F" strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M12 7.5C12 4.5 9 2.5 6 3C6 6 8.5 8 12 7.5Z" fill="#BEF264" stroke="#4D7C0F" strokeWidth="1" />
-          <path d="M12 7C12 4 15 2 18 2.5C18 5.5 15.5 7.5 12 7Z" fill="#84CC16" stroke="#4D7C0F" strokeWidth="1" />
+          <path d="M12 10V6.5" stroke="#65A30D" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M12 7.5C12 4.5 9 2.5 6 3C6 6 8.5 8 12 7.5Z" fill="#BEF264" stroke="#65A30D" strokeWidth="1" />
+          <path d="M12 7C12 4 15 2 18 2.5C18 5.5 15.5 7.5 12 7Z" fill="#A3E635" stroke="#65A30D" strokeWidth="1" />
         </svg>
       );
     default:
-      // 일반 테니스공 심볼
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
           <circle cx="12" cy="12" r="8.5" fill="#94A3B8" stroke="#E2E8F0" strokeWidth="1.3" />
@@ -257,18 +222,18 @@ function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }
 }
 
 /**
- * 부수별 선명한 원형 SVG 심볼 마크 컴포넌트 (이름 글씨 크기 수준: 20px~24px)
+ * 부수별 직관적 SVG 심볼 마크 컴포넌트 (이름 글씨 높이에 맞춘 20px×20px)
  */
 export function GradeBadge({ grade, size = 'md' }: { grade?: string; size?: 'sm' | 'md' }) {
-  const { label, className, norm } = getGradeMarkConfig(grade);
-  const sizeClass = size === 'sm' ? 'w-5 h-5' : 'w-6 h-6';
-  const iconClass = size === 'sm' ? 'w-4 h-4' : 'w-5 h-5';
+  const { label, norm } = getGradeMarkConfig(grade);
+  const sizeClass = size === 'sm' ? 'w-5 h-5' : 'w-5 h-5';
+  const iconClass = size === 'sm' ? 'w-5 h-5' : 'w-5 h-5';
   return (
     <span
       role="img"
       aria-label={label}
       title={label}
-      className={`inline-flex items-center justify-center rounded-full border shrink-0 align-middle whitespace-nowrap leading-none select-none ${sizeClass} ${className}`}
+      className={`inline-flex items-center justify-center shrink-0 align-middle whitespace-nowrap leading-none select-none ${sizeClass}`}
     >
       <GradeSymbolSvg norm={norm} iconClass={iconClass} />
     </span>
