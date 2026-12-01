@@ -112,74 +112,104 @@ export function getGradeMarkConfig(grade?: string): { mark: string; label: strin
 function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }) {
   switch (norm) {
     case '금배':
-      // 골드 왕관 (1위·최상위 등급 상징: #FACC15 / #EAB308)
+      // 골드/노랑 계열 리본 메달 (숫자 없음: #FACC15 / #EAB308)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <path
-            d="M3 17.5L2 7.5L7.5 11.5L12 4L16.5 11.5L22 7.5L21 17.5H3Z"
-            fill="#FACC15"
-            stroke="#CA8A04"
-            strokeWidth="1.2"
-            strokeLinejoin="round"
-          />
-          <rect x="3.5" y="18.5" width="17" height="2.6" rx="1.2" fill="#EAB308" />
-          <circle cx="12" cy="13.5" r="1.4" fill="#FEF9C3" />
+          <path d="M7.5 2H11L12.5 8H9L7.5 2Z" fill="#CA8A04" />
+          <path d="M16.5 2H13L11.5 8H15L16.5 2Z" fill="#EAB308" />
+          <circle cx="12" cy="14.5" r="7.2" fill="#FACC15" stroke="#CA8A04" strokeWidth="1.4" />
+          <circle cx="12" cy="14.5" r="4.8" fill="#EAB308" stroke="#FEF08A" strokeWidth="1" />
+          <path d="M9.8 12.2C10.5 11.4 11.5 11 12.6 11.1" stroke="#FEF9C3" strokeWidth="1.3" strokeLinecap="round" />
         </svg>
       );
     case '은배':
-      // 실버 리본 메달 (2위 등급 상징: #E2E8F0 / #94A3B8)
+      // 실버/회백색 계열 리본 메달 (숫자 없음: #E2E8F0 / #94A3B8)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
           <path d="M7.5 2H11L12.5 8H9L7.5 2Z" fill="#64748B" />
           <path d="M16.5 2H13L11.5 8H15L16.5 2Z" fill="#94A3B8" />
           <circle cx="12" cy="14.5" r="7.2" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="1.4" />
-          <circle cx="12" cy="14.5" r="5" fill="#CBD5E1" stroke="#F8FAFC" strokeWidth="0.9" />
-          <path
-            d="M10.2 12.6C10.5 11.7 11.2 11.3 12.1 11.3C13.2 11.3 13.9 11.9 13.9 12.8C13.9 13.6 13.4 14.1 12.4 14.8L10.3 16.3V17.4H14.1V16.2H12.1L13.2 15.4C14.3 14.6 15 13.9 15 12.7C15 11.2 13.8 10.2 12.1 10.2C10.6 10.2 9.5 11 9.2 12.3L10.2 12.6Z"
-            fill="#1E293B"
-          />
+          <circle cx="12" cy="14.5" r="4.8" fill="#CBD5E1" stroke="#F8FAFC" strokeWidth="1" />
+          <path d="M9.8 12.2C10.5 11.4 11.5 11 12.6 11.1" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
         </svg>
       );
     case '동배':
-      // 브론즈 리본 메달 (3위 등급 상징: #D97706 / #B45309)
+      // 브론즈/구리빛 계열 리본 메달 (숫자 없음: #D97706 / #B45309)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
           <path d="M7.5 2H11L12.5 8H9L7.5 2Z" fill="#92400E" />
           <path d="M16.5 2H13L11.5 8H15L16.5 2Z" fill="#B45309" />
           <circle cx="12" cy="14.5" r="7.2" fill="#D97706" stroke="#92400E" strokeWidth="1.4" />
-          <circle cx="12" cy="14.5" r="5" fill="#F59E0B" stroke="#FDE68A" strokeWidth="0.9" />
-          <path
-            d="M9.6 12.4C9.9 11.2 10.9 10.4 12.2 10.4C13.7 10.4 14.7 11.2 14.7 12.4C14.7 13.2 14.2 13.8 13.4 14C14.4 14.2 15 14.9 15 15.8C15 17.1 13.8 18 12.1 18C10.6 18 9.5 17.2 9.2 15.9L10.4 15.6C10.6 16.4 11.2 16.8 12.1 16.8C13 16.8 13.6 16.4 13.6 15.7C13.6 15 13 14.6 11.9 14.6H11.3V13.5H11.9C12.8 13.5 13.4 13.1 13.4 12.4C13.4 11.8 12.9 11.5 12.1 11.5C11.4 11.5 10.9 11.9 10.7 12.6L9.6 12.4Z"
-            fill="#451A03"
-          />
+          <circle cx="12" cy="14.5" r="4.8" fill="#B45309" stroke="#FCD34D" strokeWidth="1" />
+          <path d="M9.8 12.2C10.5 11.4 11.5 11 12.6 11.1" stroke="#FDE68A" strokeWidth="1.3" strokeLinecap="round" />
         </svg>
       );
     case '국화':
-      // 자주/보라 국화꽃 심볼 (#C084FC / #A855F7)
+      // 겹꽃잎이 촘촘히 둘러싼 국화꽃 심볼 (보라/자주 + 골드 중심)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <g fill="#C084FC" stroke="#A855F7" strokeWidth="0.7">
-            <ellipse cx="12" cy="5" rx="2.4" ry="4.4" />
-            <ellipse cx="12" cy="19" rx="2.4" ry="4.4" />
-            <ellipse cx="5" cy="12" rx="4.4" ry="2.4" />
-            <ellipse cx="19" cy="12" rx="4.4" ry="2.4" />
-            <ellipse cx="7" cy="7" rx="2.3" ry="4.2" transform="rotate(-45 7 7)" />
-            <ellipse cx="17" cy="17" rx="2.3" ry="4.2" transform="rotate(-45 17 17)" />
-            <ellipse cx="17" cy="7" rx="2.3" ry="4.2" transform="rotate(45 17 7)" />
-            <ellipse cx="7" cy="17" rx="2.3" ry="4.2" transform="rotate(45 7 17)" />
+          <g fill="#A855F7" stroke="#E9D5FF" strokeWidth="0.45">
+            <ellipse cx="12" cy="4.4" rx="1.7" ry="4.1" />
+            <ellipse cx="12" cy="19.6" rx="1.7" ry="4.1" />
+            <ellipse cx="4.4" cy="12" rx="4.1" ry="1.7" />
+            <ellipse cx="19.6" cy="12" rx="4.1" ry="1.7" />
+            <ellipse cx="6.6" cy="6.6" rx="1.7" ry="4.1" transform="rotate(-45 6.6 6.6)" />
+            <ellipse cx="17.4" cy="17.4" rx="1.7" ry="4.1" transform="rotate(-45 17.4 17.4)" />
+            <ellipse cx="17.4" cy="6.6" rx="1.7" ry="4.1" transform="rotate(45 17.4 6.6)" />
+            <ellipse cx="6.6" cy="17.4" rx="1.7" ry="4.1" transform="rotate(45 6.6 17.4)" />
           </g>
-          <circle cx="12" cy="12" r="3.4" fill="#FDE047" stroke="#CA8A04" strokeWidth="1" />
+          <g fill="#E879F9" stroke="#F5D0FE" strokeWidth="0.4">
+            <ellipse cx="12" cy="6.2" rx="1.35" ry="3.2" transform="rotate(22.5 12 12)" />
+            <ellipse cx="12" cy="17.8" rx="1.35" ry="3.2" transform="rotate(22.5 12 12)" />
+            <ellipse cx="6.2" cy="12" rx="3.2" ry="1.35" transform="rotate(22.5 12 12)" />
+            <ellipse cx="17.8" cy="12" rx="3.2" ry="1.35" transform="rotate(22.5 12 12)" />
+            <ellipse cx="12" cy="6.2" rx="1.35" ry="3.2" transform="rotate(-22.5 12 12)" />
+            <ellipse cx="12" cy="17.8" rx="1.35" ry="3.2" transform="rotate(-22.5 12 12)" />
+            <ellipse cx="6.2" cy="12" rx="3.2" ry="1.35" transform="rotate(-22.5 12 12)" />
+            <ellipse cx="17.8" cy="12" rx="3.2" ry="1.35" transform="rotate(-22.5 12 12)" />
+          </g>
+          <circle cx="12" cy="12" r="3" fill="#FACC15" stroke="#CA8A04" strokeWidth="0.9" />
+          <circle cx="12" cy="12" r="1.2" fill="#FEF08A" />
         </svg>
       );
     case '개나리':
-      // 선명한 노랑 개나리꽃(4잎 꽃) 심볼 (#FDE047 / #FACC15)
+      // 4갈래 꽃잎이 선명하게 벌어지는 노란 개나리꽃 심볼 (#FACC15 / #FDE047 + 중앙 수술)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <path d="M12 11C9.5 7.8 9.8 3.2 12 2C14.2 3.2 14.5 7.8 12 11Z" fill="#FDE047" stroke="#EAB308" strokeWidth="1.1" />
-          <path d="M12 13C9.5 16.2 9.8 20.8 12 22C14.2 20.8 14.5 16.2 12 13Z" fill="#FDE047" stroke="#EAB308" strokeWidth="1.1" />
-          <path d="M11 12C7.8 9.5 3.2 9.8 2 12C3.2 14.2 7.8 14.5 11 12Z" fill="#FACC15" stroke="#EAB308" strokeWidth="1.1" />
-          <path d="M13 12C16.2 9.5 20.8 9.8 22 12C20.8 14.2 16.2 14.5 13 12Z" fill="#FACC15" stroke="#EAB308" strokeWidth="1.1" />
-          <circle cx="12" cy="12" r="2.8" fill="#CA8A04" />
+          <path
+            d="M12 10.2C9.2 7.2 9.8 2.4 12 1.8C14.2 2.4 14.8 7.2 12 10.2Z"
+            fill="#FDE047"
+            stroke="#CA8A04"
+            strokeWidth="1"
+            strokeLinejoin="round"
+            transform="rotate(45 12 12)"
+          />
+          <path
+            d="M12 10.2C9.2 7.2 9.8 2.4 12 1.8C14.2 2.4 14.8 7.2 12 10.2Z"
+            fill="#FACC15"
+            stroke="#CA8A04"
+            strokeWidth="1"
+            strokeLinejoin="round"
+            transform="rotate(135 12 12)"
+          />
+          <path
+            d="M12 10.2C9.2 7.2 9.8 2.4 12 1.8C14.2 2.4 14.8 7.2 12 10.2Z"
+            fill="#FDE047"
+            stroke="#CA8A04"
+            strokeWidth="1"
+            strokeLinejoin="round"
+            transform="rotate(225 12 12)"
+          />
+          <path
+            d="M12 10.2C9.2 7.2 9.8 2.4 12 1.8C14.2 2.4 14.8 7.2 12 10.2Z"
+            fill="#FACC15"
+            stroke="#CA8A04"
+            strokeWidth="1"
+            strokeLinejoin="round"
+            transform="rotate(315 12 12)"
+          />
+          <circle cx="12" cy="12" r="2.7" fill="#D97706" stroke="#FEF08A" strokeWidth="0.9" />
+          <circle cx="12" cy="12" r="1.1" fill="#FEF9C3" />
         </svg>
       );
     case '시니어':
