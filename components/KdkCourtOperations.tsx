@@ -468,6 +468,8 @@ export default function KdkCourtOperations({
   const [selectedCourtNum, setSelectedCourtNum] = useState<number>(1);
   // 활성 코트의 출전 선수 상태 관리 패널 펼침/접힘 상태 (기본값: false, 탭 진입 및 코트 전환 시에도 기본 접힌 상태 유지)
   const [showActiveCourtPlayerStatus, setShowActiveCourtPlayerStatus] = useState<boolean>(false);
+  // 스코어 보드 내 대기 예정 게임(제 2 게임 이후) 접힘/펼침 상태 (기본값: false)
+  const [isUpcomingExpanded, setIsUpcomingExpanded] = useState<boolean>(false);
   // 이미 종료된 게임 중 관리자가 '재수정' 버튼을 눌러 점수 편집 모드로 전환한 게임 ID (null이면 수정 모드 아님)
   const [editingCompletedGameId, setEditingCompletedGameId] = useState<string | null>(null);
 
@@ -2112,94 +2114,8 @@ export default function KdkCourtOperations({
           )}
 
           {/* ========================================================== */}
-          {/* 1. 현재 진행 경기 & 다음 대기자 선수 자동 연동 현황 카드 */}
           {/* ========================================================== */}
-          <div className="bg-slate-900 border border-emerald-500/35 rounded-2xl p-3.5 shadow-xl space-y-2.5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
-                  <span>🔴</span> {activeGroupTitle} 실시간 진행 & 다음 대기자 자동연동 현황
-                </span>
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/40 whitespace-nowrap shrink-0">
-                  <span>🎾</span>
-                  <span>{currentPlayingGame ? `${activeGroupTitle} 경기중` : activeGroupTitle}</span>
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/30">
-                {activeCourt.players.length}명 참여 · 1인 필수 {activeCourt.minGamesPerPlayer}G (총 {activeCourt.games.length}경기)
-              </span>
-            </div>
-
-            {currentPlayingGame ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                <div className="bg-slate-950 p-3 rounded-xl border border-emerald-500/40 space-y-1.5 min-w-0 overflow-hidden">
-                  <div className="flex justify-between items-center">
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-500 text-slate-950">
-                      🔴 현재 코트 경기 중 (제 {currentPlayingGame.gameNumber} 게임)
-                    </span>
-                    <span className="text-xs font-black text-white">
-                      {currentPlayingGame.scoreA} : {currentPlayingGame.scoreB}
-                    </span>
-                  </div>
-                  <p className="font-black text-white truncate text-[11px] sm:text-xs">
-                    <span className="text-emerald-300">
-                      {formatTeamPairLabel(currentPlayingGame.teamA[0], currentPlayingGame.teamA[1])}
-                    </span>
-                    {' '}VS{' '}
-                    <span className="text-amber-300">
-                      {formatTeamPairLabel(currentPlayingGame.teamB[0], currentPlayingGame.teamB[1])}
-                    </span>
-                  </p>
-                  {currentPlayingGame.resting && currentPlayingGame.resting.length > 0 && (
-                    <p className="text-[10px] text-amber-200 truncate">
-                      ☕ 대기(휴식):{' '}
-                      <strong>{currentPlayingGame.resting.map((rp) => formatShortPlayerLabel(rp)).join(', ')}</strong>
-                    </p>
-                  )}
-                </div>
-
-                <div className="bg-slate-950 p-3 rounded-xl border border-amber-500/35 space-y-1.5 min-w-0 overflow-hidden">
-                  <div className="flex justify-between items-center">
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                      ⏳ 게임 종료 시 자동 투입 (다음 대기자)
-                    </span>
-                    {nextQueuedGame && (
-                      <span className="text-[10px] font-bold text-slate-400">
-                        제 {nextQueuedGame.gameNumber} 게임
-                      </span>
-                    )}
-                  </div>
-                  {nextQueuedGame ? (
-                    <>
-                      <p className="font-black text-white truncate text-[11px] sm:text-xs">
-                        <span className="text-emerald-300">
-                          {formatTeamPairLabel(nextQueuedGame.teamA[0], nextQueuedGame.teamA[1])}
-                        </span>
-                        {' '}VS{' '}
-                        <span className="text-amber-300">
-                          {formatTeamPairLabel(nextQueuedGame.teamB[0], nextQueuedGame.teamB[1])}
-                        </span>
-                      </p>
-                      <p className="text-[10px] text-slate-400 truncate">
-                        게임 종료 버튼 클릭 시 위 대기자 조가 코트에 자동 투입됩니다.
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-[11px] text-slate-400 pt-1">
-                      현재 게임이 이 코트의 마지막 경기입니다. 종료 시 최종 순위가 확정됩니다.
-                    </p>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="bg-emerald-950/30 border border-emerald-500/30 rounded-xl p-3 text-center text-xs text-emerald-300 font-bold">
-                🏁 이 코트의 모든 경기가 완료되어 아래 1등 · 2등 · 3등 최종 순위 집계가 확정되었습니다!
-              </div>
-            )}
-          </div>
-
-          {/* ========================================================== */}
-          {/* 2. 코트별 게임 스코어 입력 & 게임 종료 (종료 시 다음 대기자 자동 연동) */}
+          {/* 1. 코트별 게임 스코어 보드 (진행/완료 경기 즉시 표시 + 대기 예정 게임 접기/펼치기) */}
           {/* ========================================================== */}
           <div className="bg-slate-900 border border-slate-750 rounded-2xl p-4 shadow-xl space-y-3">
             <div className="flex justify-between items-center gap-2 border-b border-slate-800 pb-2.5">
@@ -2227,8 +2143,15 @@ export default function KdkCourtOperations({
               )}
             </div>
 
-            <div className="space-y-2.5">
-              {activeCourt.games.map((g) => {
+            {(() => {
+              const visibleGames = activeCourt.games.filter(
+                (g) => g.completed || (currentPlayingGame && currentPlayingGame.id === g.id)
+              );
+              const upcomingGames = activeCourt.games.filter(
+                (g) => !g.completed && (!currentPlayingGame || currentPlayingGame.id !== g.id)
+              );
+
+              const renderScoreBoardGameCard = (g: CourtKdkGame) => {
                 const ageA0 = resolvePlayerAge(g.teamA[0], 40);
                 const ageA1 = resolvePlayerAge(g.teamA[1], 40);
                 const ageB0 = resolvePlayerAge(g.teamB[0], 40);
@@ -2336,8 +2259,38 @@ export default function KdkCourtOperations({
                     )}
                   </div>
                 );
-              })}
-            </div>
+              };
+
+              return (
+                <div className="space-y-2.5">
+                  {visibleGames.map(renderScoreBoardGameCard)}
+
+                  {upcomingGames.length > 0 && (
+                    <div className="pt-1 space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setIsUpcomingExpanded((prev) => !prev)}
+                        className="w-full py-2 px-3 rounded-xl bg-slate-950/90 hover:bg-slate-800/90 border border-slate-700/80 text-xs font-bold text-amber-300 flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        aria-expanded={isUpcomingExpanded}
+                      >
+                        <span>{isUpcomingExpanded ? '▲' : '▼'}</span>
+                        <span>
+                          {isUpcomingExpanded
+                            ? '다음 대기 예정 접기'
+                            : `다음 대기 예정 보기 (${upcomingGames.length}경기)`}
+                        </span>
+                      </button>
+
+                      {isUpcomingExpanded && (
+                        <div className="space-y-2.5">
+                          {upcomingGames.map(renderScoreBoardGameCard)}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* ========================================================== */}
