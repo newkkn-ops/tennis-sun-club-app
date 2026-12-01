@@ -3733,11 +3733,11 @@ export default function TennisApp() {
                                 : 'border-slate-800 hover:border-slate-700'
                             }`}
                           >
-                            {/* 코트 카드 헤더: 1번 코트 + 상태 + 액션 버튼 가로 일렬 배치 (가로 스크롤 없이 한 줄 맞춤) */}
-                            <div className="w-full min-w-0 flex items-center justify-between gap-1 sm:gap-1.5 border-b border-slate-800 pb-2 overflow-x-clip">
+                            {/* 코트 카드 헤더: 1번 코트 + 상태 + 액션 버튼 가로 일렬 배치 (겹침 없이 균일 높이 h-7) */}
+                            <div className="flex items-center justify-between gap-1.5 w-full min-w-0 border-b border-slate-800 pb-2">
                               {/* 좌측 배지 영역 */}
-                              <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
-                                <span className="h-8 px-2 sm:px-2.5 rounded-lg text-xs sm:text-[13px] font-semibold bg-amber-400 text-slate-950 whitespace-nowrap shrink-0 inline-flex items-center">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="h-7 px-2 rounded-lg text-xs font-semibold leading-none bg-amber-400 text-slate-950 whitespace-nowrap shrink-0 inline-flex items-center justify-center">
                                   {court.courtNumber}번 코트
                                 </span>
 
@@ -3748,7 +3748,7 @@ export default function TennisApp() {
 
                                   return (
                                     <span
-                                      className={`h-8 inline-flex items-center px-2 sm:px-2.5 rounded-lg text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                                      className={`h-7 px-2 rounded-lg text-xs font-semibold leading-none whitespace-nowrap shrink-0 inline-flex items-center justify-center transition-colors ${
                                         court.status === 'playing'
                                           ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
                                           : 'bg-indigo-500/15 text-indigo-300 border border-indigo-400/30'
@@ -3761,7 +3761,7 @@ export default function TennisApp() {
 
                                 {court.status !== 'playing' && (
                                   <span
-                                    className={`h-8 text-xs sm:text-[13px] font-semibold px-2 sm:px-2.5 rounded-lg whitespace-nowrap shrink-0 inline-flex items-center ${
+                                    className={`h-7 px-2 rounded-lg text-xs font-semibold leading-none whitespace-nowrap shrink-0 inline-flex items-center justify-center ${
                                       court.status === 'completed'
                                         ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                                         : 'bg-slate-800 text-slate-400'
@@ -3771,19 +3771,19 @@ export default function TennisApp() {
                                   </span>
                                 )}
                                 {isMyAssignedCourt && (
-                                  <span className="h-8 text-xs sm:text-[13px] font-semibold px-2 sm:px-2.5 rounded-lg bg-emerald-500 text-slate-950 whitespace-nowrap shrink-0 inline-flex items-center">
+                                  <span className="h-7 px-2 rounded-lg text-xs font-semibold leading-none bg-emerald-500 text-slate-950 whitespace-nowrap shrink-0 inline-flex items-center justify-center">
                                     내 코트
                                   </span>
                                 )}
                               </div>
 
-                              {/* 우측 액션 버튼 영역 (동일 높이 h-8, 가로 스크롤 없이 5개 요소 한 줄 배치) */}
+                              {/* 우측 액션 버튼 영역 (동일 높이 h-7, 간격 6px 균일 정렬) */}
                               {isAdmin && (
-                                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                                <div className="flex items-center gap-1.5 shrink-0">
                                   <button
                                     type="button"
                                     onClick={() => handleFinishCourtMatch(court)}
-                                    className="h-8 px-2 sm:px-2.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-semibold shadow-sm transition cursor-pointer inline-flex items-center justify-center text-xs sm:text-[13px] whitespace-nowrap shrink-0 active:scale-95"
+                                    className="h-7 px-2 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-semibold leading-none shadow-sm transition cursor-pointer inline-flex items-center justify-center whitespace-nowrap shrink-0 active:scale-95"
                                     title="현재 경기 점수를 확정·종료하고 다음 선수를 자동 배정합니다"
                                   >
                                     경기종료
@@ -3791,7 +3791,7 @@ export default function TennisApp() {
                                   <button
                                     type="button"
                                     onClick={() => openScoreModal(court)}
-                                    className="h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold border border-amber-400/40 transition cursor-pointer inline-flex items-center justify-center text-xs sm:text-[13px] whitespace-nowrap shrink-0 active:scale-95"
+                                    className="h-7 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold leading-none border border-amber-400/40 transition cursor-pointer inline-flex items-center justify-center whitespace-nowrap shrink-0 active:scale-95"
                                   >
                                     점수 수정
                                   </button>
@@ -3799,7 +3799,7 @@ export default function TennisApp() {
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteCourt(court.id)}
-                                      className="w-8 h-8 rounded-lg bg-rose-950/90 hover:bg-rose-800 text-rose-200 font-semibold border border-rose-500/50 transition cursor-pointer inline-flex items-center justify-center text-xs shrink-0 active:scale-95"
+                                      className="w-7 h-7 rounded-lg bg-rose-950/90 hover:bg-rose-800 text-rose-200 text-xs font-semibold leading-none border border-rose-500/50 transition cursor-pointer inline-flex items-center justify-center shrink-0 active:scale-95"
                                       title="코트 삭제"
                                     >
                                       ✕
