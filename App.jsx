@@ -24,6 +24,7 @@ import KdkCourtOperations from './components/KdkCourtOperations';
 import KdkOverallScheduleBoard from './components/KdkOverallScheduleBoard';
 import AppBackExitOverlay from './components/AppBackExitOverlay';
 import BirthDateSelector from './components/BirthDateSelector';
+import WinRateMascot from './components/WinRateMascot';
 import { useAppBackHandler } from './hooks/useAppBackHandler';
 import {
   generateKDKSchedule,
@@ -4781,6 +4782,14 @@ export default function TennisApp() {
                         </span>
                       </div>
                     </div>
+                  </div>
+
+                  {/* 승률 구간별 테니스 마스코트 SVG & 칭호·멘트 */}
+                  <div className="mt-2.5 pt-2.5 border-t border-slate-950/15 flex items-center justify-between gap-2">
+                    <WinRateMascot
+                      winRate={parseFloat(currentUserCumulative?.winRateStr || '0') || 0}
+                      totalMatches={(currentUserCumulative?.totalWins || 0) + (currentUserCumulative?.totalLosses || 0)}
+                    />
                   </div>
                 </div>
 
