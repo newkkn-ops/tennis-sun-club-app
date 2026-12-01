@@ -2128,219 +2128,26 @@ export default function KdkCourtOperations({
           )}
 
           {/* ========================================================== */}
-          {/* 🌟 [선택된 코트 출전 선수 상태 관리]: 코트 선택 버튼과 직결된 상시 패널/아코디언 */}
+          {/* ℹ️ 그룹 지정·선수 상태 관리·스코어 입력 통합 이관 안내 배너 */}
           {/* ========================================================== */}
-          {activeCourt && (() => {
-            const cNum = activeCourt.courtNumber;
-
-            // 해당 단일 선택 코트/그룹에 배정된 고유 선수 목록만 추출 (다른 코트/그룹 선수와 혼합/합산 방지)
-            const displayPlayers = activeCourt.players || [];
-
-            // 통계 카운트 (해당 선택 그룹 선수 기준)
-            const restingCount = displayPlayers.filter((p) => p.isResting && !p.isWithdrawn).length;
-            const withdrawnCount = displayPlayers.filter((p) => p.isWithdrawn).length;
-            const subCount = displayPlayers.filter((p) => p.isSubstitute).length;
-
-            return (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg transition-all space-y-3 p-3.5 sm:p-4">
-                {/* 상단 요약 바 & [👥 {activeGroupTitle} 선수 상태 관리 열기/접기] 토글 버튼 */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5 whitespace-nowrap">
-                      <span>👥</span> {activeGroupTitle} 선수 상태 관리
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold border border-slate-700 whitespace-nowrap">
-                      총 {displayPlayers.length}명
-                    </span>
-                    {restingCount > 0 && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-950/80 text-amber-400 border border-amber-500/40 whitespace-nowrap">
-                        휴식 {restingCount}명
-                      </span>
-                    )}
-                    {withdrawnCount > 0 && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-950/80 text-red-400 border border-red-500/40 whitespace-nowrap">
-                        기권 {withdrawnCount}명
-                      </span>
-                    )}
-                    {subCount > 0 && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-950/80 text-purple-400 border border-purple-500/40 whitespace-nowrap">
-                        대타 {subCount}명
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setShowActiveCourtPlayerStatus(!showActiveCourtPlayerStatus)}
-                      className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-750 text-amber-300 border border-amber-500/30 transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <span className="whitespace-nowrap shrink-0">👥 {activeGroupTitle} 선수 상태 관리</span>
-                      <span className="whitespace-nowrap shrink-0">{showActiveCourtPlayerStatus ? '접기 ▲' : '열기 ▼'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 상태 관리 본문 (열렸을 때 노출) */}
-                {showActiveCourtPlayerStatus && (
-                  <div className="space-y-2 pt-1">
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      💡 <strong>휴식 설정 시</strong>: 해당 선수가 포함된 다음 대기 경기만 자동 후순위로 밀리고, 정상 대기 선수의 경기가 먼저 배정됩니다. <br className="hidden sm:inline" />
-                      💡 <strong>대타/기권 설정 시</strong>: 과거 완료 경기 및 점수는 안전하게 보존되며, 이후 대기 경기만 대타 선수로 교체 투입됩니다.
-                    </p>
-
-                    <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-1 custom-scrollbar">
-                      {displayPlayers.map((p) => {
-                        const isResting = Boolean(p.isResting);
-                        const isWithdrawn = Boolean(p.isWithdrawn);
-                        const isSub = Boolean(p.isSubstitute);
-
-                        // 실시간 코트 경기중 여부 판별
-                        let isCurrentlyPlaying = false;
-                        let playingCourtNum = 0;
-                        for (const oc of kdkCourts) {
-                          const liveMatch = (oc.games || []).find((g) => !g.completed && !g.isDeferred);
-                          if (liveMatch && [...liveMatch.teamA, ...liveMatch.teamB].some((mp) => mp.id === p.id)) {
-                            isCurrentlyPlaying = true;
-                            playingCourtNum = oc.courtNumber;
-                            break;
-                          }
-                        }
-
-                        return (
-                          <div
-                            key={p.id}
-                            className={`w-full p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition ${
-                              isWithdrawn
-                                ? 'bg-rose-950/20 border-rose-900/50 text-slate-400 opacity-75'
-                                : isResting
-                                ? 'bg-amber-950/30 border-amber-500/40 text-amber-200'
-                                : isCurrentlyPlaying
-                                ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
-                                : isSub
-                                ? 'bg-sky-950/40 border-sky-500/40 text-sky-200'
-                                : 'bg-slate-900/90 border-slate-800 text-slate-200'
-                            }`}
-                          >
-                            {/* 좌측 선수 정보: 부수 배지 마크 + 5글자 이내 이름 + 만 나이 */}
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                              <GradeBadge grade={p.grade} size="sm" />
-                              <span className="font-bold text-xs text-white truncate whitespace-nowrap">
-                                {formatPlayerCleanName(p.name)}
-                              </span>
-                              <span className="text-[11px] text-slate-400 font-normal whitespace-nowrap shrink-0">
-                                만 {resolvePlayerAge(p, 40)}세
-                              </span>
-
-                              {/* 현재 상태 배지: 경기중 / 대기중 / 휴식중 / 기권 / 대타 */}
-                              {isWithdrawn ? (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-600 text-white font-black whitespace-nowrap shrink-0 shadow-sm">
-                                  기권
-                                </span>
-                              ) : isResting ? (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black whitespace-nowrap shrink-0 shadow-sm animate-pulse">
-                                  휴식중
-                                </span>
-                              ) : isCurrentlyPlaying ? (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-black whitespace-nowrap shrink-0 shadow-sm flex items-center gap-0.5">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-slate-950 animate-ping"></span>
-                                  {playingCourtNum === cNum ? '경기중' : `${playingCourtNum}코트 경기중`}
-                                </span>
-                              ) : (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold whitespace-nowrap shrink-0 border border-slate-700">
-                                  대기중
-                                </span>
-                              )}
-
-                              {isSub && (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold whitespace-nowrap shrink-0">
-                                  대타
-                                </span>
-                              )}
-                            </div>
-
-                            {/* 우측 액션 버튼: 모바일 최소 터치 높이 h-9 확보 */}
-                            {isAdmin && !isLocked && (
-                              <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto w-full sm:w-auto">
-                                {isWithdrawn ? (
-                                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRestoreWithdrawnPlayer(cNum, p.id)}
-                                      className="h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm transition flex items-center justify-center gap-1 cursor-pointer"
-                                      title="기권 해제 및 출전 대기 명단 복귀"
-                                    >
-                                      <span>▶</span>
-                                      <span className="whitespace-nowrap">복귀</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSubstituteModalState({
-                                          isOpen: true,
-                                          courtNum: cNum,
-                                          originalPlayer: p,
-                                        });
-                                        setSelectedSubPlayerId('');
-                                        setSubActionType('SUBSTITUTE');
-                                      }}
-                                      className="h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 transition flex items-center justify-center gap-1 cursor-pointer"
-                                      title="기권한 선수를 대신할 대타 선수 지정"
-                                    >
-                                      <span>👤</span>
-                                      <span className="whitespace-nowrap">대타</span>
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleTogglePlayerResting(cNum, p.id)}
-                                      className={`h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-black border transition flex items-center justify-center gap-1 cursor-pointer active:scale-95 ${
-                                        isResting
-                                          ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm hover:bg-emerald-400 ring-2 ring-emerald-400/40'
-                                          : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border-amber-500/40'
-                                      }`}
-                                      title={
-                                        isResting
-                                          ? '휴식 해제 및 정상 순번 대기열 복귀'
-                                          : '선수 휴식 설정 (이 선수 포함 대기경기만 뒤로 밀림)'
-                                      }
-                                    >
-                                      <span>{isResting ? '▶' : '⏸️'}</span>
-                                      <span className="whitespace-nowrap">{isResting ? '복귀' : '휴식'}</span>
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSubstituteModalState({
-                                          isOpen: true,
-                                          courtNum: cNum,
-                                          originalPlayer: p,
-                                        });
-                                        setSelectedSubPlayerId('');
-                                        setSubActionType('SUBSTITUTE');
-                                      }}
-                                      className="h-9 px-3 flex-1 sm:flex-none rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-rose-300 border border-rose-500/35 transition flex items-center justify-center gap-1 cursor-pointer active:scale-95"
-                                      title="부상/이탈 시 대타 기용 또는 기권 처리"
-                                    >
-                                      <span>🔄</span>
-                                      <span className="whitespace-nowrap">대타/기권</span>
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          <div className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 shadow-md">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-base shrink-0">🎾</span>
+              <p className="text-[11px] text-slate-300 leading-snug">
+                <strong className="text-amber-300">스코어 입력 · 경기 종료 · 그룹 지정 · 선수 상태 관리(휴식/대타/기권)</strong>는{' '}
+                <strong className="text-white">[코트 현황 & 선수 배정]</strong> 탭으로 통합되었습니다.
+              </p>
+            </div>
+            {onNavigateToTab && (
+              <button
+                type="button"
+                onClick={() => onNavigateToTab('courts')}
+                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-[11px] transition shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+              >
+                코트 현황으로 이동 ➔
+              </button>
+            )}
+          </div>
 
           {/* ========================================================== */}
           {/* [KDK 시트 스타일] 상단 라운드/게임별 대진표 */}
@@ -2566,9 +2373,7 @@ export default function KdkCourtOperations({
                   🎾 {activeGroupTitle} 경기 스코어 입력 & 게임 종료 ({completedGamesCount}/{activeCourt.games.length} 게임 완료)
                 </h4>
                 <p className="text-[10px] text-slate-400">
-                  {isAdmin
-                    ? '경기 결과에 따른 스코어를 입력하고 [🏁 게임 종료]를 누르면 다음 대기자 선수가 자동 연동됩니다.'
-                    : '운영자가 입력하는 실시간 경기 진행 현황 및 스코어'}
+                  실시간 경기 대진표 및 집계 현황 (스코어 입력 및 경기 종료는 [코트 현황 & 선수 배정]에서 진행합니다)
                 </p>
               </div>
               {isAdmin && (
@@ -2602,8 +2407,6 @@ export default function KdkCourtOperations({
                   !g.completed && currentPlayingGame && currentPlayingGame.id === g.id;
                 const isNextWaiting =
                   !g.completed && nextQueuedGame && nextQueuedGame.id === g.id;
-                const isEditingThisCompletedGame = editingCompletedGameId === g.id;
-                const canAdjustScore = isAdmin && (!g.completed || isEditingThisCompletedGame);
 
                 return (
                   <div
@@ -2636,68 +2439,17 @@ export default function KdkCourtOperations({
                         </span>
                       </div>
 
-                      {isAdmin ? (
-                        <div className="flex items-center gap-1 shrink-0">
-                          {g.completed && isEditingThisCompletedGame && (
-                            <button
-                              type="button"
-                              onClick={() => setEditingCompletedGameId(null)}
-                              className="text-[10px] px-2 py-1 rounded-lg font-black border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer transition shrink-0 whitespace-nowrap active:scale-95"
-                              title="수정 모드를 종료하고 점수를 확정합니다"
-                            >
-                              ✕ 수정완료
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (g.completed) {
-                                // 이미 종료된 게임인 경우: 재수정 모드 토글
-                                if (isEditingThisCompletedGame) {
-                                  setEditingCompletedGameId(null);
-                                } else {
-                                  setEditingCompletedGameId(g.id);
-                                }
-                              } else {
-                                // 진행 중/미완료 게임: 경기 종료 및 다음 대기자 연동
-                                handleToggleGameComplete(activeCourt.courtNumber, g.id);
-                              }
-                            }}
-                            className={`text-[10px] px-2.5 py-1 rounded-lg font-black border cursor-pointer transition shrink-0 whitespace-nowrap active:scale-95 ${
-                              g.completed
-                                ? isEditingThisCompletedGame
-                                  ? 'bg-amber-400 text-slate-950 border-amber-300 ring-2 ring-amber-400/40 shadow-sm'
-                                  : 'bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400'
-                                : 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 border-amber-300 shadow-sm'
-                            }`}
-                            title={
-                              g.completed
-                                ? isEditingThisCompletedGame
-                                  ? '점수 수정을 확정하고 완료합니다'
-                                  : '클릭하여 스코어 수정 모드로 진입합니다'
-                                : '게임을 종료하고 스코어를 확정합니다'
-                            }
-                          >
-                            {g.completed
-                              ? isEditingThisCompletedGame
-                                ? '💾 점수 수정 확정'
-                                : '✓ 게임종료됨 (재수정)'
-                              : '🏁 게임 종료 · 다음 대기자 연동'}
-                          </button>
-                        </div>
-                      ) : (
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-lg font-black shrink-0 whitespace-nowrap ${
-                            g.completed
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : isCurrentLive
-                              ? 'bg-amber-400/20 text-amber-300'
-                              : 'bg-slate-800 text-slate-400'
-                          }`}
-                        >
-                          {g.completed ? '✓ 경기완료' : isCurrentLive ? '🔴 진행 중' : '대기 중'}
-                        </span>
-                      )}
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-lg font-black shrink-0 whitespace-nowrap ${
+                          g.completed
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : isCurrentLive
+                            ? 'bg-amber-400/20 text-amber-300'
+                            : 'bg-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {g.completed ? '✓ 경기완료' : isCurrentLive ? '🔴 진행 중' : '대기 중'}
+                      </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-1.5 text-xs min-w-0">
@@ -2719,62 +2471,14 @@ export default function KdkCourtOperations({
                         </div>
                       </div>
 
-                      <div className="shrink-0 flex items-center gap-1 mx-1 bg-slate-900 px-2 py-1 rounded-xl border border-slate-800">
-                        {canAdjustScore && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateGameScore(activeCourt.courtNumber, g.id, -1, 0)
-                            }
-                            className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
-                            title="A팀 점수 1 감소"
-                          >
-                            -
-                          </button>
-                        )}
+                      <div className="shrink-0 flex items-center gap-1.5 mx-1 bg-slate-900 px-3 py-1 rounded-xl border border-slate-800">
                         <span className="text-sm sm:text-base font-black text-white w-4 sm:w-5 text-center shrink-0 font-mono">
                           {g.scoreA}
                         </span>
-                        {canAdjustScore && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateGameScore(activeCourt.courtNumber, g.id, 1, 0)
-                            }
-                            className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
-                            title="A팀 점수 1 증가"
-                          >
-                            +
-                          </button>
-                        )}
-                        <span className="text-[10px] font-black text-slate-500 shrink-0 px-0.5">:</span>
-                        {canAdjustScore && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateGameScore(activeCourt.courtNumber, g.id, 0, -1)
-                            }
-                            className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
-                            title="B팀 점수 1 감소"
-                          >
-                            -
-                          </button>
-                        )}
+                        <span className="text-[10px] font-black text-slate-500 shrink-0">:</span>
                         <span className="text-sm sm:text-base font-black text-white w-4 sm:w-5 text-center shrink-0 font-mono">
                           {g.scoreB}
                         </span>
-                        {canAdjustScore && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateGameScore(activeCourt.courtNumber, g.id, 0, 1)
-                            }
-                            className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black cursor-pointer flex items-center justify-center text-sm transition"
-                            title="B팀 점수 1 증가"
-                          >
-                            +
-                          </button>
-                        )}
                       </div>
 
                       <div className="flex-1 min-w-0 text-right">
