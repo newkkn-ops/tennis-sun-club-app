@@ -2202,15 +2202,10 @@ export default function KdkCourtOperations({
           {/* 2. 코트별 게임 스코어 입력 & 게임 종료 (종료 시 다음 대기자 자동 연동) */}
           {/* ========================================================== */}
           <div className="bg-slate-900 border border-slate-750 rounded-2xl p-4 shadow-xl space-y-3">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-              <div>
-                <h4 className="text-xs font-black text-emerald-400">
-                  🎾 {activeGroupTitle} 경기 스코어 입력 & 게임 종료 ({completedGamesCount}/{activeCourt.games.length} 게임 완료)
-                </h4>
-                <p className="text-[10px] text-slate-400">
-                  실시간 경기 대진표 및 집계 현황 (스코어 입력 및 경기 종료는 [코트 현황 & 선수 배정]에서 진행합니다)
-                </p>
-              </div>
+            <div className="flex justify-between items-center gap-2 border-b border-slate-800 pb-2.5">
+              <h4 className="text-xs sm:text-sm font-black text-emerald-400 flex items-center gap-1.5 whitespace-nowrap">
+                <span>🎾</span> {activeGroupTitle} 경기 스코어 보드
+              </h4>
               {isAdmin && (
                 <button
                   type="button"
