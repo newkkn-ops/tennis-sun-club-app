@@ -200,6 +200,19 @@ export default function AdminTournamentManager({
     'C그룹': {},
     'D그룹': {},
   });
+  // 실력 균등 자동 분배 확정 상태 (확정 시 그룹/코트/선수 편집 잠금, '수정 / 되돌리기'로 해제)
+  const [isDistributionConfirmed, setIsDistributionConfirmed] = useState<boolean>(false);
+
+  // 현재 지정된(활성화된) 그룹 목록 판별: 코트가 지정된 그룹 우선, 없으면 선수가 배정된 그룹, 둘 다 없으면 전체 그룹
+  const activeTargetGroups = useMemo(() => {
+    const groupsWithCourts = groups.filter((g) =>
+      (groupCourtMap[g] || []).some((c) => selectedCourts.includes(c))
+    );
+    if (groupsWithCourts.length > 0) return groupsWithCourts;
+    const groupsWithPlayers = groups.filter((g) => (groupPlayerMap[g] || []).length > 0);
+    if (groupsWithPlayers.length > 0) return groupsWithPlayers;
+    return groups;
+  }, [groups, groupCourtMap, selectedCourts, groupPlayerMap]);
 
   // [KDK 코트별 선수 우선 배정 & 시드 관리 상태]
   // 코트별 배정 선수 ID 목록: Record<courtNumber, playerId[]>
@@ -413,38 +426,63 @@ export default function AdminTournamentManager({
     });
   };
 
-  // 전체 참여 선수를 활성 그룹들에 실력 균등(스네이크) 자동 분배
+  // 전체 참여 선수를 지정된(활성) 그룹들에만 실력 균등(스네이크) 자동 분배
   const handleAutoDistributeParticipantsToGroups = () => {
     if (selectedParticipants.length < 4) {
       alert('참여선수를 최소 4명 이상 선택해 주세요.');
       return;
     }
-    const activeGroups = groups.length > 0 ? groups : ['A그룹', 'B그룹'];
+    const targetGroups = activeTargetGroups.length > 0 ? activeTargetGroups : groups;
+    if (targetGroups.length === 0) {
+      alert('분배할 활성 그룹이 없습니다. 최소 1개 이상의 그룹을 지정해 주세요.');
+      return;
+    }
+
     const sorted = [...selectedParticipants].sort(
       (a, b) => getCompositeSkillScore(b) - getCompositeSkillScore(a)
     );
 
     const newGroupMap: Record<string, string[]> = {};
-    activeGroups.forEach((g) => {
+    // 모든 그룹 키를 빈 배열로 초기화하되, 지정되지 않은 그룹에는 인원을 배정하지 않음
+    groups.forEach((g) => {
       newGroupMap[g] = [];
     });
 
     sorted.forEach((p, idx) => {
-      const roundIdx = Math.floor(idx / activeGroups.length);
-      const pos = idx % activeGroups.length;
-      const gIdx = roundIdx % 2 === 0 ? pos : activeGroups.length - 1 - pos;
-      const targetGroup = activeGroups[gIdx];
+      const roundIdx = Math.floor(idx / targetGroups.length);
+      const pos = idx % targetGroups.length;
+      const gIdx = roundIdx % 2 === 0 ? pos : targetGroups.length - 1 - pos;
+      const targetGroup = targetGroups[gIdx];
       newGroupMap[targetGroup].push(p.id);
     });
 
     setGroupPlayerMap(newGroupMap);
     // 시드 초기화
     const resetSeed: Record<string, Record<string, string>> = {};
-    activeGroups.forEach((g) => {
+    groups.forEach((g) => {
       resetSeed[g] = {};
     });
     setGroupSeedMap(resetSeed);
-    alert(`⚖️ 전체 ${selectedParticipants.length}명의 선수가 ${activeGroups.length}개 그룹(${activeGroups.join(', ')})에 실력 순위 스네이크 방식으로 균등 분배되었습니다!`);
+    setIsDistributionConfirmed(true);
+    if (!targetGroups.includes(activeGroupTab)) {
+      setActiveGroupTab(targetGroups[0]);
+    }
+    alert(
+      `⚖️ 전체 ${selectedParticipants.length}명의 선수가 지정된 ${targetGroups.length}개 그룹(${targetGroups.join(', ')})에 실력 순위 스네이크 방식으로 균등 분배 및 확정되었습니다!`
+    );
+  };
+
+  // 자동 분배 초기화 (수정 / 되돌리기)
+  const resetDistribution = () => {
+    const clearedMap: Record<string, string[]> = {};
+    const clearedSeed: Record<string, Record<string, string>> = {};
+    groups.forEach((g) => {
+      clearedMap[g] = [];
+      clearedSeed[g] = {};
+    });
+    setGroupPlayerMap(clearedMap);
+    setGroupSeedMap(clearedSeed);
+    setIsDistributionConfirmed(false);
   };
 
   // 특정 코트에 선수 추가/제거 토글
@@ -2015,8 +2053,13 @@ export default function AdminTournamentManager({
                     <button
                       type="button"
                       onClick={handleAddGroup}
-                      className="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded-xl text-[11px] font-black cursor-pointer transition flex items-center gap-1"
-                      title="새로운 그룹 추가 (E그룹 등)"
+                      disabled={isDistributionConfirmed}
+                      className={`px-2.5 py-1 border rounded-xl text-[11px] font-black transition flex items-center gap-1 ${
+                        isDistributionConfirmed
+                          ? 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed opacity-50'
+                          : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border-emerald-500/40 cursor-pointer'
+                      }`}
+                      title={isDistributionConfirmed ? '분배 확정 상태에서는 수정 / 되돌리기 후 그룹을 추가할 수 있습니다' : '새로운 그룹 추가 (E그룹 등)'}
                     >
                       <span>＋</span>
                       <span>그룹 추가</span>
@@ -2059,7 +2102,7 @@ export default function AdminTournamentManager({
                             </span>
                           )}
                         </button>
-                        {groups.length > 1 && (
+                        {groups.length > 1 && !isDistributionConfirmed && (
                           <button
                             type="button"
                             onClick={() => handleRemoveGroup(gName)}
@@ -2100,11 +2143,19 @@ export default function AdminTournamentManager({
                           <button
                             key={cNum}
                             type="button"
-                            onClick={() => toggleGroupCourt(activeGroupTab, cNum)}
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-black border transition cursor-pointer ${
-                              isCourtAssigned
-                                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-xs'
-                                : 'bg-slate-950 text-slate-500 border-slate-800 hover:border-slate-700'
+                            disabled={isDistributionConfirmed}
+                            onClick={() => {
+                              if (isDistributionConfirmed) return;
+                              toggleGroupCourt(activeGroupTab, cNum);
+                            }}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-black border transition ${
+                              isDistributionConfirmed
+                                ? isCourtAssigned
+                                  ? 'bg-amber-400/60 text-slate-950 border-amber-300/50 cursor-not-allowed opacity-70'
+                                  : 'bg-slate-950 text-slate-600 border-slate-800 cursor-not-allowed opacity-45'
+                                : isCourtAssigned
+                                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-xs cursor-pointer'
+                                : 'bg-slate-950 text-slate-500 border-slate-800 hover:border-slate-700 cursor-pointer'
                             }`}
                           >
                             {cNum}코트 {isCourtAssigned ? '✓' : ''}
@@ -2146,13 +2197,16 @@ export default function AdminTournamentManager({
                               {/* 시드 선택 드롭다운 */}
                               <select
                                 value={currentSeed}
+                                disabled={isDistributionConfirmed}
                                 onChange={(e) =>
                                   handleSetPlayerGroupSeed(activeGroupTab, pId, e.target.value)
                                 }
-                                className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
-                                  currentSeed !== 'none'
-                                    ? 'bg-amber-400/20 text-amber-300 border-amber-400/40'
-                                    : 'bg-slate-900 text-slate-400 border-slate-800'
+                                className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
+                                  isDistributionConfirmed
+                                    ? 'bg-slate-900 text-slate-500 border-slate-800 cursor-not-allowed opacity-60'
+                                    : currentSeed !== 'none'
+                                    ? 'bg-amber-400/20 text-amber-300 border-amber-400/40 cursor-pointer'
+                                    : 'bg-slate-900 text-slate-400 border-slate-800 cursor-pointer'
                                 }`}
                               >
                                 <option value="none">시드 없음</option>
@@ -2169,14 +2223,16 @@ export default function AdminTournamentManager({
                               </select>
 
                               {/* 제거 버튼 */}
-                              <button
-                                type="button"
-                                onClick={() => togglePlayerInGroup(activeGroupTab, pId)}
-                                className="w-6 h-6 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-black flex items-center justify-center cursor-pointer transition"
-                                title="그룹 배정 해제"
-                              >
-                                ✕
-                              </button>
+                              {!isDistributionConfirmed && (
+                                <button
+                                  type="button"
+                                  onClick={() => togglePlayerInGroup(activeGroupTab, pId)}
+                                  className="w-6 h-6 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-black flex items-center justify-center cursor-pointer transition"
+                                  title="그룹 배정 해제"
+                                >
+                                  ✕
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -2220,6 +2276,7 @@ export default function AdminTournamentManager({
                             key={p.id}
                             type="button"
                             onClick={() => {
+                              if (isDistributionConfirmed) return;
                               if (assignedOtherGroup) {
                                 alert(
                                   `⚠️ [${p.name}] 님은 이미 [${assignedOtherGroup}]에 배정되어 있습니다.\n중복 배정을 방지하기 위해 해당 그룹에서 먼저 해제한 후 선택해 주세요.`
@@ -2228,13 +2285,17 @@ export default function AdminTournamentManager({
                               }
                               togglePlayerInGroup(activeGroupTab, p.id);
                             }}
-                            disabled={Boolean(assignedOtherGroup)}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                              isAssignedToThisGroup
-                                ? 'bg-emerald-400 text-slate-950 border-emerald-300 font-black shadow-sm'
+                            disabled={isDistributionConfirmed || Boolean(assignedOtherGroup)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1.5 ${
+                              isDistributionConfirmed
+                                ? isAssignedToThisGroup
+                                  ? 'bg-emerald-400/70 text-slate-950 border-emerald-300/60 font-black cursor-not-allowed opacity-75'
+                                  : 'bg-slate-950/40 text-slate-600 border-slate-800/80 cursor-not-allowed opacity-45'
+                                : isAssignedToThisGroup
+                                ? 'bg-emerald-400 text-slate-950 border-emerald-300 font-black shadow-sm cursor-pointer'
                                 : assignedOtherGroup
                                 ? 'bg-slate-950/40 text-slate-600 border-slate-800/80 cursor-not-allowed opacity-45'
-                                : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                                : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700 cursor-pointer'
                             }`}
                           >
                             <span>{p.name}</span>
@@ -2260,16 +2321,37 @@ export default function AdminTournamentManager({
 
                 {/* 자동 분배 & 대진표 생성 컨트롤 액션 버튼 */}
                 <div className="space-y-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleAutoDistributeParticipantsToGroups}
-                    className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-black rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
-                  >
-                    <span>⚖️</span>
-                    <span>
-                      전체 인원 그룹별 실력 균등 자동 분배 ({selectedParticipants.length}명 ➔ {groups.length}개 그룹 스네이크 배치)
-                    </span>
-                  </button>
+                  {!isDistributionConfirmed ? (
+                    <button
+                      type="button"
+                      onClick={handleAutoDistributeParticipantsToGroups}
+                      className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-black rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                    >
+                      <span>⚖️</span>
+                      <span>
+                        실력 균등 자동 분배 ({selectedParticipants.length}명 ➔ 지정된 {activeTargetGroups.length}개 그룹 스네이크 배치)
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <button
+                        type="button"
+                        disabled
+                        className="sm:col-span-8 py-2.5 px-3 bg-emerald-600/90 border border-emerald-400/50 text-white font-black rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-default shadow-md"
+                      >
+                        <span>✓</span>
+                        <span>실력 균등 자동 분배 확정 ({activeTargetGroups.join(', ')})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={resetDistribution}
+                        className="sm:col-span-4 py-2.5 px-3 bg-slate-700 hover:bg-slate-600 border border-slate-600 text-slate-100 font-black rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                      >
+                        <span>↩</span>
+                        <span>수정 / 되돌리기</span>
+                      </button>
+                    </div>
+                  )}
 
                   <button
                     type="button"
@@ -2278,7 +2360,7 @@ export default function AdminTournamentManager({
                   >
                     <span>⚡</span>
                     <span>
-                      그룹별 KDK 대진표 자동 생성 (선택된 {groups.length}개 그룹 · 1인 최소 {minGamesPerPlayer}게임 보장)
+                      그룹별 KDK 대진표 자동 생성 (지정된 {activeTargetGroups.length}개 그룹 · 1인 최소 {minGamesPerPlayer}게임 보장)
                     </span>
                   </button>
                   <p className="text-[10px] text-center text-slate-400">
