@@ -1148,6 +1148,10 @@ export default function TennisApp() {
 
   // 관리자가 코트 넘버를 코트 수에 맞게 계속 생성하는 함수 (+)
   const handleAddCourt = () => {
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return;
+    }
     if (isTournamentLocked) {
       alert('🔒 종료된 대회입니다. 경기 및 코트 설정을 수정할 수 없습니다.');
       return;
@@ -1169,6 +1173,10 @@ export default function TennisApp() {
 
   // 관리자가 코트 수를 1개 줄이는 함수 (-)
   const handleRemoveCourt = () => {
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return;
+    }
     if (isTournamentLocked) {
       alert('🔒 종료된 대회입니다. 경기 및 코트 설정을 수정할 수 없습니다.');
       return;
@@ -1182,6 +1190,10 @@ export default function TennisApp() {
 
   // 특정 코트 개별 삭제 함수
   const handleDeleteCourt = (courtId: number) => {
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return;
+    }
     if (isTournamentLocked) {
       alert('🔒 종료된 대회입니다. 경기 및 코트 설정을 수정할 수 없습니다.');
       return;
@@ -1261,6 +1273,10 @@ export default function TennisApp() {
   const [manualPlayerB2, setManualPlayerB2] = useState<string>('');
 
   const openCourtPlayerEditModal = (court: CourtMatch) => {
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return;
+    }
     if (isTournamentLocked) {
       alert('🔒 종료된 대회의 경기 선수 명단은 수정할 수 없습니다.');
       return;
@@ -1273,6 +1289,10 @@ export default function TennisApp() {
   };
 
   const saveCourtPlayerAssignment = () => {
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return;
+    }
     if (isTournamentLocked) {
       alert('🔒 종료된 대회의 경기 선수 명단은 수정할 수 없습니다.');
       return;
@@ -1379,6 +1399,10 @@ export default function TennisApp() {
   const [inputStatus, setInputStatus] = useState<string>('playing');
 
   const openScoreModal = (court: CourtMatch) => {
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return;
+    }
     if (isTournamentLocked) {
       alert('🔒 종료된 대회의 경기 점수는 데이터 무결성을 위해 수정할 수 없습니다.');
       return;
@@ -1390,6 +1414,10 @@ export default function TennisApp() {
   };
 
   const saveCourtScore = () => {
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return;
+    }
     if (isTournamentLocked) {
       alert('🔒 종료된 대회의 경기 점수는 데이터 무결성을 위해 수정할 수 없습니다.');
       return;
@@ -1417,7 +1445,10 @@ export default function TennisApp() {
    * 3. 다음 대진이 있으면 'playing'(점수 0:0 초기화), 남은 대진이 없으면 'waiting'(대기중)으로 자동 전환
    */
   const handleFinishCourtMatch = async (court: CourtMatch) => {
-    if (!isAdmin) return;
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return;
+    }
     if (isTournamentLocked) {
       alert('🔒 종료된 대회입니다. 경기 종료 및 다음 선수 배정을 진행할 수 없습니다.');
       return;
@@ -1704,7 +1735,10 @@ export default function TennisApp() {
 
   /** 코트 카드에서 즉시 점수를 1점씩 가감하는 인라인 핸들러 */
   const handleQuickAdjustCourtScore = (courtId: number, team: 'A' | 'B', delta: number) => {
-    if (!isAdmin) return;
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return;
+    }
     if (isTournamentLocked) {
       alert('🔒 종료된 대회의 경기 점수는 수정할 수 없습니다.');
       return;
@@ -3777,23 +3811,16 @@ export default function TennisApp() {
                                 )}
                               </div>
 
-                              {/* 우측 액션 버튼 영역 (동일 높이 h-7, 간격 6px 균일 정렬) */}
+                              {/* 우측 액션 버튼 영역 (관리자 전용: 경기종료 + 닫기 ✕ 균형 배치) */}
                               {isAdmin && (
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   <button
                                     type="button"
                                     onClick={() => handleFinishCourtMatch(court)}
-                                    className="h-7 px-2 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-semibold leading-none shadow-sm transition cursor-pointer inline-flex items-center justify-center whitespace-nowrap shrink-0 active:scale-95"
+                                    className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-semibold leading-none shadow-sm transition cursor-pointer inline-flex items-center justify-center whitespace-nowrap shrink-0 active:scale-95"
                                     title="현재 경기 점수를 확정·종료하고 다음 선수를 자동 배정합니다"
                                   >
                                     경기종료
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => openScoreModal(court)}
-                                    className="h-7 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold leading-none border border-amber-400/40 transition cursor-pointer inline-flex items-center justify-center whitespace-nowrap shrink-0 active:scale-95"
-                                  >
-                                    점수 수정
                                   </button>
                                   {courts.length > 1 && (
                                     <button
