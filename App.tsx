@@ -3713,23 +3713,22 @@ export default function TennisApp() {
                                 : 'border-slate-800 hover:border-slate-700'
                             }`}
                           >
-                            {/* 코트 카드 헤더: 코트명·상태 / 관리자 액션 컨트롤 */}
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-                              {/* 좌측 배지 영역 (줄바꿈 방지 및 자동 맞춤) */}
+                            {/* 코트 카드 헤더: 1번 코트 + 상태 배지 + 제어 버튼 가로 한 줄 배치 */}
+                            <div className="flex items-center justify-between gap-1.5 flex-wrap border-b border-slate-800 pb-2">
+                              {/* 좌측 배지 영역 */}
                               <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                                <span className="px-2 py-1 rounded-lg text-xs font-black bg-amber-400 text-slate-950 whitespace-nowrap shrink-0">
+                                <span className="px-2 py-0.5 rounded-lg text-xs font-black bg-amber-400 text-slate-950 whitespace-nowrap shrink-0">
                                   {court.courtNumber}번 코트
                                 </span>
 
-                                {/* 현재 코트 배정/진행 그룹 배지 (세로 높이 늘어나지 않는 일관된 h-6 / text-[11px] 배지) */}
+                                {/* 현재 코트 배정/진행 그룹 배지 */}
                                 {(() => {
-                                  if (assignedGroups.length === 0) return null;
-                                  const groupTitle = `${assignedGroups.join('·')}그룹`;
-                                  const badgeText = court.status === 'playing' ? `${groupTitle} 경기중` : `${groupTitle}`;
+                                  const groupTitle = assignedGroups.length > 0 ? `${assignedGroups.join('·')}그룹` : courtGroupName;
+                                  const badgeText = court.status === 'playing' ? `${groupTitle} 경기중` : groupTitle;
 
                                   return (
                                     <span
-                                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-black whitespace-nowrap shrink-0 transition-colors ${
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-black whitespace-nowrap shrink-0 transition-colors ${
                                         court.status === 'playing'
                                           ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40 shadow-xs'
                                           : 'bg-indigo-500/15 text-indigo-300 border border-indigo-400/30'
@@ -3741,31 +3740,31 @@ export default function TennisApp() {
                                   );
                                 })()}
 
-                                <span
-                                  className={`text-[11px] font-extrabold px-2 py-1 rounded-lg whitespace-nowrap shrink-0 ${
-                                    court.status === 'playing'
-                                      ? 'bg-red-500/20 text-red-400 border border-red-500/30 animate-pulse'
-                                      : court.status === 'completed'
-                                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                                      : 'bg-slate-800 text-slate-400'
-                                  }`}
-                                >
-                                  {court.status === 'playing' ? '🔴 LIVE 경기 중' : court.status === 'completed' ? '🏁 경기 완료' : '⚪ 대기 중'}
-                                </span>
+                                {court.status !== 'playing' && (
+                                  <span
+                                    className={`text-[11px] font-extrabold px-2 py-0.5 rounded-lg whitespace-nowrap shrink-0 ${
+                                      court.status === 'completed'
+                                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                        : 'bg-slate-800 text-slate-400'
+                                    }`}
+                                  >
+                                    {court.status === 'completed' ? '🏁 경기 완료' : '⚪ 대기 중'}
+                                  </span>
+                                )}
                                 {isMyAssignedCourt && (
-                                  <span className="text-[10px] font-black px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 whitespace-nowrap shrink-0 shadow-sm">
-                                    🎾 내 배정 코트
+                                  <span className="text-[10px] font-black px-2 py-0.5 rounded-lg bg-emerald-500 text-slate-950 whitespace-nowrap shrink-0 shadow-sm">
+                                    🎾 내 코트
                                   </span>
                                 )}
                               </div>
 
-                              {/* 우측 액션 버튼 영역 (줄바꿈/세로깨짐 방지 및 균일한 h-9 높이 정렬) */}
+                              {/* 우측 액션 버튼 영역 (1번 코트 옆 가로 한 줄 정렬) */}
                               {isAdmin && (
-                                <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
+                                <div className="flex items-center gap-1 shrink-0">
                                   <button
                                     type="button"
                                     onClick={() => handleFinishCourtMatch(court)}
-                                    className="h-9 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black shadow-md transition cursor-pointer inline-flex items-center justify-center gap-1.5 text-xs whitespace-nowrap shrink-0 active:scale-95"
+                                    className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black shadow-sm transition cursor-pointer inline-flex items-center justify-center gap-1 text-[11px] whitespace-nowrap shrink-0 active:scale-95"
                                     title="현재 경기 점수를 확정·종료하고 다음 선수를 자동 배정합니다"
                                   >
                                     <span>🏁</span>
@@ -3774,7 +3773,7 @@ export default function TennisApp() {
                                   <button
                                     type="button"
                                     onClick={() => openScoreModal(court)}
-                                    className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold border border-slate-700 transition cursor-pointer inline-flex items-center justify-center gap-1 text-xs whitespace-nowrap shrink-0 active:scale-95"
+                                    className="h-7 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold border border-slate-700 transition cursor-pointer inline-flex items-center justify-center text-[11px] whitespace-nowrap shrink-0 active:scale-95"
                                   >
                                     <span className="whitespace-nowrap">점수 수정 ✎</span>
                                   </button>
@@ -3782,7 +3781,7 @@ export default function TennisApp() {
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteCourt(court.id)}
-                                      className="w-9 h-9 rounded-xl bg-red-950/60 hover:bg-red-900 text-red-300 font-black border border-red-500/30 transition cursor-pointer inline-flex items-center justify-center text-sm shrink-0 active:scale-95"
+                                      className="w-7 h-7 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300 font-black border border-red-500/30 transition cursor-pointer inline-flex items-center justify-center text-xs shrink-0 active:scale-95"
                                       title="코트 삭제"
                                     >
                                       ✕
@@ -3792,8 +3791,8 @@ export default function TennisApp() {
                               )}
                             </div>
 
-                            {/* 가로형 컴팩트 스코어 입력 & 팀 대진 레이아웃 (좌: 팀A / 중앙: [-] 점수 [+] : [-] 점수 [+] / 우: 팀B) */}
-                            <div className="bg-slate-950/85 border border-slate-800/90 rounded-xl p-2.5 sm:p-3 space-y-2 overflow-hidden">
+                            {/* 가로형 컴팩트 스코어 입력 & 팀 대진 레이아웃 */}
+                            <div className="bg-slate-950/85 border border-slate-800/90 rounded-xl p-2.5 sm:p-3 space-y-2.5 overflow-hidden">
                               <div className="flex items-center justify-between gap-2 min-w-0">
                                 <span className="text-[10px] font-black text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-md border border-amber-400/20 truncate">
                                   {courtGroupName} · {court.courtNumber}코트 · 경기 {currentGameNum}
@@ -3809,31 +3808,56 @@ export default function TennisApp() {
                                 )}
                               </div>
 
-                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 min-w-0">
+                              {/* 1행: 좌우 팀 선수 목록 (50:50 폭 확보로 부수 마크 + 이름 + 나이 선명하게 표시) */}
+                              <div className="grid grid-cols-2 gap-2 min-w-0">
                                 {/* 좌측 팀 A */}
                                 <div
                                   onClick={() => {
                                     if (isAdmin) openCourtPlayerEditModal(court);
                                   }}
-                                  className={`flex-1 min-w-0 bg-slate-900/70 px-2.5 py-2 rounded-lg border border-slate-800/80 space-y-1 transition ${
-                                    isAdmin ? 'cursor-pointer hover:border-amber-400/50' : ''
+                                  className={`min-w-0 bg-slate-900/80 px-2.5 py-2 rounded-lg border border-amber-500/25 space-y-1.5 transition ${
+                                    isAdmin ? 'cursor-pointer hover:border-amber-400/60' : ''
                                   }`}
                                 >
-                                  {court.teamA.map((m, idx) => {
+                                  {(court.teamA || []).map((m, idx) => {
                                     const clean = formatPlayerNameWithAge(m);
                                     const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
                                     const grade = gradeMatch ? gradeMatch[1] : undefined;
                                     return (
                                       <div key={idx} className="flex items-center gap-1.5 min-w-0 text-xs font-bold text-slate-100">
                                         <GradeBadge grade={grade} size="sm" />
-                                        <span className="truncate">{clean}</span>
+                                        <span className="truncate whitespace-nowrap">{clean}</span>
                                       </div>
                                     );
                                   })}
                                 </div>
 
-                                {/* 중앙 가로형 스코어 컨트롤 ([-] 점수 [+] : [-] 점수 [+]) */}
-                                <div className="shrink-0 flex items-center justify-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-750 shadow-inner">
+                                {/* 우측 팀 B */}
+                                <div
+                                  onClick={() => {
+                                    if (isAdmin) openCourtPlayerEditModal(court);
+                                  }}
+                                  className={`min-w-0 bg-slate-900/80 px-2.5 py-2 rounded-lg border border-emerald-500/25 space-y-1.5 transition ${
+                                    isAdmin ? 'cursor-pointer hover:border-emerald-400/60' : ''
+                                  }`}
+                                >
+                                  {(court.teamB || []).map((m, idx) => {
+                                    const clean = formatPlayerNameWithAge(m);
+                                    const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
+                                    const grade = gradeMatch ? gradeMatch[1] : undefined;
+                                    return (
+                                      <div key={idx} className="flex items-center gap-1.5 min-w-0 text-xs font-bold text-slate-100">
+                                        <GradeBadge grade={grade} size="sm" />
+                                        <span className="truncate whitespace-nowrap">{clean}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* 2행: 가로형 스코어 컨트롤 바 ([-] 점수 [+] : [-] 점수 [+]) */}
+                              <div className="flex items-center justify-center gap-2 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800 shadow-inner">
+                                <div className="flex items-center gap-1.5">
                                   {isAdmin && (
                                     <button
                                       type="button"
@@ -3847,7 +3871,7 @@ export default function TennisApp() {
                                       -
                                     </button>
                                   )}
-                                  <span className="text-xl font-black text-amber-300 font-mono w-6 text-center select-none shrink-0">
+                                  <span className="text-xl font-black text-amber-300 font-mono w-7 text-center select-none shrink-0">
                                     {court.scoreA}
                                   </span>
                                   {isAdmin && (
@@ -3863,9 +3887,11 @@ export default function TennisApp() {
                                       +
                                     </button>
                                   )}
+                                </div>
 
-                                  <span className="text-xs font-black text-slate-500 px-0.5 shrink-0">:</span>
+                                <span className="text-sm font-black text-slate-500 px-1 shrink-0">:</span>
 
+                                <div className="flex items-center gap-1.5">
                                   {isAdmin && (
                                     <button
                                       type="button"
@@ -3879,7 +3905,7 @@ export default function TennisApp() {
                                       -
                                     </button>
                                   )}
-                                  <span className="text-xl font-black text-emerald-300 font-mono w-6 text-center select-none shrink-0">
+                                  <span className="text-xl font-black text-emerald-300 font-mono w-7 text-center select-none shrink-0">
                                     {court.scoreB}
                                   </span>
                                   {isAdmin && (
@@ -3895,28 +3921,6 @@ export default function TennisApp() {
                                       +
                                     </button>
                                   )}
-                                </div>
-
-                                {/* 우측 팀 B */}
-                                <div
-                                  onClick={() => {
-                                    if (isAdmin) openCourtPlayerEditModal(court);
-                                  }}
-                                  className={`flex-1 min-w-0 bg-slate-900/70 px-2.5 py-2 rounded-lg border border-slate-800/80 space-y-1 transition ${
-                                    isAdmin ? 'cursor-pointer hover:border-emerald-400/50' : ''
-                                  }`}
-                                >
-                                  {court.teamB.map((m, idx) => {
-                                    const clean = formatPlayerNameWithAge(m);
-                                    const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
-                                    const grade = gradeMatch ? gradeMatch[1] : undefined;
-                                    return (
-                                      <div key={idx} className="flex items-center sm:justify-end gap-1.5 min-w-0 text-xs font-bold text-slate-100">
-                                        <GradeBadge grade={grade} size="sm" />
-                                        <span className="truncate">{clean}</span>
-                                      </div>
-                                    );
-                                  })}
                                 </div>
                               </div>
                             </div>
