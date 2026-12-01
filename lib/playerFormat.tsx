@@ -52,62 +52,62 @@ export function getGradeMarkConfig(grade?: string): { mark: string; label: strin
         mark: '금',
         label: '금배',
         norm,
-        className: 'bg-amber-500/20 border-amber-400/60 shadow-sm',
+        className: 'bg-amber-950/90 border-amber-400 shadow-[0_0_6px_rgba(250,204,21,0.35)]',
       };
     case '은배':
       return {
         mark: '은',
         label: '은배',
         norm,
-        className: 'bg-slate-400/20 border-slate-300/60 shadow-sm',
+        className: 'bg-slate-800/95 border-slate-300 shadow-[0_0_6px_rgba(226,232,240,0.3)]',
       };
     case '동배':
       return {
         mark: '동',
         label: '동배',
         norm,
-        className: 'bg-amber-700/25 border-amber-600/60 shadow-sm',
+        className: 'bg-amber-950/90 border-amber-500 shadow-[0_0_6px_rgba(217,119,6,0.35)]',
       };
     case '국화':
       return {
         mark: '국',
         label: '국화',
         norm,
-        className: 'bg-fuchsia-500/20 border-fuchsia-400/60 shadow-sm',
+        className: 'bg-fuchsia-950/90 border-fuchsia-400 shadow-[0_0_6px_rgba(232,121,249,0.35)]',
       };
     case '개나리':
       return {
         mark: '개',
         label: '개나리',
         norm,
-        className: 'bg-yellow-400/20 border-yellow-300/60 shadow-sm',
+        className: 'bg-yellow-950/90 border-yellow-300 shadow-[0_0_6px_rgba(253,224,71,0.35)]',
       };
     case '시니어':
       return {
         mark: '시',
         label: '시니어',
         norm,
-        className: 'bg-emerald-500/20 border-emerald-400/60 shadow-sm',
+        className: 'bg-emerald-950/90 border-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.35)]',
       };
     case '테린이':
       return {
         mark: '테',
         label: '테린이',
         norm,
-        className: 'bg-lime-500/20 border-lime-400/60 shadow-sm',
+        className: 'bg-lime-950/90 border-lime-400 shadow-[0_0_6px_rgba(163,230,53,0.35)]',
       };
     default:
       return {
         mark: norm ? norm.slice(0, 1) : '•',
         label: norm || '일반',
         norm: '일반',
-        className: 'bg-slate-800/80 border-slate-600/60',
+        className: 'bg-slate-800 border-slate-500',
       };
   }
 }
 
 /**
- * 부수별 직관적 벡터 SVG 심볼 렌더러
+ * 부수별 직관적·고대비 벡터 SVG 심볼 렌더러 (20px~24px 배지 안에서 꽉 차고 선명하게 표시)
  */
 function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }) {
   switch (norm) {
@@ -116,14 +116,14 @@ function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
           <path
-            d="M3.5 17.5L2.5 8.5L7.5 11.5L12 5L16.5 11.5L21.5 8.5L20.5 17.5H3.5Z"
+            d="M2.5 18L1.5 7L7.5 11.5L12 3.5L16.5 11.5L22.5 7L21.5 18H2.5Z"
             fill="#FACC15"
-            stroke="#F59E0B"
-            strokeWidth="1.5"
+            stroke="#FEF08A"
+            strokeWidth="1.2"
             strokeLinejoin="round"
           />
-          <rect x="4" y="18.5" width="16" height="2" rx="1" fill="#F59E0B" />
-          <circle cx="12" cy="13.5" r="1.2" fill="#FEF08A" />
+          <rect x="3" y="19" width="18" height="2.6" rx="1.2" fill="#F59E0B" />
+          <circle cx="12" cy="13.5" r="1.6" fill="#FFFFFF" />
         </svg>
       );
     case '은배':
@@ -131,14 +131,14 @@ function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
           <path
-            d="M6.5 4.5H17.5L21.5 10L12 20.5L2.5 10L6.5 4.5Z"
-            fill="#E2E8F0"
+            d="M6 3.5H18L22.5 9.5L12 21.5L1.5 9.5L6 3.5Z"
+            fill="#F1F5F9"
             stroke="#94A3B8"
-            strokeWidth="1.5"
+            strokeWidth="1.4"
             strokeLinejoin="round"
           />
-          <path d="M2.5 10H21.5" stroke="#94A3B8" strokeWidth="1.2" />
-          <path d="M8.5 4.5L7 10L12 20.5L17 10L15.5 4.5" stroke="#94A3B8" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M1.5 9.5H22.5" stroke="#64748B" strokeWidth="1.3" />
+          <path d="M8.5 3.5L7 9.5L12 21.5L17 9.5L15.5 3.5" stroke="#94A3B8" strokeWidth="1.2" strokeLinejoin="round" />
         </svg>
       );
     case '동배':
@@ -146,64 +146,64 @@ function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
           <path
-            d="M12 3L4.5 6.2V11.8C4.5 16.4 7.7 20.1 12 21.5C16.3 20.1 19.5 16.4 19.5 11.8V6.2L12 3Z"
-            fill="#D97706"
-            stroke="#B45309"
-            strokeWidth="1.5"
+            d="M12 2L3.5 5.5V11.8C3.5 17 7.1 20.9 12 22.5C16.9 20.9 20.5 17 20.5 11.8V5.5L12 2Z"
+            fill="#EA580C"
+            stroke="#FDBA74"
+            strokeWidth="1.3"
             strokeLinejoin="round"
           />
           <path
-            d="M12 7.5L13.3 10.2L16.2 10.6L14.1 12.6L14.6 15.5L12 14.1L9.4 15.5L9.9 12.6L7.8 10.6L10.7 10.2L12 7.5Z"
-            fill="#FDE68A"
+            d="M12 6.8L13.6 10L17.1 10.5L14.5 13L15.1 16.5L12 14.8L8.9 16.5L9.5 13L6.9 10.5L10.4 10L12 6.8Z"
+            fill="#FEF3C7"
           />
         </svg>
       );
     case '국화':
-      // 국화꽃(다중 꽃잎) 심볼 (#E879F9 / #C084FC)
+      // 선명한 국화꽃(다중 꽃잎) 심볼 (#E879F9 / #C084FC)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <g fill="#E879F9" stroke="#C084FC" strokeWidth="0.6">
-            <ellipse cx="12" cy="5.5" rx="2.1" ry="4" />
-            <ellipse cx="12" cy="18.5" rx="2.1" ry="4" />
-            <ellipse cx="5.5" cy="12" rx="4" ry="2.1" />
-            <ellipse cx="18.5" cy="12" rx="4" ry="2.1" />
-            <ellipse cx="7.4" cy="7.4" rx="2.1" ry="3.8" transform="rotate(-45 7.4 7.4)" />
-            <ellipse cx="16.6" cy="16.6" rx="2.1" ry="3.8" transform="rotate(-45 16.6 16.6)" />
-            <ellipse cx="16.6" cy="7.4" rx="2.1" ry="3.8" transform="rotate(45 16.6 7.4)" />
-            <ellipse cx="7.4" cy="16.6" rx="2.1" ry="3.8" transform="rotate(45 7.4 16.6)" />
+          <g fill="#E879F9" stroke="#F5D0FE" strokeWidth="0.6">
+            <ellipse cx="12" cy="5" rx="2.4" ry="4.4" />
+            <ellipse cx="12" cy="19" rx="2.4" ry="4.4" />
+            <ellipse cx="5" cy="12" rx="4.4" ry="2.4" />
+            <ellipse cx="19" cy="12" rx="4.4" ry="2.4" />
+            <ellipse cx="7" cy="7" rx="2.3" ry="4.2" transform="rotate(-45 7 7)" />
+            <ellipse cx="17" cy="17" rx="2.3" ry="4.2" transform="rotate(-45 17 17)" />
+            <ellipse cx="17" cy="7" rx="2.3" ry="4.2" transform="rotate(45 17 7)" />
+            <ellipse cx="7" cy="17" rx="2.3" ry="4.2" transform="rotate(45 7 17)" />
           </g>
-          <circle cx="12" cy="12" r="2.8" fill="#FDE047" stroke="#EAB308" strokeWidth="0.8" />
+          <circle cx="12" cy="12" r="3.4" fill="#FDE047" stroke="#CA8A04" strokeWidth="1" />
         </svg>
       );
     case '개나리':
-      // 개나리꽃(4잎 꽃) 심볼 (#FDE047 / #EAB308)
+      // 노란 개나리꽃(4잎 꽃) 심볼 (#FDE047 / #EAB308)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
           <path
-            d="M12 11C10.2 8.2 10.2 4.2 12 3C13.8 4.2 13.8 8.2 12 11Z"
-            fill="#FDE047"
+            d="M12 11C9.5 7.8 9.8 3.2 12 2C14.2 3.2 14.5 7.8 12 11Z"
+            fill="#FEF08A"
             stroke="#EAB308"
-            strokeWidth="1"
+            strokeWidth="1.1"
           />
           <path
-            d="M12 13C10.2 15.8 10.2 19.8 12 21C13.8 19.8 13.8 15.8 12 13Z"
-            fill="#FDE047"
+            d="M12 13C9.5 16.2 9.8 20.8 12 22C14.2 20.8 14.5 16.2 12 13Z"
+            fill="#FEF08A"
             stroke="#EAB308"
-            strokeWidth="1"
+            strokeWidth="1.1"
           />
           <path
-            d="M11 12C8.2 10.2 4.2 10.2 3 12C4.2 13.8 8.2 13.8 11 12Z"
+            d="M11 12C7.8 9.5 3.2 9.8 2 12C3.2 14.2 7.8 14.5 11 12Z"
             fill="#FDE047"
             stroke="#EAB308"
-            strokeWidth="1"
+            strokeWidth="1.1"
           />
           <path
-            d="M13 12C15.8 10.2 19.8 10.2 21 12C19.8 13.8 15.8 13.8 13 12Z"
+            d="M13 12C16.2 9.5 20.8 9.8 22 12C20.8 14.2 16.2 14.5 13 12Z"
             fill="#FDE047"
             stroke="#EAB308"
-            strokeWidth="1"
+            strokeWidth="1.1"
           />
-          <circle cx="12" cy="12" r="2.2" fill="#EAB308" />
+          <circle cx="12" cy="12" r="2.8" fill="#CA8A04" />
         </svg>
       );
     case '시니어':
@@ -211,76 +211,64 @@ function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
           <path
-            d="M7.5 18.5C4.5 16.5 3.5 12.5 5 8.5C5.6 7 6.6 5.8 7.8 5"
+            d="M7 19.5C3.5 17.2 2.5 12.5 4.2 8C4.9 6.2 6.1 4.8 7.5 3.8"
             stroke="#34D399"
-            strokeWidth="2"
+            strokeWidth="2.3"
             strokeLinecap="round"
           />
           <path
-            d="M16.5 18.5C19.5 16.5 20.5 12.5 19 8.5C18.4 7 17.4 5.8 16.2 5"
+            d="M17 19.5C20.5 17.2 21.5 12.5 19.8 8C19.1 6.2 17.9 4.8 16.5 3.8"
             stroke="#34D399"
-            strokeWidth="2"
+            strokeWidth="2.3"
             strokeLinecap="round"
           />
           <path
-            d="M12 7.5L13.4 10.3L16.5 10.8L14.2 13L14.8 16.1L12 14.6L9.2 16.1L9.8 13L7.5 10.8L10.6 10.3L12 7.5Z"
-            fill="#34D399"
+            d="M12 6.5L13.7 10L17.5 10.6L14.7 13.3L15.4 17.1L12 15.3L8.6 17.1L9.3 13.3L6.5 10.6L10.3 10L12 6.5Z"
+            fill="#6EE7B7"
             stroke="#10B981"
             strokeWidth="1"
             strokeLinejoin="round"
           />
-          <path d="M9 19.5H15" stroke="#10B981" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M8.5 20.5H15.5" stroke="#10B981" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
       );
     case '테린이':
-      // 새싹/테니스공 심볼 (#A3E635 / #65A30D)
+      // 테니스공 + 새싹 심볼 (#A3E635 / #65A30D)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <path
-            d="M12 19V11"
-            stroke="#65A30D"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-          <path
-            d="M12 12C12 8 8.5 5.5 4.5 6C4.5 10 7.5 13 12 12Z"
-            fill="#A3E635"
-            stroke="#65A30D"
-            strokeWidth="1.2"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M12 11C12 7 15.5 4.5 19.5 5C19.5 9 16.5 12 12 11Z"
-            fill="#BEF264"
-            stroke="#65A30D"
-            strokeWidth="1.2"
-            strokeLinejoin="round"
-          />
-          <ellipse cx="12" cy="19.5" rx="4.5" ry="1.5" fill="#65A30D" opacity="0.6" />
+          <circle cx="12" cy="15.5" r="6" fill="#A3E635" stroke="#ECFCCB" strokeWidth="1.2" />
+          <path d="M7.5 12.5C9.5 14 9.5 17 7.5 18.5" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" />
+          <path d="M16.5 12.5C14.5 14 14.5 17 16.5 18.5" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" />
+          <path d="M12 10V6.5" stroke="#4D7C0F" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M12 7.5C12 4.5 9 2.5 6 3C6 6 8.5 8 12 7.5Z" fill="#BEF264" stroke="#4D7C0F" strokeWidth="1" />
+          <path d="M12 7C12 4 15 2 18 2.5C18 5.5 15.5 7.5 12 7Z" fill="#84CC16" stroke="#4D7C0F" strokeWidth="1" />
         </svg>
       );
     default:
+      // 일반 테니스공 심볼
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="5" fill="#94A3B8" />
+          <circle cx="12" cy="12" r="8.5" fill="#94A3B8" stroke="#E2E8F0" strokeWidth="1.3" />
+          <path d="M6.5 6.5C10 9.5 10 14.5 6.5 17.5" stroke="#F8FAFC" strokeWidth="1.4" strokeLinecap="round" />
+          <path d="M17.5 6.5C14 9.5 14 14.5 17.5 17.5" stroke="#F8FAFC" strokeWidth="1.4" strokeLinecap="round" />
         </svg>
       );
   }
 }
 
 /**
- * 부수별 미니 원형 SVG 심볼 마크 컴포넌트
+ * 부수별 선명한 원형 SVG 심볼 마크 컴포넌트 (이름 글씨 크기 수준: 20px~24px)
  */
 export function GradeBadge({ grade, size = 'md' }: { grade?: string; size?: 'sm' | 'md' }) {
   const { label, className, norm } = getGradeMarkConfig(grade);
-  const sizeClass = size === 'sm' ? 'w-[18px] h-[18px]' : 'w-5 h-5';
-  const iconClass = size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4';
+  const sizeClass = size === 'sm' ? 'w-5 h-5' : 'w-6 h-6';
+  const iconClass = size === 'sm' ? 'w-4 h-4' : 'w-5 h-5';
   return (
     <span
       role="img"
       aria-label={label}
       title={label}
-      className={`inline-flex items-center justify-center rounded-full border shrink-0 whitespace-nowrap leading-none select-none ${sizeClass} ${className}`}
+      className={`inline-flex items-center justify-center rounded-full border shrink-0 align-middle whitespace-nowrap leading-none select-none ${sizeClass} ${className}`}
     >
       <GradeSymbolSvg norm={norm} iconClass={iconClass} />
     </span>
