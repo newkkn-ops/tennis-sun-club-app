@@ -123,7 +123,8 @@ export default function AdminTournamentManager({
     }));
   });
 
-  // 미가입 회원 / 임의 선수 이름 직접 등록 입력 상태
+  // 미가입 회원 / 임의 선수 이름 직접 등록 입력 상태 (초기 접힘 상태)
+  const [isGuestFormOpen, setIsGuestFormOpen] = useState<boolean>(false);
   const [guestNameInput, setGuestNameInput] = useState<string>('');
   const [guestGradeInput, setGuestGradeInput] = useState<string>('은배');
   const [guestGenderInput, setGuestGenderInput] = useState<string>('남');
@@ -1773,83 +1774,103 @@ export default function AdminTournamentManager({
           })}
         </div>
 
-        {/* 미가입 회원 및 임의 선수 이름 직접 등록 폼 */}
-        <div className="bg-slate-950/90 border border-amber-500/30 rounded-2xl p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between">
+        {/* 미가입 회원 및 임의 선수 이름 직접 등록 (접힘/펼침 토글 섹션) */}
+        <div className="bg-slate-950/90 border border-amber-500/30 rounded-2xl overflow-hidden transition-all">
+          <button
+            type="button"
+            onClick={() => setIsGuestFormOpen((prev) => !prev)}
+            className="w-full flex items-center justify-between px-3.5 py-3 text-left hover:bg-slate-900/70 transition-colors cursor-pointer"
+            aria-expanded={isGuestFormOpen}
+          >
             <span className="text-xs font-extrabold text-amber-300 flex items-center gap-1.5">
-              <span>✍️</span> 미가입 회원 또는 임의 선수 이름 직접 등록
+              <span>✍️</span> 임의 선수 등록 (가입·비가입)
             </span>
-            <span className="text-[10px] text-slate-400">쉼표(,)로 여러 명 동시 등록 가능</span>
-          </div>
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300 bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-700/80 whitespace-nowrap shrink-0">
+              <span>{isGuestFormOpen ? '접기' : '열기'}</span>
+              <span className="text-[10px]">{isGuestFormOpen ? '▲' : '▼'}</span>
+            </span>
+          </button>
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <input
-              type="text"
-              value={guestNameInput}
-              onChange={(e) => setGuestNameInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleAddGuestPlayer();
-                }
-              }}
-              placeholder="임의 선수 이름 입력 (예: 홍길동 또는 홍길동, 이순신)"
-              className="sm:col-span-6 px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
-            />
-            <select
-              value={guestGradeInput}
-              onChange={(e) => setGuestGradeInput(e.target.value)}
-              className="sm:col-span-3 px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-amber-300 font-bold focus:outline-none"
-            >
-              {GRADE_OPTIONS.map((g) => (
-                <option key={g} value={g}>
-                  {g} (실력 {GRADE_WEIGHTS[g] || 6}점)
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => handleAddGuestPlayer()}
-              className="sm:col-span-3 py-2 px-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black rounded-xl text-xs transition shadow-md cursor-pointer"
-            >
-              + 임의 선수 등록
-            </button>
-          </div>
-
-          {selectedParticipants.length > 0 && (
-            <div className="pt-2 border-t border-slate-800/80">
-              <div className="flex justify-between items-center mb-1.5">
-                <p className="text-[10px] text-slate-400 font-bold">
-                  현재 대회 참여 확정 선수 ({selectedParticipants.length}명: 가입회원{' '}
-                  {selectedParticipants.filter((p) => !p.isGuest).length}명 / 미가입·임의선수{' '}
-                  {selectedParticipants.filter((p) => p.isGuest).length}명):
-                </p>
+          {isGuestFormOpen && (
+            <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-800/80 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-slate-300 font-medium">
+                  미가입 회원 또는 임의 선수 이름을 직접 등록합니다.
+                </span>
+                <span className="text-[10px] text-slate-400">쉼표(,)로 여러 명 동시 등록 가능</span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {selectedParticipants.map((p, idx) => {
-                  const displayName = getDisambiguatedName(p, selectedParticipants);
-                  return (
-                    <span
-                      key={p.id}
-                      onClick={() => togglePlayerSelection(p)}
-                      title="클릭 시 선택 해제"
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition shadow-sm ${
-                        p.isGuest
-                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-red-500/20 hover:border-red-500/50 hover:text-red-300'
-                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-red-500/20 hover:border-red-500/50 hover:text-red-300'
-                      }`}
-                    >
-                      <span>
-                        {idx + 1}. {displayName}
-                      </span>
-                      <span className="text-[10px] opacity-75 font-normal">✕</span>
-                    </span>
-                  );
-                })}
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <input
+                  type="text"
+                  value={guestNameInput}
+                  onChange={(e) => setGuestNameInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddGuestPlayer();
+                    }
+                  }}
+                  placeholder="임의 선수 이름 입력 (예: 홍길동 또는 홍길동, 이순신)"
+                  className="sm:col-span-6 px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                />
+                <select
+                  value={guestGradeInput}
+                  onChange={(e) => setGuestGradeInput(e.target.value)}
+                  className="sm:col-span-3 px-2.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-amber-300 font-bold focus:outline-none"
+                >
+                  {GRADE_OPTIONS.map((g) => (
+                    <option key={g} value={g}>
+                      {g} (실력 {GRADE_WEIGHTS[g] || 6}점)
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleAddGuestPlayer()}
+                  className="sm:col-span-3 py-2 px-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black rounded-xl text-xs transition shadow-md cursor-pointer"
+                >
+                  + 임의 선수 등록
+                </button>
               </div>
             </div>
           )}
         </div>
+
+        {/* 현재 대회 참여 확정 선수 목록 */}
+        {selectedParticipants.length > 0 && (
+          <div className="bg-slate-950/90 border border-slate-800/80 rounded-2xl p-3.5">
+            <div className="flex justify-between items-center mb-1.5">
+              <p className="text-[10px] text-slate-400 font-bold">
+                현재 대회 참여 확정 선수 ({selectedParticipants.length}명: 가입회원{' '}
+                {selectedParticipants.filter((p) => !p.isGuest).length}명 / 미가입·임의선수{' '}
+                {selectedParticipants.filter((p) => p.isGuest).length}명):
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {selectedParticipants.map((p, idx) => {
+                const displayName = getDisambiguatedName(p, selectedParticipants);
+                return (
+                  <span
+                    key={p.id}
+                    onClick={() => togglePlayerSelection(p)}
+                    title="클릭 시 선택 해제"
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition shadow-sm ${
+                      p.isGuest
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-red-500/20 hover:border-red-500/50 hover:text-red-300'
+                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-red-500/20 hover:border-red-500/50 hover:text-red-300'
+                    }`}
+                  >
+                    <span>
+                      {idx + 1}. {displayName}
+                    </span>
+                    <span className="text-[10px] opacity-75 font-normal">✕</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
           </div>
         )}
       </div>

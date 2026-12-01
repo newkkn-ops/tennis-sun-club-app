@@ -3267,6 +3267,36 @@ export default function TennisApp() {
             {/* ---------------------------------------------------- */}
             {activeTab === 'courts' && (
               <SafeBoundary title="코트 현황 & 선수 배정">
+                {/* [최상단 컴팩트 진행 대회 표시 바] */}
+                {activeTournament ? (
+                  <div className="bg-gradient-to-r from-amber-950/80 via-slate-900 to-slate-900 border border-amber-500/35 rounded-xl py-2 px-3 shadow-md flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-400 text-slate-950 whitespace-nowrap shrink-0 flex items-center gap-1 shadow-xs">
+                        <span>🏆</span>
+                        <span>진행 중 대회</span>
+                      </span>
+                      <span
+                        className="text-xs font-black text-white truncate min-w-0"
+                        title={activeTournament.name}
+                      >
+                        {activeTournament.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[10px] text-slate-300 whitespace-nowrap shrink-0">
+                      <span className="font-mono text-amber-300 font-bold">{activeTournament.date}</span>
+                      <span className="text-slate-600 font-bold">·</span>
+                      <span className="text-emerald-300 font-bold">
+                        {activeTournament.format === 'kdk' ? 'KDK 순환' : '예선/본선'}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl py-2 px-3 shadow-sm flex items-center gap-2 text-xs text-slate-400">
+                    <span className="text-sm shrink-0">ℹ️</span>
+                    <span className="font-bold whitespace-nowrap shrink-0">현재 진행 중인 대회가 없습니다</span>
+                  </div>
+                )}
+
                 {isTournamentInProgress ? (
                   <div className="space-y-3.5">
                     {/* 관리자 코트 추가 생성 및 선수 자동 배정 툴바 (진행 중인 대회가 있고 미종료 상태일 때만 노출) */}
@@ -3820,6 +3850,36 @@ export default function TennisApp() {
             {/* ---------------------------------------------------- */}
             {activeTab === 'kdk' && (
               <SafeBoundary title="KDK 순환 진행">
+                {/* [최상단 컴팩트 진행 대회 표시 바] */}
+                {activeTournament ? (
+                  <div className="bg-gradient-to-r from-emerald-950/80 via-slate-900 to-slate-900 border border-emerald-500/35 rounded-xl py-2 px-3 shadow-md flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-emerald-400 text-slate-950 whitespace-nowrap shrink-0 flex items-center gap-1 shadow-xs">
+                        <span>🏆</span>
+                        <span>진행 중 대회</span>
+                      </span>
+                      <span
+                        className="text-xs font-black text-white truncate min-w-0"
+                        title={activeTournament.name}
+                      >
+                        {activeTournament.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[10px] text-slate-300 whitespace-nowrap shrink-0">
+                      <span className="font-mono text-emerald-300 font-bold">{activeTournament.date}</span>
+                      <span className="text-slate-600 font-bold">·</span>
+                      <span className="text-amber-300 font-bold">
+                        {activeTournament.format === 'kdk' ? 'KDK 순환' : '예선/본선'}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-slate-900/90 border border-slate-800 rounded-xl py-2 px-3 shadow-sm flex items-center gap-2 text-xs text-slate-400">
+                    <span className="text-sm shrink-0">ℹ️</span>
+                    <span className="font-bold whitespace-nowrap shrink-0">현재 진행 중인 대회가 없습니다</span>
+                  </div>
+                )}
+
                 {isTournamentInProgress && currentTournament?.format === 'kdk' ? (
                   <div className="space-y-4">
                     {/* 상단 공용 [전체 게임현황 · KDK 기록표] 팝업 열기 배너 */}
