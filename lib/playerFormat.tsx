@@ -240,12 +240,12 @@ function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }
 }
 
 /**
- * 부수별 직관적 SVG 심볼 마크 컴포넌트 (이름 글씨 높이에 맞춘 20px×20px)
+ * 부수별 직관적 SVG 심볼 마크 컴포넌트 (xs: 16px, sm/md: 20px)
  */
-export function GradeBadge({ grade, size = 'md' }: { grade?: string; size?: 'sm' | 'md' }) {
+export function GradeBadge({ grade, size = 'md' }: { grade?: string; size?: 'xs' | 'sm' | 'md' }) {
   const { label, norm } = getGradeMarkConfig(grade);
-  const sizeClass = size === 'sm' ? 'w-5 h-5' : 'w-5 h-5';
-  const iconClass = size === 'sm' ? 'w-5 h-5' : 'w-5 h-5';
+  const sizeClass = size === 'xs' ? 'w-4 h-4' : 'w-5 h-5';
+  const iconClass = size === 'xs' ? 'w-4 h-4' : 'w-5 h-5';
   return (
     <span
       role="img"
