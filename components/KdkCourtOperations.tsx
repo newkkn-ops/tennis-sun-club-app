@@ -2047,30 +2047,14 @@ export default function KdkCourtOperations({
   // ============================================================================
   return (
     <div className="space-y-4">
-      {/* 상단 KDK 파트너 순환 진행 헤더 */}
-      <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-amber-950/60 p-3.5 rounded-2xl border border-emerald-500/30 shadow-lg space-y-2.5">
-        <div className="flex justify-between items-center gap-2">
-          <div>
-            <h3 className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
-              <span>🔄</span> KDK 파트너 순환 진행 (스코어 입력 · 게임종료 · 다음 대기자 자동연동)
-            </h3>
-            <p className="text-[10px] text-slate-400 mt-0.5">
-              {tournamentName} · 게임 종료 시 다음 대기자 선수가 코트에 즉시 자동 연동됩니다.
-            </p>
-          </div>
-          {isAdmin && onNavigateToTab && (
-            <button
-              type="button"
-              onClick={() => onNavigateToTab('admin')}
-              className="px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 text-amber-300 border border-amber-500/40 font-black rounded-xl text-[10px] shadow-md cursor-pointer shrink-0"
-            >
-              ⚙️ 인원·게임수 설정 (운영관리) ➔
-            </button>
-          )}
-        </div>
+      {/* 상단 그룹별 진행현황 헤더 */}
+      <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-amber-950/60 p-3 rounded-2xl border border-emerald-500/30 shadow-lg space-y-2">
+        <h3 className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
+          <span>🔄</span> 그룹별 진행현황
+        </h3>
 
         {/* 코트/그룹 선택 탭 바 (각 코트/그룹을 A그룹, B그룹, C그룹 순으로 중복 없이 1:1 고유 매핑) */}
-        <div className="flex flex-wrap gap-1.5 pt-0.5">
+        <div className="flex flex-wrap gap-1.5">
           {kdkCourts.map((c, idx) => {
             const isActive = activeCourt && c.courtNumber === activeCourt.courtNumber;
             const doneCount = c.games.filter((g) => g.completed).length;
