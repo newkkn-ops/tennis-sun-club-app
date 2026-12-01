@@ -2112,28 +2112,6 @@ export default function KdkCourtOperations({
           )}
 
           {/* ========================================================== */}
-          {/* ℹ️ 그룹 지정·선수 상태 관리·스코어 입력 통합 이관 안내 배너 */}
-          {/* ========================================================== */}
-          <div className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 shadow-md">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-base shrink-0">🎾</span>
-              <p className="text-[11px] text-slate-300 leading-snug">
-                <strong className="text-amber-300">스코어 입력 · 경기 종료 · 그룹 지정 · 선수 상태 관리(휴식/대타/기권)</strong>는{' '}
-                <strong className="text-white">[코트 현황 & 선수 배정]</strong> 탭으로 통합되었습니다.
-              </p>
-            </div>
-            {onNavigateToTab && (
-              <button
-                type="button"
-                onClick={() => onNavigateToTab('courts')}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-[11px] transition shadow-sm cursor-pointer whitespace-nowrap shrink-0"
-              >
-                코트 현황으로 이동 ➔
-              </button>
-            )}
-          </div>
-
-          {/* ========================================================== */}
           {/* [KDK 시트 스타일] 상단 라운드/게임별 대진표 */}
           {/* ========================================================== */}
           <div className="bg-slate-900 border border-emerald-500/35 rounded-2xl p-4 shadow-xl space-y-3">
