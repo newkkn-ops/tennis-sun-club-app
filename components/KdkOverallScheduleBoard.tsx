@@ -527,10 +527,10 @@ export default function KdkOverallScheduleBoard({
             <span>공식 5단계 순위 산정 기준 안내:</span>
           </div>
           <div className="text-slate-300 leading-relaxed font-mono">
-            ① <strong>승수(다승)</strong> ➔ ② <strong>득실차</strong> ➔ ③ <strong>다득점</strong> ➔ ④ <strong>나이순(만 나이 연장자 우선)</strong> ➔ ⑤ <strong>실력순(하위 부수 우선)</strong>
+            ① <strong>승수(다승)</strong> ➔ ② <strong>득실차</strong> ➔ ③ <strong>다득점</strong> ➔ ④ <strong>하위부수순(하위 부수 우선)</strong> ➔ ⑤ <strong>연장자순(만 나이 연장자 우선)</strong>
           </div>
           <p className="text-[9px] text-slate-400">
-            * 1~3순위 동률 발생 시 [연장자 우대] 또는 [하위부수 우대] 배지가 순위표에 명시됩니다.
+            * 1~3순위 동률 발생 시 [하위부수 우대] 또는 [연장자 우대] 배지가 순위표에 명시됩니다.
           </p>
         </div>
 
@@ -595,7 +595,7 @@ export default function KdkOverallScheduleBoard({
                           {row.tieBreakApplied && (
                             <span
                               className="text-[9px] px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-sans"
-                              title="1~3순위 동점 후 연장자/하위부수 우대 판정 적용"
+                              title="1~3순위 동점 후 하위부수/연장자 우대 판정 적용"
                             >
                               동점우대
                             </span>

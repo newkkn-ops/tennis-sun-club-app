@@ -2303,7 +2303,7 @@ export default function KdkCourtOperations({
                   <span>🏆</span> {activeGroupTitle} 자동 집계 순위 (1등 · 2등 · 3등)
                 </h4>
                 <p className="text-[10px] text-slate-400">
-                  정렬기준: ① 승수 ➔ ② 득실차 ➔ ③ 다득점 ➔ ④ <strong className="text-amber-300">연장자순</strong> ➔ ⑤ <strong className="text-emerald-300">하위부수순</strong>
+                  정렬기준: ① 승수 ➔ ② 득실차 ➔ ③ 다득점 ➔ ④ <strong className="text-amber-300">하위부수순</strong> ➔ ⑤ <strong className="text-emerald-300">연장자순</strong>
                 </p>
               </div>
               <span
@@ -2460,10 +2460,10 @@ export default function KdkCourtOperations({
               {/* 순위 산정 기준 공식 안내 배너 */}
               <div className="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5 text-[10px] text-slate-300 flex items-center justify-between flex-wrap gap-1">
                 <span>
-                  ※ <strong className="text-amber-300">순위 산정 기준</strong>: ① 승수 ➔ ② 득실차 ➔ ③ 다득점 ➔ ④ 연장자순(만 나이) ➔ ⑤ 하위부수순(테린이&gt;개나리&gt;동배&gt;국화&gt;은배&gt;금배)
+                  ※ <strong className="text-amber-300">순위 산정 기준</strong>: ① 승수 ➔ ② 득실차 ➔ ③ 다득점 ➔ ④ 하위부수순(테린이&gt;개나리&gt;동배&gt;국화&gt;은배&gt;금배) ➔ ⑤ 연장자순(만 나이)
                 </span>
                 <span className="text-[9px] text-slate-400">
-                  * 1~3순위 동률 시 연장자/하위부수 우대 배지 표기
+                  * 1~3순위 동률 시 하위부수/연장자 우대 배지 표기
                 </span>
               </div>
 
@@ -2609,7 +2609,7 @@ export default function KdkCourtOperations({
             <div className="bg-slate-900 border border-slate-755 rounded-2xl p-3.5 shadow-xl space-y-2">
               <div className="flex justify-between items-center border-b border-slate-800 pb-1.5">
                 <span className="text-xs font-black text-emerald-300">
-                  🌐 전체 코트 통합 종합 순위 TOP 3 (동률 시 연장자 우세)
+                  🌐 전체 코트 통합 종합 순위 TOP 3 (동률 시 하위부수·연장자 우세)
                 </span>
                 <span className="text-[10px] text-slate-400">
                   총 {kdkCourts.length}개 코트 합산

@@ -479,12 +479,12 @@ export function generateCourtKDKGames(
 
 /**
  * 코트별 또는 전체 KDK 경기 결과 자동 집계 및 1등/2등/3등 순위 산출
- * - 정렬 기준 (4순위 개인 만 나이 연장자 우세 타이브레이커):
+ * - 정렬 기준 (4순위 하위부수순, 5순위 연장자순 타이브레이커):
  *   1) 승수(wins) 높은 순 (다승)
  *   2) 득실차(pointDiff) 높은 순
  *   3) 총 득점(pointsFor) 높은 순
- *   4) 동점 시 개인 만 나이(age: 연장자 우세, 만 나이 많은 순)
- *   5) 하위 부수 순 (테린이 > 개나리 > 동배 > 국화 > 은배 > 금배)
+ *   4) 하위 부수 순 (테린이 > 개나리 > 동배 > 국화 > 은배 > 금배)
+ *   5) 동점 시 개인 만 나이(age: 연장자 우세, 만 나이 많은 순)
  */
 export function calculateKdkStandingsWithAgeTiebreak(
   players: Player[],
@@ -602,22 +602,22 @@ export function calculateKdkStandingsWithAgeTiebreak(
     if (b.pointDiff !== a.pointDiff) return b.pointDiff - a.pointDiff;
     // 3순위: 다득점 순 (총 게임 득점 높은 순)
     if (b.pointsFor !== a.pointsFor) return b.pointsFor - a.pointsFor;
-    // 4순위: 개인 만 나이 순 (연장자 우세, 만 나이 많은 순)
-    const ageA = typeof a.age === 'number' && !isNaN(a.age) && a.age > 0 ? a.age : -1;
-    const ageB = typeof b.age === 'number' && !isNaN(b.age) && b.age > 0 ? b.age : -1;
-    if (ageB !== ageA) {
-      return ageB - ageA;
-    }
-    // 5순위: 실력순 (하위 부수 우선: 테린이[3점] > 개나리[5점] > 동배[6점] > 국화[7점] > 은배[8점] > 금배[10점] - 가중치가 낮을수록 우선)
+    // 4순위: 하위부수순 (테린이[3점] > 개나리[5점] > 동배[6점] > 국화[7점] > 은배[8점] > 금배[10점] - 가중치가 낮을수록 우선)
     const weightA = GRADE_WEIGHTS[a.grade] ?? 6;
     const weightB = GRADE_WEIGHTS[b.grade] ?? 6;
     if (weightA !== weightB) {
       return weightA - weightB; // 낮은 가중치(하위 부수)가 상위 순위
     }
+    // 5순위: 연장자순 (개인 만 나이 많은 순)
+    const ageA = typeof a.age === 'number' && !isNaN(a.age) && a.age > 0 ? a.age : -1;
+    const ageB = typeof b.age === 'number' && !isNaN(b.age) && b.age > 0 ? b.age : -1;
+    if (ageB !== ageA) {
+      return ageB - ageA;
+    }
     return a.name.localeCompare(b.name, 'ko');
   });
 
-  // 동점(1~3순위 동일) 발생 시 4순위(연장자 우세) 또는 5순위(하위부수) 판정 사유 기록
+  // 동점(1~3순위 동일) 발생 시 4순위(하위부수 우대) 또는 5순위(연장자 우세) 판정 사유 기록
   sorted.forEach((row, idx) => {
     row.rank = idx + 1;
     const prev = idx > 0 ? sorted[idx - 1] : null;
@@ -639,21 +639,19 @@ export function calculateKdkStandingsWithAgeTiebreak(
 
     if (tiedStatsWithPrev || tiedStatsWithNext) {
       row.tieBreakApplied = true;
-      // 인접 동점자와 비교하여 4순위(개인 만 나이 연장자) 또는 5순위(부수) 판정 사유 생성
+      // 인접 동점자와 비교하여 4순위(하위부수) 또는 5순위(개인 만 나이 연장자) 판정 사유 생성
       const compareTarget = tiedStatsWithPrev ? prev : next;
+      const myWeight = GRADE_WEIGHTS[row.grade] ?? 6;
+      const targetWeight = compareTarget ? (GRADE_WEIGHTS[compareTarget.grade] ?? 6) : 6;
       const targetAge = compareTarget && typeof compareTarget.age === 'number' ? compareTarget.age : -1;
       const myAge = typeof row.age === 'number' ? row.age : -1;
 
-      if (targetAge !== myAge) {
+      if (myWeight !== targetWeight) {
+        row.tieBreakReason = `동률 시 하위부수 우대 · ${row.grade}`;
+      } else if (targetAge !== myAge) {
         row.tieBreakReason = `동률 시 연장자 우세 · 만 ${myAge}세`;
       } else {
-        const myWeight = GRADE_WEIGHTS[row.grade] ?? 6;
-        const targetWeight = compareTarget ? (GRADE_WEIGHTS[compareTarget.grade] ?? 6) : 6;
-        if (myWeight !== targetWeight) {
-          row.tieBreakReason = `동률 시 하위부수 우대 · ${row.grade}`;
-        } else {
-          row.tieBreakReason = `동률(만 ${myAge}세 · ${row.grade})`;
-        }
+        row.tieBreakReason = `동률(${row.grade} · 만 ${myAge}세)`;
       }
     }
   });
