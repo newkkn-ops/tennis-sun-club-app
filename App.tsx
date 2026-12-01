@@ -427,7 +427,7 @@ export default function TennisApp() {
     setKdkRounds([]);
     setKdkStandings([]);
     setSelectedCourt(null);
-    setGroupCourtMapping({ 'A그룹': [], 'B그룹': [], 'C그룹': [], 'D그룹': [] });
+    setGroupCourtMapping({});
     try {
       localStorage.removeItem('sun_tennis_kdk_courts_v3');
       localStorage.removeItem('sun_tennis_kdk_pool_v3');
@@ -611,14 +611,20 @@ export default function TennisApp() {
   const [groupCourtMapping, setGroupCourtMapping] = useState<Record<string, number[]>>(() => {
     try {
       const raw = localStorage.getItem('sun_tennis_group_courts');
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          const cleaned: Record<string, number[]> = {};
+          Object.entries(parsed).forEach(([k, v]) => {
+            if (Array.isArray(v) && v.length > 0) {
+              cleaned[k] = v as number[];
+            }
+          });
+          if (Object.keys(cleaned).length > 0) return cleaned;
+        }
+      }
     } catch {}
-    return {
-      'A그룹': [1],
-      'B그룹': [2],
-      'C그룹': [3],
-      'D그룹': [],
-    };
+    return {};
   });
 
   const saveGroupCourtMapping = (mapping: Record<string, number[]>) => {
@@ -3409,10 +3415,23 @@ export default function TennisApp() {
                             </span>
                           </div>
                           <div className="grid grid-cols-2 gap-1.5">
-                            {['A그룹', 'B그룹', 'C그룹', 'D그룹'].map((gName) => {
-                              const assigned = groupCourtMapping[gName] || [];
-                              const activeLiveCourts = courts.filter((c) => assigned.includes(c.courtNumber) && c.status === 'playing');
-                              return (
+                            {(() => {
+                              const registeredGroupNames = Object.keys(groupCourtMapping || {}).filter(Boolean);
+                              const activeGroupNames =
+                                registeredGroupNames.length > 0
+                                  ? registeredGroupNames
+                                  : courts.map((_, idx) => `${String.fromCharCode(65 + idx)}그룹`);
+                              if (activeGroupNames.length === 0) {
+                                return (
+                                  <div className="col-span-2 text-center py-2 text-[10px] text-slate-500">
+                                    지정된 그룹이 없습니다.
+                                  </div>
+                                );
+                              }
+                              return activeGroupNames.map((gName) => {
+                                const assigned = groupCourtMapping[gName] || [];
+                                const activeLiveCourts = courts.filter((c) => assigned.includes(c.courtNumber) && c.status === 'playing');
+                                return (
                                 <div key={gName} className="bg-slate-900 p-1.5 rounded-lg border border-slate-800 space-y-1 text-[10px]">
                                   <div className="flex justify-between items-center">
                                     <div className="flex items-center gap-1 min-w-0">
@@ -3466,7 +3485,8 @@ export default function TennisApp() {
                                   </div>
                                 </div>
                               );
-                            })}
+                              });
+                            })()}
                           </div>
                         </div>
 

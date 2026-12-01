@@ -145,12 +145,12 @@ export default function AdminTournamentManager({
   );
   const [autoBalanceOption, setAutoBalanceOption] = useState<'BALANCE' | 'RANDOM'>('BALANCE');
 
-  // [그룹별 참여선수 등록 (A그룹 ~ D그룹) & 코트 매핑 상태]
+  // [그룹별 참여선수 등록 & 코트 매핑 상태] (기본 2개 그룹으로 시작, 필요 시 '+ 그룹 추가'로 확장)
   const [groups, setGroups] = useState<string[]>(() => {
     if (activeTournament?.groups && activeTournament.groups.length > 0) {
       return activeTournament.groups.map((g) => g.groupName);
     }
-    return ['A그룹', 'B그룹', 'C그룹', 'D그룹'];
+    return ['A그룹', 'B그룹'];
   });
   const [activeGroupTab, setActiveGroupTab] = useState<string>(() => {
     if (activeTournament?.groups && activeTournament.groups.length > 0) {
@@ -170,11 +170,9 @@ export default function AdminTournamentManager({
     return {
       'A그룹': [],
       'B그룹': [],
-      'C그룹': [],
-      'D그룹': [],
     };
   });
-  // 그룹별 지정 코트 목록: Record<groupName, number[]> (예: A그룹 -> [1, 2], B그룹 -> [3])
+  // 그룹별 지정 코트 목록: Record<groupName, number[]> (예: A그룹 -> [1], B그룹 -> [2])
   const [groupCourtMap, setGroupCourtMap] = useState<Record<string, number[]>>(() => {
     if (activeTournament?.groupCourtMap && Object.keys(activeTournament.groupCourtMap).length > 0) {
       return activeTournament.groupCourtMap;
@@ -189,16 +187,12 @@ export default function AdminTournamentManager({
     return {
       'A그룹': [1],
       'B그룹': [2],
-      'C그룹': [3],
-      'D그룹': [],
     };
   });
   // 그룹별 수동 시드 지정 상태: Record<groupName, Record<playerId, string>> ('none' | 'seed1' ~ 'seed10')
   const [groupSeedMap, setGroupSeedMap] = useState<Record<string, Record<string, string>>>({
     'A그룹': {},
     'B그룹': {},
-    'C그룹': {},
-    'D그룹': {},
   });
   // 실력 균등 자동 분배 확정 상태 (확정 시 그룹/코트/선수 편집 잠금, '수정 / 되돌리기'로 해제)
   const [isDistributionConfirmed, setIsDistributionConfirmed] = useState<boolean>(false);
@@ -1370,6 +1364,16 @@ export default function AdminTournamentManager({
       }
     }
 
+    // 실제 인원 또는 코트가 지정된 활성 그룹만 저장 (빈 미지정 그룹 제외)
+    const activeGroupsToSave = groups.filter(
+      (g) => (groupPlayerMap[g] || []).length > 0 || (groupCourtMap[g] || []).some((c) => selectedCourts.includes(c))
+    );
+    const finalGroups = activeGroupsToSave.length > 0 ? activeGroupsToSave : groups;
+    const filteredGroupCourtMap: Record<string, number[]> = {};
+    finalGroups.forEach((g) => {
+      filteredGroupCourtMap[g] = (groupCourtMap[g] || []).filter((c) => selectedCourts.includes(c));
+    });
+
     const config: TournamentConfig = {
       id: activeTournament?.id || `tour_${Date.now()}`,
       title: tournamentTitle.trim(),
@@ -1380,13 +1384,13 @@ export default function AdminTournamentManager({
       minGamesPerPlayer,
       participants: selectedParticipants,
       matches: assignedMatches,
-      groups: groups.map((g) => ({
+      groups: finalGroups.map((g) => ({
         groupId: g,
         groupName: g,
         playerIds: groupPlayerMap[g] || [],
-        assignedCourts: groupCourtMap[g] || [],
+        assignedCourts: filteredGroupCourtMap[g] || [],
       })),
-      groupCourtMap,
+      groupCourtMap: filteredGroupCourtMap,
       status: activeTournament?.status || 'ongoing',
       createdAt: activeTournament?.createdAt || new Date().toISOString(),
     };
