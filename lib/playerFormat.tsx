@@ -173,43 +173,31 @@ function GradeSymbolSvg({ norm, iconClass }: { norm: string; iconClass: string }
         </svg>
       );
     case '개나리':
-      // 4갈래 꽃잎이 선명하게 벌어지는 노란 개나리꽃 심볼 (#FACC15 / #FDE047 + 중앙 수술)
+      // 화사하고 예쁜 4잎 노란 개나리꽃 심볼 (둥근 꽃잎 + 연두 꽃받침 포인트 + 중앙 수술)
       return (
         <svg viewBox="0 0 24 24" className={iconClass} fill="none" aria-hidden="true">
-          <path
-            d="M12 10.2C9.2 7.2 9.8 2.4 12 1.8C14.2 2.4 14.8 7.2 12 10.2Z"
-            fill="#FDE047"
-            stroke="#CA8A04"
-            strokeWidth="1"
-            strokeLinejoin="round"
-            transform="rotate(45 12 12)"
-          />
-          <path
-            d="M12 10.2C9.2 7.2 9.8 2.4 12 1.8C14.2 2.4 14.8 7.2 12 10.2Z"
-            fill="#FACC15"
-            stroke="#CA8A04"
-            strokeWidth="1"
-            strokeLinejoin="round"
-            transform="rotate(135 12 12)"
-          />
-          <path
-            d="M12 10.2C9.2 7.2 9.8 2.4 12 1.8C14.2 2.4 14.8 7.2 12 10.2Z"
-            fill="#FDE047"
-            stroke="#CA8A04"
-            strokeWidth="1"
-            strokeLinejoin="round"
-            transform="rotate(225 12 12)"
-          />
-          <path
-            d="M12 10.2C9.2 7.2 9.8 2.4 12 1.8C14.2 2.4 14.8 7.2 12 10.2Z"
-            fill="#FACC15"
-            stroke="#CA8A04"
-            strokeWidth="1"
-            strokeLinejoin="round"
-            transform="rotate(315 12 12)"
-          />
-          <circle cx="12" cy="12" r="2.7" fill="#D97706" stroke="#FEF08A" strokeWidth="0.9" />
-          <circle cx="12" cy="12" r="1.1" fill="#FEF9C3" />
+          {/* 꽃잎 사이 은은한 연두 꽃받침/잎 포인트 */}
+          <g fill="#4ADE80" opacity="0.9">
+            <ellipse cx="12" cy="5.5" rx="1.2" ry="2.6" />
+            <ellipse cx="12" cy="18.5" rx="1.2" ry="2.6" />
+            <ellipse cx="5.5" cy="12" rx="2.6" ry="1.2" />
+            <ellipse cx="18.5" cy="12" rx="2.6" ry="1.2" />
+          </g>
+          {/* 4개의 도톰하고 둥근 노란 개나리 꽃잎 */}
+          <g transform="rotate(45 12 12)">
+            <ellipse cx="12" cy="6.1" rx="3.1" ry="5.1" fill="#FDE047" stroke="#EAB308" strokeWidth="0.9" />
+            <ellipse cx="12" cy="17.9" rx="3.1" ry="5.1" fill="#FDE047" stroke="#EAB308" strokeWidth="0.9" />
+            <ellipse cx="6.1" cy="12" rx="5.1" ry="3.1" fill="#FACC15" stroke="#EAB308" strokeWidth="0.9" />
+            <ellipse cx="17.9" cy="12" rx="5.1" ry="3.1" fill="#FACC15" stroke="#EAB308" strokeWidth="0.9" />
+            {/* 꽃잎 안쪽 밝은 하이라이트 */}
+            <ellipse cx="12" cy="7.2" rx="1.4" ry="2.7" fill="#FEF9C3" opacity="0.75" />
+            <ellipse cx="12" cy="16.8" rx="1.4" ry="2.7" fill="#FEF9C3" opacity="0.75" />
+            <ellipse cx="7.2" cy="12" rx="2.7" ry="1.4" fill="#FEF08A" opacity="0.75" />
+            <ellipse cx="16.8" cy="12" rx="2.7" ry="1.4" fill="#FEF08A" opacity="0.75" />
+          </g>
+          {/* 중앙 따뜻한 오렌지·골드 수술 */}
+          <circle cx="12" cy="12" r="2.8" fill="#F59E0B" stroke="#FEF08A" strokeWidth="0.9" />
+          <circle cx="12" cy="12" r="1.2" fill="#FEF9C3" />
         </svg>
       );
     case '시니어':
