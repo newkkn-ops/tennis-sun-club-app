@@ -3639,7 +3639,17 @@ export default function TennisApp() {
                           </div>
                           <div className="grid grid-cols-2 gap-1.5">
                             {(() => {
-                              const registeredGroupNames = Object.keys(groupCourtMapping || {}).filter(Boolean);
+                              const activeCourtNumberSet = new Set(courts.map((c) => c.courtNumber));
+                              // 현재 활성 대회의 코트/그룹만 단일 기준으로 필터링 (이전 대회 잔여 C그룹 및 초과 코트 제거)
+                              const registeredGroupNames = Object.keys(groupCourtMapping || {}).filter((gName) => {
+                                if (!gName) return false;
+                                const validAssigned = (groupCourtMapping[gName] || []).filter((cn) =>
+                                  activeCourtNumberSet.has(cn)
+                                );
+                                if (validAssigned.length > 0) return true;
+                                const gIdx = gName.charCodeAt(0) - 65;
+                                return gIdx >= 0 && gIdx < courts.length;
+                              });
                               const activeGroupNames =
                                 registeredGroupNames.length > 0
                                   ? registeredGroupNames
@@ -3652,7 +3662,9 @@ export default function TennisApp() {
                                 );
                               }
                               return activeGroupNames.map((gName) => {
-                                const assigned = groupCourtMapping[gName] || [];
+                                const assigned = (groupCourtMapping[gName] || []).filter((cn) =>
+                                  activeCourtNumberSet.has(cn)
+                                );
                                 const activeLiveCourts = courts.filter((c) => assigned.includes(c.courtNumber) && c.status === 'playing');
                                 return (
                                 <div key={gName} className="bg-slate-900 p-1.5 rounded-lg border border-slate-800 space-y-1 text-[10px]">
@@ -3946,6 +3958,7 @@ export default function TennisApp() {
 
                         const nextMatch = getNextWaitingMatchForCourt(court.courtNumber);
                         const nextGameNum = nextMatch?.gameNumber || (currentGameNum + 1);
+                        const isCourtLocked = isTournamentLocked || isCourtOrGroupFinished(court);
 
                         return (
                           <div

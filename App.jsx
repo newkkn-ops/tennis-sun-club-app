@@ -1417,13 +1417,34 @@ export default function TennisApp() {
   const [manualPlayerB1, setManualPlayerB1] = useState<string>('');
   const [manualPlayerB2, setManualPlayerB2] = useState<string>('');
 
+  // 해당 코트/그룹의 경기 또는 전체 게임이 종료되었는지 판별 (타 그룹 대기 투입으로 playing 상태가 되면 자동 해제)
+  const isCourtOrGroupFinished = (court: CourtMatch): boolean => {
+    if (!court) return true;
+    if (court.status === 'completed' || (court.status as any) === 'finished') return true;
+    if (court.status === 'playing') return false;
+    try {
+      const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+      if (rawKdk) {
+        const parsed = JSON.parse(rawKdk);
+        if (Array.isArray(parsed)) {
+          const targetKdk = parsed.find((c: any) => c.courtNumber === court.courtNumber);
+          if (targetKdk && Array.isArray(targetKdk.games) && targetKdk.games.length > 0) {
+            const allDone = targetKdk.games.every((g: any) => g.completed);
+            if (allDone || targetKdk.isFinished) return true;
+          }
+        }
+      }
+    } catch {}
+    return false;
+  };
+
   const openCourtPlayerEditModal = (court: CourtMatch) => {
     if (!isAdmin) {
       alert('관리자 모드에서만 수정할 수 있습니다.');
       return;
     }
-    if (isTournamentLocked) {
-      alert('🔒 종료된 대회의 경기 선수 명단은 수정할 수 없습니다.');
+    if (isTournamentLocked || isCourtOrGroupFinished(court)) {
+      alert('🔒 종료된 경기 또는 모든 게임이 완료된 그룹의 선수 명단은 수정할 수 없습니다.');
       return;
     }
     setCourtEditTarget(court);
@@ -1906,13 +1927,14 @@ export default function TennisApp() {
       alert('관리자 모드에서만 수정할 수 있습니다.');
       return;
     }
-    if (isTournamentLocked) {
-      alert('🔒 종료된 대회의 경기 점수는 수정할 수 없습니다.');
+    const targetCourt = courts.find((c) => c.id === courtId);
+    if (isTournamentLocked || !targetCourt || isCourtOrGroupFinished(targetCourt)) {
       return;
     }
     setCourts((prev) =>
       prev.map((c) => {
         if (c.id === courtId) {
+          if (isCourtOrGroupFinished(c)) return c;
           const nextScoreA = team === 'A' ? Math.max(0, (c.scoreA || 0) + delta) : c.scoreA;
           const nextScoreB = team === 'B' ? Math.max(0, (c.scoreB || 0) + delta) : c.scoreB;
           return {
@@ -3617,7 +3639,17 @@ export default function TennisApp() {
                           </div>
                           <div className="grid grid-cols-2 gap-1.5">
                             {(() => {
-                              const registeredGroupNames = Object.keys(groupCourtMapping || {}).filter(Boolean);
+                              const activeCourtNumberSet = new Set(courts.map((c) => c.courtNumber));
+                              // 현재 활성 대회의 코트/그룹만 단일 기준으로 필터링 (이전 대회 잔여 C그룹 및 초과 코트 제거)
+                              const registeredGroupNames = Object.keys(groupCourtMapping || {}).filter((gName) => {
+                                if (!gName) return false;
+                                const validAssigned = (groupCourtMapping[gName] || []).filter((cn) =>
+                                  activeCourtNumberSet.has(cn)
+                                );
+                                if (validAssigned.length > 0) return true;
+                                const gIdx = gName.charCodeAt(0) - 65;
+                                return gIdx >= 0 && gIdx < courts.length;
+                              });
                               const activeGroupNames =
                                 registeredGroupNames.length > 0
                                   ? registeredGroupNames
@@ -3630,7 +3662,9 @@ export default function TennisApp() {
                                 );
                               }
                               return activeGroupNames.map((gName) => {
-                                const assigned = groupCourtMapping[gName] || [];
+                                const assigned = (groupCourtMapping[gName] || []).filter((cn) =>
+                                  activeCourtNumberSet.has(cn)
+                                );
                                 const activeLiveCourts = courts.filter((c) => assigned.includes(c.courtNumber) && c.status === 'playing');
                                 return (
                                 <div key={gName} className="bg-slate-900 p-1.5 rounded-lg border border-slate-800 space-y-1 text-[10px]">
@@ -3924,6 +3958,7 @@ export default function TennisApp() {
 
                         const nextMatch = getNextWaitingMatchForCourt(court.courtNumber);
                         const nextGameNum = nextMatch?.gameNumber || (currentGameNum + 1);
+                        const isCourtLocked = isTournamentLocked || isCourtOrGroupFinished(court);
 
                         return (
                           <div
