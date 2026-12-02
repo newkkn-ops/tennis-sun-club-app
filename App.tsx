@@ -4850,15 +4850,18 @@ export default function TennisApp() {
                       </div>
                     </div>
 
-                    {/* 우측: 누적 랭킹 & 승률 컴팩트 정렬 */}
-                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 border-slate-950/15 pt-2 sm:pt-0 shrink-0">
+                    {/* 우측: 누적 랭킹 & 승률 볼륨감 있게 정렬 */}
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 border-slate-950/15 pt-2 sm:pt-0 shrink-0 min-w-0">
                       <div className="flex items-baseline gap-1.5 sm:gap-1">
                         <span className="text-[10px] font-extrabold text-slate-950/70 sm:hidden">누적</span>
-                        <span className="text-lg sm:text-xl font-black text-slate-950">TOP {currentUserRank}위 🏆</span>
+                        <span className="text-lg sm:text-xl font-black text-slate-950 whitespace-nowrap">TOP {currentUserRank}위 🏆</span>
                       </div>
-                      <div className="text-right">
-                        <span className="text-[10px] font-black text-slate-950/80 whitespace-nowrap">
-                          승률 {currentUserCumulative?.winRateStr || '0.0'}% ({currentUserCumulative?.totalWins || 0}승 {currentUserCumulative?.totalLosses || 0}패)
+                      <div className="sm:mt-1.5 flex items-baseline justify-end gap-1.5 text-right">
+                        <span className="text-base sm:text-lg font-extrabold tracking-tight text-slate-950 whitespace-nowrap">
+                          승률 {currentUserCumulative?.winRateStr || '0.0'}%
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-slate-950/85 bg-slate-950/10 px-2 py-0.5 rounded-lg whitespace-nowrap">
+                          {currentUserCumulative?.totalWins || 0}승 {currentUserCumulative?.totalLosses || 0}패
                         </span>
                       </div>
                     </div>
