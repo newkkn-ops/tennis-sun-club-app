@@ -1,5 +1,5 @@
 import { KdkCourtState } from './KdkCourtOperations';
-import GradeBadge from './GradeBadge';
+import { GradeBadge } from '../lib/playerFormat';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Player,
