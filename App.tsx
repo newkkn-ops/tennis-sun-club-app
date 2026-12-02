@@ -1417,13 +1417,34 @@ export default function TennisApp() {
   const [manualPlayerB1, setManualPlayerB1] = useState<string>('');
   const [manualPlayerB2, setManualPlayerB2] = useState<string>('');
 
+  // 해당 코트/그룹의 경기 또는 전체 게임이 종료되었는지 판별 (타 그룹 대기 투입으로 playing 상태가 되면 자동 해제)
+  const isCourtOrGroupFinished = (court: CourtMatch): boolean => {
+    if (!court) return true;
+    if (court.status === 'completed' || (court.status as any) === 'finished') return true;
+    if (court.status === 'playing') return false;
+    try {
+      const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+      if (rawKdk) {
+        const parsed = JSON.parse(rawKdk);
+        if (Array.isArray(parsed)) {
+          const targetKdk = parsed.find((c: any) => c.courtNumber === court.courtNumber);
+          if (targetKdk && Array.isArray(targetKdk.games) && targetKdk.games.length > 0) {
+            const allDone = targetKdk.games.every((g: any) => g.completed);
+            if (allDone || targetKdk.isFinished) return true;
+          }
+        }
+      }
+    } catch {}
+    return false;
+  };
+
   const openCourtPlayerEditModal = (court: CourtMatch) => {
     if (!isAdmin) {
       alert('관리자 모드에서만 수정할 수 있습니다.');
       return;
     }
-    if (isTournamentLocked) {
-      alert('🔒 종료된 대회의 경기 선수 명단은 수정할 수 없습니다.');
+    if (isTournamentLocked || isCourtOrGroupFinished(court)) {
+      alert('🔒 종료된 경기 또는 모든 게임이 완료된 그룹의 선수 명단은 수정할 수 없습니다.');
       return;
     }
     setCourtEditTarget(court);
@@ -1906,13 +1927,14 @@ export default function TennisApp() {
       alert('관리자 모드에서만 수정할 수 있습니다.');
       return;
     }
-    if (isTournamentLocked) {
-      alert('🔒 종료된 대회의 경기 점수는 수정할 수 없습니다.');
+    const targetCourt = courts.find((c) => c.id === courtId);
+    if (isTournamentLocked || !targetCourt || isCourtOrGroupFinished(targetCourt)) {
       return;
     }
     setCourts((prev) =>
       prev.map((c) => {
         if (c.id === courtId) {
+          if (isCourtOrGroupFinished(c)) return c;
           const nextScoreA = team === 'A' ? Math.max(0, (c.scoreA || 0) + delta) : c.scoreA;
           const nextScoreB = team === 'B' ? Math.max(0, (c.scoreB || 0) + delta) : c.scoreB;
           return {
@@ -5021,16 +5043,40 @@ export default function TennisApp() {
                                         : '⚪ 경기 대기중'}
                                     </span>
                                   </div>
-                                  <div className="flex justify-between items-center pt-1">
-                                    <span className={`font-bold truncate flex-1 ${inTeamA ? 'text-amber-300' : 'text-slate-200'}`}>
-                                      {mc.teamA.join(' / ')}
-                                    </span>
-                                    <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 font-black text-sm text-white mx-2">
+                                  <div className="flex justify-between items-center gap-2 pt-1">
+                                    <div
+                                      className={`min-w-0 flex-1 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs font-bold leading-snug ${
+                                        inTeamA ? 'text-amber-300' : 'text-slate-200'
+                                      }`}
+                                    >
+                                      {mc.teamA.map((m, pIdx) => {
+                                        const cleanName = formatPlayerCleanName(m) || m;
+                                        return (
+                                          <React.Fragment key={pIdx}>
+                                            {pIdx > 0 && <span className="text-slate-500 font-normal">·</span>}
+                                            <span className="whitespace-nowrap">{cleanName}</span>
+                                          </React.Fragment>
+                                        );
+                                      })}
+                                    </div>
+                                    <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 font-black text-sm text-white shrink-0 whitespace-nowrap font-mono">
                                       {mc.scoreA} : {mc.scoreB}
                                     </span>
-                                    <span className={`font-bold truncate flex-1 text-right ${!inTeamA ? 'text-amber-300' : 'text-slate-200'}`}>
-                                      {mc.teamB.join(' / ')}
-                                    </span>
+                                    <div
+                                      className={`min-w-0 flex-1 flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 text-xs font-bold leading-snug text-right ${
+                                        !inTeamA ? 'text-amber-300' : 'text-slate-200'
+                                      }`}
+                                    >
+                                      {mc.teamB.map((m, pIdx) => {
+                                        const cleanName = formatPlayerCleanName(m) || m;
+                                        return (
+                                          <React.Fragment key={pIdx}>
+                                            {pIdx > 0 && <span className="text-slate-500 font-normal">·</span>}
+                                            <span className="whitespace-nowrap">{cleanName}</span>
+                                          </React.Fragment>
+                                        );
+                                      })}
+                                    </div>
                                   </div>
                                 </div>
                               );

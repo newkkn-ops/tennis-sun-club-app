@@ -5021,16 +5021,40 @@ export default function TennisApp() {
                                         : '⚪ 경기 대기중'}
                                     </span>
                                   </div>
-                                  <div className="flex justify-between items-center pt-1">
-                                    <span className={`font-bold truncate flex-1 ${inTeamA ? 'text-amber-300' : 'text-slate-200'}`}>
-                                      {mc.teamA.join(' / ')}
-                                    </span>
-                                    <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 font-black text-sm text-white mx-2">
+                                  <div className="flex justify-between items-center gap-2 pt-1">
+                                    <div
+                                      className={`min-w-0 flex-1 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs font-bold leading-snug ${
+                                        inTeamA ? 'text-amber-300' : 'text-slate-200'
+                                      }`}
+                                    >
+                                      {mc.teamA.map((m, pIdx) => {
+                                        const cleanName = formatPlayerCleanName(m) || m;
+                                        return (
+                                          <React.Fragment key={pIdx}>
+                                            {pIdx > 0 && <span className="text-slate-500 font-normal">·</span>}
+                                            <span className="whitespace-nowrap">{cleanName}</span>
+                                          </React.Fragment>
+                                        );
+                                      })}
+                                    </div>
+                                    <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 border border-slate-700 font-black text-sm text-white shrink-0 whitespace-nowrap font-mono">
                                       {mc.scoreA} : {mc.scoreB}
                                     </span>
-                                    <span className={`font-bold truncate flex-1 text-right ${!inTeamA ? 'text-amber-300' : 'text-slate-200'}`}>
-                                      {mc.teamB.join(' / ')}
-                                    </span>
+                                    <div
+                                      className={`min-w-0 flex-1 flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 text-xs font-bold leading-snug text-right ${
+                                        !inTeamA ? 'text-amber-300' : 'text-slate-200'
+                                      }`}
+                                    >
+                                      {mc.teamB.map((m, pIdx) => {
+                                        const cleanName = formatPlayerCleanName(m) || m;
+                                        return (
+                                          <React.Fragment key={pIdx}>
+                                            {pIdx > 0 && <span className="text-slate-500 font-normal">·</span>}
+                                            <span className="whitespace-nowrap">{cleanName}</span>
+                                          </React.Fragment>
+                                        );
+                                      })}
+                                    </div>
                                   </div>
                                 </div>
                               );
