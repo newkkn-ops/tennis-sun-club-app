@@ -2005,33 +2005,65 @@ export default function AdminTournamentManager({
           </div>
         </div>
 
-        {/* 자동 방식 vs 수동 방식 전환 탭 버튼 */}
+        {/* 자동 방식 vs 수동 방식 전환 탭 버튼 (대회 방식에 따라 KDK 전용 / 토너먼트 복식 전용 분기) */}
         <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
-          <button
-            type="button"
-            onClick={() => setAssignmentType('AUTO')}
-            className={`py-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
-              assignmentType === 'AUTO'
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <span>👥</span>
-            <span>그룹별(A~D) 참여선수 등록 & KDK 대진</span>
-          </button>
+          {tournamentMode === 'TOURNAMENT' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setAssignmentType('AUTO')}
+                className={`py-2.5 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  assignmentType === 'AUTO'
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>⚡</span>
+                <span>실력균등 팀구성 자동배치</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setAssignmentType('MANUAL')}
-            className={`py-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
-              assignmentType === 'MANUAL'
-                ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-md'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <span>🖐️</span>
-            <span>코트별 선수 직접배치 & 토너먼트 매칭</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setAssignmentType('MANUAL')}
+                className={`py-2.5 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  assignmentType === 'MANUAL'
+                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-md'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>🏆</span>
+                <span>수동배치 & 시드선정</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setAssignmentType('AUTO')}
+                className={`py-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  assignmentType === 'AUTO'
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>👥</span>
+                <span>그룹별(A~D) 참여선수 등록 & KDK 대진</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAssignmentType('MANUAL')}
+                className={`py-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  assignmentType === 'MANUAL'
+                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-md'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>🖐️</span>
+                <span>코트별 선수 직접배치 & 토너먼트 매칭</span>
+              </button>
+            </>
+          )}
         </div>
 
         {/* [A] 그룹별(A그룹~D그룹) 참여선수 등록 및 KDK 순서표 생성 패널 */}
@@ -2373,15 +2405,28 @@ export default function AdminTournamentManager({
                 </div>
               </div>
             ) : (
-              /* 토너먼트 모드 전용 */
+              /* 토너먼트 모드 전용 (복식 2인 1팀 기준 실력균등 자동배치) */
               <div className="space-y-3">
-                <p className="text-xs text-slate-300">토너먼트 자동 배정 설정</p>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                  <div>
+                    <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
+                      <span>⚡</span>
+                      <span>복식(2인 1팀) 실력균등 팀구성 자동배치</span>
+                    </span>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      참여선수({selectedParticipants.length}명)를 부수·실력 편차가 최소화되도록 2인 1팀 복식 페어로 자동 편성하고 토너먼트 대진에 배치합니다.
+                    </p>
+                  </div>
+                  <span className="text-[10px] text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-400/30 font-bold whitespace-nowrap">
+                    복식 2vs2 기준
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={handleAutoAssign}
-                  className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black rounded-xl text-xs cursor-pointer"
+                  className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black rounded-xl text-xs transition shadow-lg cursor-pointer"
                 >
-                  토너먼트 자동 배정 실행
+                  ⚡ 실력균등 복식 팀구성 · 토너먼트 자동 배정 실행
                 </button>
               </div>
             )}
@@ -2598,15 +2643,40 @@ export default function AdminTournamentManager({
                 </div>
               </div>
             ) : (
-              /* 토너먼트 모드 수동 매치 추가 패널 */
+              /* 토너먼트 모드 복식 수동배치 & 시드선정 패널 */
               <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-xs font-black text-amber-300">
-                    🖐️ 코트별 출전 선수 수동 지정 추가
+                <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2">
+                  <div>
+                    <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                      <span>🏆</span>
+                      <span>복식(2인 1팀) 수동배치 & 시드선정</span>
+                    </span>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      복식 팀(2인 1팀 vs 2인 1팀)을 직접 구성하고, 시드 번호(1시드·2시드 등)를 지정해 대진표에 배치합니다.
+                    </p>
+                  </div>
+                  <span className="text-[10px] text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/30 font-bold whitespace-nowrap">
+                    복식 2vs2 · 시드 지정
                   </span>
-                  <span className="text-[10px] text-slate-400">
-                    가입회원 · 미가입회원 · 임의등록 선수 모두 배치 가능
-                  </span>
+                </div>
+
+                {/* 빠른 시드 프리셋 선택 */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold text-slate-400">시드 빠른 지정:</span>
+                  {['1시드 · 1라운드', '2시드 · 1라운드', '3시드 · 1라운드', '4시드 · 1라운드', '일반 · 1라운드'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setManualRoundName(preset)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                        manualRoundName === preset
+                          ? 'bg-amber-400 text-slate-950 border-amber-300'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-400/50'
+                      }`}
+                    >
+                      {preset.split(' · ')[0]}
+                    </button>
+                  ))}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
