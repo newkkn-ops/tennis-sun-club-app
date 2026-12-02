@@ -4869,6 +4869,7 @@ export default function TennisApp() {
                     <WinRateMascot
                       winRate={parseFloat(currentUserCumulative?.winRateStr || '0') || 0}
                       totalMatches={(currentUserCumulative?.totalWins || 0) + (currentUserCumulative?.totalLosses || 0)}
+                      gender={currentUser?.gender}
                     />
                   </div>
                 </div>
