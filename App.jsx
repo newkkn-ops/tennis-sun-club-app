@@ -4018,9 +4018,21 @@ export default function TennisApp() {
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   <button
                                     type="button"
-                                    onClick={() => handleFinishCourtMatch(court)}
-                                    className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-semibold leading-none shadow-sm transition cursor-pointer inline-flex items-center justify-center whitespace-nowrap shrink-0 active:scale-95"
-                                    title="현재 경기 점수를 확정·종료하고 다음 선수를 자동 배정합니다"
+                                    disabled={isCourtLocked}
+                                    onClick={() => {
+                                      if (isCourtLocked) return;
+                                      handleFinishCourtMatch(court);
+                                    }}
+                                    className={`h-7 px-2.5 rounded-lg text-xs font-semibold leading-none shadow-sm transition inline-flex items-center justify-center whitespace-nowrap shrink-0 ${
+                                      isCourtLocked
+                                        ? 'bg-slate-700 text-slate-400 opacity-40 cursor-not-allowed pointer-events-none'
+                                        : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 cursor-pointer active:scale-95'
+                                    }`}
+                                    title={
+                                      isCourtLocked
+                                        ? '모든 경기가 종료되어 확정되었습니다'
+                                        : '현재 경기 점수를 확정·종료하고 다음 선수를 자동 배정합니다'
+                                    }
                                   >
                                     경기종료
                                   </button>
@@ -4048,8 +4060,17 @@ export default function TennisApp() {
                                 {isAdmin && (
                                   <button
                                     type="button"
-                                    onClick={() => openCourtPlayerEditModal(court)}
-                                    className="text-[11px] text-slate-300 hover:text-amber-300 font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
+                                    disabled={isCourtLocked}
+                                    onClick={() => {
+                                      if (isCourtLocked) return;
+                                      openCourtPlayerEditModal(court);
+                                    }}
+                                    className={`text-[11px] font-bold whitespace-nowrap shrink-0 transition ${
+                                      isCourtLocked
+                                        ? 'text-slate-500 opacity-40 cursor-not-allowed pointer-events-none'
+                                        : 'text-slate-300 hover:text-amber-300 cursor-pointer'
+                                    }`}
+                                    title={isCourtLocked ? '종료된 경기의 선수는 수정할 수 없습니다' : '선수 수동 배정 및 수정'}
                                   >
                                     선수 수정
                                   </button>
@@ -4062,12 +4083,18 @@ export default function TennisApp() {
                                   {isAdmin && (
                                     <button
                                       type="button"
+                                      disabled={isCourtLocked}
                                       onClick={(e) => {
                                         e.stopPropagation();
+                                        if (isCourtLocked) return;
                                         handleQuickAdjustCourtScore(court.id, 'A', -1);
                                       }}
-                                      className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition shadow-xs"
-                                      title="좌측 팀 점수 1 감소"
+                                      className={`w-8 h-8 rounded-lg font-black text-base flex items-center justify-center border shrink-0 transition shadow-xs ${
+                                        isCourtLocked
+                                          ? 'bg-slate-800 text-slate-500 border-slate-700 opacity-40 cursor-not-allowed pointer-events-none'
+                                          : 'bg-slate-800 hover:bg-slate-700 text-white border-slate-600 cursor-pointer active:scale-95'
+                                      }`}
+                                      title={isCourtLocked ? '종료된 경기 점수는 수정할 수 없습니다' : '좌측 팀 점수 1 감소'}
                                     >
                                       -
                                     </button>
@@ -4078,12 +4105,18 @@ export default function TennisApp() {
                                   {isAdmin && (
                                     <button
                                       type="button"
+                                      disabled={isCourtLocked}
                                       onClick={(e) => {
                                         e.stopPropagation();
+                                        if (isCourtLocked) return;
                                         handleQuickAdjustCourtScore(court.id, 'A', 1);
                                       }}
-                                      className="w-8 h-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer border border-amber-300 shrink-0 active:scale-95 transition shadow-xs"
-                                      title="좌측 팀 점수 1 증가"
+                                      className={`w-8 h-8 rounded-lg font-black text-base flex items-center justify-center border shrink-0 transition shadow-xs ${
+                                        isCourtLocked
+                                          ? 'bg-slate-800 text-slate-500 border-slate-700 opacity-40 cursor-not-allowed pointer-events-none'
+                                          : 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 cursor-pointer active:scale-95'
+                                      }`}
+                                      title={isCourtLocked ? '종료된 경기 점수는 수정할 수 없습니다' : '좌측 팀 점수 1 증가'}
                                     >
                                       +
                                     </button>
@@ -4096,12 +4129,18 @@ export default function TennisApp() {
                                   {isAdmin && (
                                     <button
                                       type="button"
+                                      disabled={isCourtLocked}
                                       onClick={(e) => {
                                         e.stopPropagation();
+                                        if (isCourtLocked) return;
                                         handleQuickAdjustCourtScore(court.id, 'B', -1);
                                       }}
-                                      className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition shadow-xs"
-                                      title="우측 팀 점수 1 감소"
+                                      className={`w-8 h-8 rounded-lg font-black text-base flex items-center justify-center border shrink-0 transition shadow-xs ${
+                                        isCourtLocked
+                                          ? 'bg-slate-800 text-slate-500 border-slate-700 opacity-40 cursor-not-allowed pointer-events-none'
+                                          : 'bg-slate-800 hover:bg-slate-700 text-white border-slate-600 cursor-pointer active:scale-95'
+                                      }`}
+                                      title={isCourtLocked ? '종료된 경기 점수는 수정할 수 없습니다' : '우측 팀 점수 1 감소'}
                                     >
                                       -
                                     </button>
@@ -4112,12 +4151,18 @@ export default function TennisApp() {
                                   {isAdmin && (
                                     <button
                                       type="button"
+                                      disabled={isCourtLocked}
                                       onClick={(e) => {
                                         e.stopPropagation();
+                                        if (isCourtLocked) return;
                                         handleQuickAdjustCourtScore(court.id, 'B', 1);
                                       }}
-                                      className="w-8 h-8 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer border border-emerald-300 shrink-0 active:scale-95 transition shadow-xs"
-                                      title="우측 팀 점수 1 증가"
+                                      className={`w-8 h-8 rounded-lg font-black text-base flex items-center justify-center border shrink-0 transition shadow-xs ${
+                                        isCourtLocked
+                                          ? 'bg-slate-800 text-slate-500 border-slate-700 opacity-40 cursor-not-allowed pointer-events-none'
+                                          : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-300 cursor-pointer active:scale-95'
+                                      }`}
+                                      title={isCourtLocked ? '종료된 경기 점수는 수정할 수 없습니다' : '우측 팀 점수 1 증가'}
                                     >
                                       +
                                     </button>
@@ -4141,10 +4186,10 @@ export default function TennisApp() {
                                     {/* 좌측 팀 A */}
                                     <div
                                       onClick={() => {
-                                        if (isAdmin) openCourtPlayerEditModal(court);
+                                        if (isAdmin && !isCourtLocked) openCourtPlayerEditModal(court);
                                       }}
                                       className={`w-full min-w-0 flex-1 min-h-[32px] bg-slate-900/85 px-2 py-1.5 rounded-lg border border-amber-500/30 flex items-center justify-evenly gap-1.5 sm:gap-2 overflow-hidden transition ${
-                                        isAdmin ? 'cursor-pointer hover:border-amber-400/70' : ''
+                                        isAdmin && !isCourtLocked ? 'cursor-pointer hover:border-amber-400/70' : ''
                                       }`}
                                     >
                                       {hasAssignedPlayers && validTeamA.length > 0 ? (
@@ -4169,10 +4214,10 @@ export default function TennisApp() {
                                     {/* 우측 팀 B */}
                                     <div
                                       onClick={() => {
-                                        if (isAdmin) openCourtPlayerEditModal(court);
+                                        if (isAdmin && !isCourtLocked) openCourtPlayerEditModal(court);
                                       }}
                                       className={`w-full min-w-0 flex-1 min-h-[32px] bg-slate-900/85 px-2 py-1.5 rounded-lg border border-emerald-500/30 flex items-center justify-evenly gap-1.5 sm:gap-2 overflow-hidden transition ${
-                                        isAdmin ? 'cursor-pointer hover:border-emerald-400/70' : ''
+                                        isAdmin && !isCourtLocked ? 'cursor-pointer hover:border-emerald-400/70' : ''
                                       }`}
                                     >
                                       {hasAssignedPlayers && validTeamB.length > 0 ? (
