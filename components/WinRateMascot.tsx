@@ -55,203 +55,417 @@ export function getWinRateTierInfo(winRate: number, totalMatches: number) {
 export default function WinRateMascot({ winRate, totalMatches, gender }: WinRateMascotProps) {
   const { tier, comment, badgeBg } = getWinRateTierInfo(winRate, totalMatches);
   const g = normalizeMascotGender(gender);
+  const uid = `${g}-${tier}`;
 
-  const shirtColor =
-    g === 'male' ? '#2563eb' : g === 'female' ? '#ec4899' : '#10b981';
-  const accentColor =
-    g === 'male' ? '#ef4444' : g === 'female' ? '#f43f5e' : '#f59e0b';
-  const shortsColor =
-    g === 'male' ? '#1e293b' : g === 'female' ? '#ffffff' : '#334155';
+  // 성별별 의상/포인트 컬러 팔레트
+  const jerseyTop = g === 'male' ? '#3B82F6' : g === 'female' ? '#F472B6' : '#10B981';
+  const jerseyBot = g === 'male' ? '#1D4ED8' : g === 'female' ? '#DB2777' : '#047857';
+  const bandColor = g === 'male' ? '#EF4444' : g === 'female' ? '#FB7185' : '#F59E0B';
+  const bottomColor = g === 'male' ? '#1E293B' : g === 'female' ? '#F8FAFC' : '#334155';
+  const racketColor = tier === 'ace' ? '#F59E0B' : g === 'female' ? '#EC4899' : '#EF4444';
+
+  // 반격(fighter) 구간은 살짝 낮춘 역동 포즈
+  const bodyShiftY = tier === 'fighter' ? 3 : 0;
 
   return (
     <div className="flex items-center gap-2.5 min-w-0 w-full">
-      {/* 성별 + 승률 구간별 사람 모양 테니스 캐릭터 SVG (w-12 h-12 ~ w-14 h-14) */}
+      {/* 고퀄리티 코믹스/웹툰 스타일 테니스 캐릭터 SVG (w-14 h-14 ~ w-16 h-16) */}
       <div
-        className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-slate-950/20 border border-slate-950/25 flex items-center justify-center shrink-0 shadow-inner overflow-hidden"
+        className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-950/25 border-2 border-slate-950/35 flex items-center justify-center shrink-0 shadow-md overflow-hidden"
         title={comment}
       >
         <svg
-          viewBox="0 0 64 64"
-          className="w-12 h-12 sm:w-13 sm:h-13"
-          aria-label={`${g === 'male' ? '남성' : g === 'female' ? '여성' : '테니스'} 플레이어 캐릭터`}
+          viewBox="0 0 120 120"
+          className="w-full h-full"
+          role="img"
+          aria-label={`${g === 'male' ? '남성' : g === 'female' ? '여성' : '중성'} 코믹스 테니스 캐릭터`}
         >
-          {/* 승률 구간별 배경 이펙트 */}
+          <defs>
+            <radialGradient id={`bg-${uid}`} cx="50%" cy="45%" r="55%">
+              <stop
+                offset="0%"
+                stopColor={
+                  tier === 'ace'
+                    ? '#FEF08A'
+                    : tier === 'rising'
+                    ? '#BAE6FD'
+                    : tier === 'fighter'
+                    ? '#FED7AA'
+                    : tier === 'cheer'
+                    ? '#FBCFE8'
+                    : '#BBF7D0'
+                }
+                stopOpacity="0.95"
+              />
+              <stop
+                offset="100%"
+                stopColor={
+                  tier === 'ace'
+                    ? '#F97316'
+                    : tier === 'rising'
+                    ? '#0284C7'
+                    : tier === 'fighter'
+                    ? '#EA580C'
+                    : tier === 'cheer'
+                    ? '#EC4899'
+                    : '#16A34A'
+                }
+                stopOpacity="0.35"
+              />
+            </radialGradient>
+            <linearGradient id={`skin-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#FFE4C8" />
+              <stop offset="100%" stopColor="#F8BC8C" />
+            </linearGradient>
+            <linearGradient id={`jersey-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={jerseyTop} />
+              <stop offset="100%" stopColor={jerseyBot} />
+            </linearGradient>
+            <linearGradient id={`hair-m-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#0F172A" />
+            </linearGradient>
+            <linearGradient id={`hair-f-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#7C2D12" />
+              <stop offset="100%" stopColor="#3B1508" />
+            </linearGradient>
+          </defs>
+
+          {/* 코믹스 배경 원형/스피드라인 */}
+          <rect x="0" y="0" width="120" height="120" fill={`url(#bg-${uid})`} />
+
+          {/* 승률 구간별 코믹 배경 이펙트 */}
           {tier === 'ace' && (
-            <path
-              d="M8 54 C4 36, 12 18, 22 14 C20 22, 26 18, 32 6 C38 18, 44 22, 42 14 C52 18, 60 36, 56 54 Z"
-              fill="#f97316"
-              opacity="0.28"
-            />
+            <g>
+              {/* 만화 스피드라인 & 불꽃 오라 */}
+              <path d="M12 108 L36 80 M108 108 L84 80 M8 60 L26 60 M112 60 L94 60 M18 22 L34 36 M102 22 L86 36" stroke="#FEF08A" strokeWidth="2.5" strokeLinecap="round" opacity="0.8" />
+              <path
+                d="M16 108 C8 74, 24 44, 38 34 C34 48, 46 42, 60 14 C74 42, 86 48, 82 34 C96 44, 112 74, 104 108 Z"
+                fill="#F97316"
+                opacity="0.32"
+              />
+            </g>
+          )}
+          {tier === 'rising' && (
+            <g opacity="0.75">
+              <circle cx="60" cy="62" r="46" fill="none" stroke="#E0F2FE" strokeWidth="2.2" strokeDasharray="8 6" />
+              {/* 코믹 땀방울/반짝임 */}
+              <path d="M20 34 C17 40, 17 44, 20 44 C23 44, 23 40, 20 34 Z" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.8" />
+            </g>
           )}
           {tier === 'fighter' && (
-            <path d="M52 14 L55 7 L58 14 L55 19 Z" fill="#f97316" />
-          )}
-          {tier === 'cheer' && (
-            <>
-              <path d="M9 14 L11 10 L13 14 L17 15 L13 17 L11 21 L9 17 L5 15 Z" fill="#facc15" />
-              <path d="M51 11 L52.5 8 L54 11 L57 12 L54 13.5 L52.5 16.5 L51 13.5 L48 12 Z" fill="#fde047" />
-            </>
+            <g>
+              {/* 긴장감 번개/충격 이펙트 */}
+              <path d="M12 28 L26 36 L18 46 L30 52" fill="none" stroke="#FACC15" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M108 26 L94 34 L102 44 L90 50" fill="none" stroke="#FACC15" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            </g>
           )}
           {tier === 'rookie' && (
-            <path d="M10 17 C10 11, 16 10, 17 14 C14 15, 12 16, 10 17 Z" fill="#4ade80" stroke="#14532d" strokeWidth="1" />
+            <g>
+              {/* 반짝임 별 이펙트 */}
+              <path d="M18 24 L20.5 17 L23 24 L30 26.5 L23 29 L20.5 36 L18 29 L11 26.5 Z" fill="#FEF08A" stroke="#CA8A04" strokeWidth="1.4" />
+              <path d="M98 20 L99.8 15 L101.6 20 L106.6 21.8 L101.6 23.6 L99.8 28.6 L98 23.6 L93 21.8 Z" fill="#FFFFFF" stroke="#16A34A" strokeWidth="1.2" />
+            </g>
+          )}
+          {tier === 'cheer' && (
+            <g>
+              {/* 어지러운 빙글빙글 별 코믹 이펙트 */}
+              <ellipse cx="60" cy="18" rx="28" ry="6.5" fill="none" stroke="#FDE047" strokeWidth="2.2" strokeDasharray="6 4" />
+              <path d="M24 18 L26 13 L28 18 L33 20 L28 22 L26 27 L24 22 L19 20 Z" fill="#FACC15" stroke="#854D0E" strokeWidth="1.3" />
+              <path d="M92 16 L93.5 12 L95 16 L99 17.5 L95 19 L93.5 23 L92 19 L88 17.5 Z" fill="#FEF08A" stroke="#854D0E" strokeWidth="1.2" />
+            </g>
           )}
 
-          {/* 여성 캐릭터 뒤쪽 포니테일 */}
-          {g === 'female' && (
+          {/* 바닥 그림자 */}
+          <ellipse cx="60" cy="111" rx="30" ry="5.5" fill="#0F172A" opacity="0.28" />
+
+          <g transform={`translate(0, ${bodyShiftY})`}>
+            {/* 여성 캐릭터 풍성한 포니테일 (머리 뒤) */}
+            {g === 'female' && (
+              <g>
+                <path
+                  d="M75 36 C96 28, 108 48, 96 68 C89 62, 86 52, 76 48 Z"
+                  fill={`url(#hair-f-${uid})`}
+                  stroke="#111827"
+                  strokeWidth="2.8"
+                  strokeLinejoin="round"
+                />
+                {/* 포니테일 광택 하이라이트 */}
+                <path d="M84 40 C93 40, 96 48, 92 56" fill="none" stroke="#B45309" strokeWidth="2.5" strokeLinecap="round" opacity="0.7" />
+                {/* 머리끈 */}
+                <ellipse cx="77" cy="40" rx="4" ry="5.5" transform="rotate(-18 77 40)" fill={bandColor} stroke="#111827" strokeWidth="2" />
+              </g>
+            )}
+
+            {/* 다리 & 스포티 운동화 */}
+            <path d="M50 88 L46 104" stroke={`url(#skin-${uid})`} strokeWidth="9" strokeLinecap="round" />
+            <path d="M50 88 L46 104" stroke="#111827" strokeWidth="2.6" strokeLinecap="round" opacity="0.18" />
+            <path d="M70 88 L74 104" stroke={`url(#skin-${uid})`} strokeWidth="9" strokeLinecap="round" />
+            {/* 왼발 운동화 */}
             <path
-              d="M39 16 C49 14, 53 23, 47 30 C44 26, 43 22, 39 21 Z"
-              fill="#451a03"
-              stroke="#1c1917"
-              strokeWidth="1.2"
+              d="M36 106 C36 101, 44 100, 50 102 L52 108 L36 108 Z"
+              fill="#FFFFFF"
+              stroke="#111827"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
             />
-          )}
+            <line x1="37" y1="108" x2="51" y2="108" stroke={bandColor} strokeWidth="2.4" strokeLinecap="round" />
+            {/* 오른발 운동화 */}
+            <path
+              d="M68 102 C74 100, 84 101, 84 106 L84 108 L68 108 Z"
+              fill="#FFFFFF"
+              stroke="#111827"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+            <line x1="69" y1="108" x2="83" y2="108" stroke={bandColor} strokeWidth="2.4" strokeLinecap="round" />
 
-          {/* 다리 & 운동화 */}
-          <line x1="27" y1="50" x2="25" y2="58" stroke="#fed7aa" strokeWidth="4" strokeLinecap="round" />
-          <line x1="37" y1="50" x2="39" y2="58" stroke="#fed7aa" strokeWidth="4" strokeLinecap="round" />
-          <ellipse cx="24" cy="59.5" rx="4" ry="2.2" fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" />
-          <ellipse cx="40" cy="59.5" rx="4" ry="2.2" fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" />
+            {/* 하의 (여성: 플리츠 테니스 스커트 / 남성·중성: 스포츠 쇼츠) */}
+            {g === 'female' ? (
+              <g>
+                <path
+                  d="M44 79 L76 79 L83 94 C71 96, 49 96, 37 94 Z"
+                  fill={bottomColor}
+                  stroke="#111827"
+                  strokeWidth="2.8"
+                  strokeLinejoin="round"
+                />
+                {/* 플리츠 주름 디테일 */}
+                <path d="M52 80 L49 94 M60 80 L60 95 M68 80 L71 94" stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" />
+              </g>
+            ) : (
+              <g>
+                <path
+                  d="M43 79 H77 L79 94 H63 L60 88 L57 94 H41 Z"
+                  fill={bottomColor}
+                  stroke="#111827"
+                  strokeWidth="2.8"
+                  strokeLinejoin="round"
+                />
+                <line x1="44" y1="81" x2="43" y2="92" stroke="#FFFFFF" strokeWidth="2" opacity="0.65" />
+                <line x1="76" y1="81" x2="77" y2="92" stroke="#FFFFFF" strokeWidth="2" opacity="0.65" />
+              </g>
+            )}
 
-          {/* 하의 (남성: 반바지 / 여성: 테니스 스커트 / 중성: 스포츠 쇼츠) */}
-          {g === 'female' ? (
-            <path d="M23 43 L41 43 L44 51 L20 51 Z" fill={shortsColor} stroke="#0f172a" strokeWidth="1.4" strokeLinejoin="round" />
-          ) : (
-            <rect x="23" y="43" width="18" height="8.5" rx="2.5" fill={shortsColor} stroke="#0f172a" strokeWidth="1.4" />
-          )}
+            {/* 상의 (테니스 저지/원피스 상단) */}
+            <path
+              d="M42 62 C42 56, 78 56, 78 62 L76 81 H44 Z"
+              fill={`url(#jersey-${uid})`}
+              stroke="#111827"
+              strokeWidth="2.8"
+              strokeLinejoin="round"
+            />
+            {/* 저지 V넥 칼라 & 스포티 스트라이프 */}
+            <path d="M51 58 L60 67 L69 58" fill="none" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M45 73 H75" stroke="#FFFFFF" strokeWidth="2.2" opacity="0.35" />
 
-          {/* 상의 (테니스 저지) */}
-          <path
-            d="M22 33 C22 30, 42 30, 42 33 L41 44 L23 44 Z"
-            fill={shirtColor}
-            stroke="#0f172a"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-          />
-          {/* 칼라 라인 */}
-          <path d="M28 31 L32 35 L36 31" fill="none" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            {/* 목 & 턱 그림자 */}
+            <rect x="55" y="51" width="10" height="8" rx="3" fill={`url(#skin-${uid})`} stroke="#111827" strokeWidth="2.4" />
 
-          {/* 왼팔 (포즈: 남성은 엄지척/스매시, 여성은 생기발랄 웨이브, 중성은 파이팅) */}
-          {g === 'male' ? (
-            <>
-              <path d="M22 35 L14 39 L12 33" fill="none" stroke="#fed7aa" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx="12" cy="31.5" r="2.6" fill="#fed7aa" stroke="#9a3412" strokeWidth="1" />
-            </>
-          ) : (
-            <>
-              <path d="M22 35 L14 31" fill="none" stroke="#fed7aa" strokeWidth="3.6" strokeLinecap="round" />
-              <circle cx="13" cy="30.5" r="2.3" fill="#fed7aa" stroke="#9a3412" strokeWidth="1" />
-            </>
-          )}
+            {/* 왼팔 포즈 (구간별 개성 표현) */}
+            {tier === 'rising' ? (
+              /* 엄지척 포즈 */
+              <g>
+                <path d="M43 64 L26 68 L24 55" fill="none" stroke={`url(#skin-${uid})`} strokeWidth="8.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M43 64 L26 68 L24 55" fill="none" stroke="#111827" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                {/* 주먹 & 엄지 */}
+                <circle cx="23" cy="54" r="5.5" fill={`url(#skin-${uid})`} stroke="#111827" strokeWidth="2.4" />
+                <path d="M23 49 L24 43" stroke={`url(#skin-${uid})`} strokeWidth="4.2" strokeLinecap="round" />
+                <path d="M23 49 L24 43" stroke="#111827" strokeWidth="2.2" strokeLinecap="round" />
+              </g>
+            ) : tier === 'ace' ? (
+              /* 에이스 자신감 허리손 포즈 */
+              <g>
+                <path d="M43 64 L30 72 L42 79" fill="none" stroke={`url(#skin-${uid})`} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M43 64 L30 72 L42 79" fill="none" stroke="#111827" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              </g>
+            ) : (
+              /* 역동적인 파이팅/밸런스 팔 */
+              <g>
+                <path d="M43 64 L25 57" fill="none" stroke={`url(#skin-${uid})`} strokeWidth="8" strokeLinecap="round" />
+                <path d="M43 64 L25 57" fill="none" stroke="#111827" strokeWidth="2.5" strokeLinecap="round" />
+                <circle cx="23" cy="56" r="4.8" fill={`url(#skin-${uid})`} stroke="#111827" strokeWidth="2.4" />
+              </g>
+            )}
 
-          {/* 오른팔 + 테니스 라켓 */}
-          <path d="M42 35 L50 37" fill="none" stroke="#fed7aa" strokeWidth="3.6" strokeLinecap="round" />
-          {/* 라켓 손잡이 & 프레임 */}
-          <line x1="49" y1="38" x2="52" y2="31" stroke="#0f172a" strokeWidth="2.4" strokeLinecap="round" />
-          <ellipse
-            cx="54.5"
-            cy="24.5"
-            rx="5.5"
-            ry="7.5"
-            transform="rotate(20 54.5 24.5)"
-            fill="#ffffff"
-            fillOpacity="0.35"
-            stroke={accentColor}
-            strokeWidth="2.1"
-          />
-          <line x1="51.5" y1="22" x2="57.5" y2="27" stroke="#0f172a" strokeWidth="0.7" opacity="0.55" />
-          <line x1="56.5" y1="20" x2="52.5" y2="29" stroke="#0f172a" strokeWidth="0.7" opacity="0.55" />
+            {/* 오른팔 + 디테일 테니스 라켓 (거트 패턴 포함) */}
+            <g transform={tier === 'rookie' ? 'rotate(-16 80 65)' : tier === 'ace' ? 'rotate(12 80 65)' : 'rotate(0 80 65)'}>
+              <path d="M77 64 L93 68" fill="none" stroke={`url(#skin-${uid})`} strokeWidth="8" strokeLinecap="round" />
+              <path d="M77 64 L93 68" fill="none" stroke="#111827" strokeWidth="2.5" strokeLinecap="round" />
+              {/* 라켓 그립 & 샤프트 */}
+              <line x1="91" y1="72" x2="97" y2="56" stroke="#111827" strokeWidth="4.8" strokeLinecap="round" />
+              <line x1="91" y1="72" x2="94" y2="64" stroke="#F8FAFC" strokeWidth="2" strokeLinecap="round" />
+              {/* 라켓 헤드 + 거트 격자 */}
+              <g transform="rotate(20 101 44)">
+                <ellipse cx="101" cy="44" rx="10.5" ry="14" fill="#FFFFFF" fillOpacity="0.45" stroke={racketColor} strokeWidth="3.6" />
+                <ellipse cx="101" cy="44" rx="10.5" ry="14" fill="none" stroke="#111827" strokeWidth="1.2" />
+                {/* 가로/세로 거트 패턴 */}
+                <path
+                  d="M95 34 V54 M101 31 V57 M107 34 V54 M92 39 H110 M91 44 H111 M92 49 H110"
+                  stroke="#1E293B"
+                  strokeWidth="1"
+                  opacity="0.65"
+                />
+              </g>
+              {/* 라켓 쥔 손 */}
+              <circle cx="93" cy="68" r="5" fill={`url(#skin-${uid})`} stroke="#111827" strokeWidth="2.4" />
+            </g>
 
-          {/* 미니 테니스공 (상승세/루키 구간 포인트) */}
-          {(tier === 'rising' || tier === 'rookie') && (
-            <circle cx="57" cy="44" r="3.4" fill="#bef264" stroke="#365314" strokeWidth="1.2" />
-          )}
+            {/* 날아오는 테니스공 소품 (루키/상승세) */}
+            {(tier === 'rookie' || tier === 'rising') && (
+              <g>
+                <circle cx="104" cy="84" r="6.5" fill="#BEF264" stroke="#111827" strokeWidth="2.2" />
+                <path d="M100 80 C103 82, 103 86, 100 88" fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" />
+                <path d="M108 80 C105 82, 105 86, 108 88" fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" />
+              </g>
+            )}
 
-          {/* 머리 (얼굴) */}
-          <circle cx="32" cy="21" r="10.5" fill="#fed7aa" stroke="#7c2d12" strokeWidth="1.5" />
+            {/* 귀 (좌/우) */}
+            <circle cx="38" cy="40" r="4.8" fill={`url(#skin-${uid})`} stroke="#111827" strokeWidth="2.5" />
+            <circle cx="82" cy="40" r="4.8" fill={`url(#skin-${uid})`} stroke="#111827" strokeWidth="2.5" />
 
-          {/* 성별별 헤어스타일 */}
-          {g === 'male' && (
-            <>
-              {/* 짧은 스포츠 스파이키 헤어 */}
+            {/* 얼굴 (코믹스 둥근 턱선) */}
+            <path
+              d="M39 36 C39 20, 81 20, 81 36 C81 50, 71 58, 60 58 C49 58, 39 50, 39 36 Z"
+              fill={`url(#skin-${uid})`}
+              stroke="#111827"
+              strokeWidth="2.8"
+              strokeLinejoin="round"
+            />
+
+            {/* 볼 홍조 (생기 있는 코믹스 터치) */}
+            <ellipse cx="47" cy="44" rx="4.2" ry="2.4" fill="#FB7185" opacity={g === 'female' ? 0.55 : 0.3} />
+            <ellipse cx="73" cy="44" rx="4.2" ry="2.4" fill="#FB7185" opacity={g === 'female' ? 0.55 : 0.3} />
+
+            {/* 성별별 코믹스 헤어스타일 + 쉐이딩 하이라이트 */}
+            {g === 'male' && (
+              <g>
+                {/* 볼륨감 있는 스파이키 숏컷 */}
+                <path
+                  d="M37 36 C35 24, 42 15, 51 17 L55 11 L62 17 L71 12 L74 19 C82 19, 85 27, 83 36 C78 29, 71 26, 60 27 C49 26, 42 29, 37 36 Z"
+                  fill={`url(#hair-m-${uid})`}
+                  stroke="#111827"
+                  strokeWidth="2.6"
+                  strokeLinejoin="round"
+                />
+                {/* 헤어 하이라이트 */}
+                <path d="M47 21 Q58 17 69 21" fill="none" stroke="#94A3B8" strokeWidth="2.2" strokeLinecap="round" opacity="0.7" />
+                {/* 스포츠 헤드밴드 */}
+                <path d="M38 30 Q60 24 82 30 L81 35 Q60 29 39 35 Z" fill={bandColor} stroke="#111827" strokeWidth="2.2" strokeLinejoin="round" />
+              </g>
+            )}
+            {g === 'female' && (
+              <g>
+                {/* 풍성한 앞머리 & 옆머리 */}
+                <path
+                  d="M36 42 C35 23, 45 15, 60 15 C75 15, 85 23, 84 42 C80 34, 74 28, 66 29 L62 24 L57 29 C48 28, 41 34, 36 42 Z"
+                  fill={`url(#hair-f-${uid})`}
+                  stroke="#111827"
+                  strokeWidth="2.6"
+                  strokeLinejoin="round"
+                />
+                {/* 웹툰 스타일 광택 아치 */}
+                <path d="M46 23 Q60 18 74 23" fill="none" stroke="#D97706" strokeWidth="2.4" strokeLinecap="round" opacity="0.75" />
+                {/* 여성 헤어밴드 */}
+                <path d="M39 27 Q60 20 81 27" fill="none" stroke={bandColor} strokeWidth="4" strokeLinecap="round" />
+                <path d="M39 27 Q60 20 81 27" fill="none" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
+              </g>
+            )}
+            {g === 'neutral' && (
+              <g>
+                {/* 발랄한 스포츠 캡 & 앞머리 */}
+                <path
+                  d="M38 34 C38 18, 82 18, 82 34 Z"
+                  fill="#0F766E"
+                  stroke="#111827"
+                  strokeWidth="2.6"
+                  strokeLinejoin="round"
+                />
+                <path d="M34 33 Q60 26 86 33 L83 37 Q60 31 37 37 Z" fill="#F59E0B" stroke="#111827" strokeWidth="2.2" strokeLinejoin="round" />
+                <circle cx="60" cy="24" r="3" fill="#FEF08A" />
+              </g>
+            )}
+
+            {/* 에이스 구간: 골드 왕관 */}
+            {tier === 'ace' && (
               <path
-                d="M21.5 18 C21 10, 28 7, 32 8 C37 7, 43 10, 42.5 18 C40 14, 36 13, 32 13 C28 13, 24 14, 21.5 18 Z"
-                fill="#1e293b"
+                d="M47 18 L51 7 L60 14 L69 7 L73 18 Z"
+                fill="#FACC15"
+                stroke="#111827"
+                strokeWidth="2.4"
+                strokeLinejoin="round"
               />
-              {/* 남성 스포츠 헤드밴드 */}
-              <path d="M21.5 16.5 Q32 13.5 42.5 16.5 L42 19 Q32 16 22 19 Z" fill={accentColor} />
-            </>
-          )}
-          {g === 'female' && (
-            <>
-              {/* 단발/포니테일 앞머리 */}
-              <path
-                d="M21 20 C21 10, 27 8, 32 8.5 C38 8, 43 11, 43 20 C40 15, 36 14, 32 14.5 C28 14, 24 15, 21 20 Z"
-                fill="#451a03"
-              />
-              {/* 여성 헤어밴드 */}
-              <path d="M22 15.5 Q32 12.5 42 15.5" fill="none" stroke="#f43f5e" strokeWidth="2.4" strokeLinecap="round" />
-            </>
-          )}
-          {g === 'neutral' && (
-            <>
-              {/* 발랄한 스포츠 캡/헤어 */}
-              <path d="M21.5 17 C22 10, 28 8, 32 8.5 C36 8, 42 10, 42.5 17 Z" fill="#0f766e" />
-              <path d="M20 16.5 Q32 13.5 44 16.5" fill="none" stroke="#f59e0b" strokeWidth="2.2" strokeLinecap="round" />
-            </>
-          )}
+            )}
 
-          {/* 에이스 구간: 왕관 */}
-          {tier === 'ace' && (
-            <path d="M26 10 L28 4.5 L32 8 L36 4.5 L38 10 Z" fill="#facc15" stroke="#854d0e" strokeWidth="1.2" strokeLinejoin="round" />
-          )}
-
-          {/* 승률 구간별 표정 */}
-          {tier === 'ace' ? (
-            <>
-              {/* 에이스 선글라스 */}
-              <rect x="23.5" y="18.5" width="7.5" height="4.8" rx="1.6" fill="#0f172a" />
-              <rect x="33" y="18.5" width="7.5" height="4.8" rx="1.6" fill="#0f172a" />
-              <line x1="31" y1="20.5" x2="33" y2="20.5" stroke="#0f172a" strokeWidth="1.5" />
-              <line x1="25" y1="20" x2="28" y2="20" stroke="#38bdf8" strokeWidth="1" strokeLinecap="round" />
-              <line x1="34.5" y1="20" x2="37.5" y2="20" stroke="#38bdf8" strokeWidth="1" strokeLinecap="round" />
-              <path d="M28 26 Q32 29 36.5 25.5" fill="none" stroke="#0f172a" strokeWidth="1.7" strokeLinecap="round" />
-            </>
-          ) : tier === 'fighter' ? (
-            <>
-              {/* 투지 눈썹 & 악문 입 */}
-              <line x1="25" y1="18" x2="30" y2="20" stroke="#0f172a" strokeWidth="1.7" strokeLinecap="round" />
-              <line x1="39" y1="18" x2="34" y2="20" stroke="#0f172a" strokeWidth="1.7" strokeLinecap="round" />
-              <circle cx="28" cy="21.5" r="1.4" fill="#ea580c" />
-              <circle cx="36" cy="21.5" r="1.4" fill="#ea580c" />
-              <rect x="28.5" y="25" width="7" height="2.8" rx="1.2" fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" />
-            </>
-          ) : tier === 'cheer' ? (
-            <>
-              {/* 유쾌한 >< 표정 + 반창고 */}
-              <path d="M25.5 20 L28.5 21.5 L25.5 23" fill="none" stroke="#0f172a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M38.5 20 L35.5 21.5 L38.5 23" fill="none" stroke="#0f172a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              <rect x="35" y="23.5" width="5.5" height="2.6" rx="1" transform="rotate(-15 37.5 24.8)" fill="#fef3c7" stroke="#b45309" strokeWidth="0.9" />
-              <path d="M28.5 26.5 Q32 28.8 35.5 26" fill="none" stroke="#0f172a" strokeWidth="1.5" strokeLinecap="round" />
-            </>
-          ) : g === 'female' ? (
-            <>
-              {/* 여성 캐릭터: 생기발랄 윙크 & 홍조 */}
-              <circle cx="28" cy="21" r="1.5" fill="#0f172a" />
-              <path d="M34.5 21 Q36.5 19.5 38.5 21" fill="none" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
-              <circle cx="25.5" cy="23.5" r="1.5" fill="#fb7185" opacity="0.55" />
-              <circle cx="38.5" cy="23.5" r="1.5" fill="#fb7185" opacity="0.55" />
-              <path d="M28.5 25.5 Q32 28.5 35.5 25.5" fill="none" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
-            </>
-          ) : (
-            <>
-              {/* 남성/중성: 호쾌한 눈썹 & 환한 미소 */}
-              <line x1="25.5" y1="18.8" x2="30" y2="18.8" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
-              <line x1="34" y1="18.8" x2="38.5" y2="18.8" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
-              <circle cx="28" cy="21.5" r="1.5" fill="#0f172a" />
-              <circle cx="36" cy="21.5" r="1.5" fill="#0f172a" />
-              <path d="M28 25.2 Q32 28.8 36 25.2" fill="#0f172a" />
-            </>
-          )}
+            {/* 승률 구간별 코믹스 표정 */}
+            {tier === 'ace' ? (
+              <g>
+                {/* 쿨한 만화 선글라스 */}
+                <path d="M43 36 H57 L56 44 H45 Z" fill="#0F172A" stroke="#111827" strokeWidth="2" strokeLinejoin="round" />
+                <path d="M63 36 H77 L75 44 H64 Z" fill="#0F172A" stroke="#111827" strokeWidth="2" strokeLinejoin="round" />
+                <line x1="57" y1="38.5" x2="63" y2="38.5" stroke="#111827" strokeWidth="2.4" />
+                <line x1="46" y1="38.5" x2="52" y2="41.5" stroke="#38BDF8" strokeWidth="2" strokeLinecap="round" />
+                <line x1="66" y1="38.5" x2="72" y2="41.5" stroke="#38BDF8" strokeWidth="2" strokeLinecap="round" />
+                {/* 자신만만 씨익 미소 */}
+                <path d="M52 49 Q60 54 70 47" fill="none" stroke="#111827" strokeWidth="2.6" strokeLinecap="round" />
+              </g>
+            ) : tier === 'fighter' ? (
+              <g>
+                {/* 치켜세운 투지 눈썹 & 강렬한 눈빛 */}
+                <path d="M44 34 L56 38" stroke="#111827" strokeWidth="3" strokeLinecap="round" />
+                <path d="M76 34 L64 38" stroke="#111827" strokeWidth="3" strokeLinecap="round" />
+                <circle cx="51" cy="41" r="3" fill="#111827" />
+                <circle cx="69" cy="41" r="3" fill="#111827" />
+                <circle cx="52" cy="40" r="1.1" fill="#FFFFFF" />
+                <circle cx="70" cy="40" r="1.1" fill="#FFFFFF" />
+                {/* 악문 치아 미소 */}
+                <rect x="52" y="47.5" width="16" height="5.5" rx="2.2" fill="#FFFFFF" stroke="#111827" strokeWidth="2.2" />
+                <line x1="52" y1="50.2" x2="68" y2="50.2" stroke="#111827" strokeWidth="1.3" />
+              </g>
+            ) : tier === 'cheer' ? (
+              <g>
+                {/* 반창고 & 유쾌한 >< 눈 + 혀 빼꼼 개구쟁이 미소 */}
+                <g transform="rotate(-14 71 33)">
+                  <rect x="65" y="30" width="12" height="5.5" rx="2" fill="#FEF3C7" stroke="#B45309" strokeWidth="1.6" />
+                  <line x1="69" y1="30.5" x2="69" y2="35" stroke="#D97706" strokeWidth="1" />
+                  <line x1="73" y1="30.5" x2="73" y2="35" stroke="#D97706" strokeWidth="1" />
+                </g>
+                <path d="M46 38 L53 41 L46 44" fill="none" stroke="#111827" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M74 38 L67 41 L74 44" fill="none" stroke="#111827" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                {/* 혀 빼꼼 입 */}
+                <path d="M52 48 Q60 52 68 48" fill="none" stroke="#111827" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M57 49.5 C57 55, 65 55, 65 49.5 Z" fill="#FB7185" stroke="#111827" strokeWidth="1.8" />
+              </g>
+            ) : tier === 'rookie' ? (
+              <g>
+                {/* 호기심 가득 반짝이는 큰 눈 */}
+                <circle cx="50" cy="40" r="4.2" fill="#111827" />
+                <circle cx="70" cy="40" r="4.2" fill="#111827" />
+                <circle cx="48.5" cy="38.5" r="1.6" fill="#FFFFFF" />
+                <circle cx="68.5" cy="38.5" r="1.6" fill="#FFFFFF" />
+                <circle cx="51.5" cy="41.8" r="0.9" fill="#FEF08A" />
+                <circle cx="71.5" cy="41.8" r="0.9" fill="#FEF08A" />
+                <path d="M54 48.5 Q60 54.5 66 48.5 Z" fill="#FB7185" stroke="#111827" strokeWidth="2.2" strokeLinejoin="round" />
+              </g>
+            ) : (
+              <g>
+                {/* 상승세(rising): 능청스러운 미소 & 생동감 있는 눈 */}
+                <path d="M45 35 Q50 32.5 55 35" fill="none" stroke="#111827" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M65 35 Q70 32.5 75 35" fill="none" stroke="#111827" strokeWidth="2.4" strokeLinecap="round" />
+                <circle cx="50" cy="40.5" r="3.6" fill="#111827" />
+                <circle cx="48.8" cy="39.2" r="1.4" fill="#FFFFFF" />
+                {g === 'female' ? (
+                  <path d="M65.5 40.5 Q70 37 74.5 40.5" fill="none" stroke="#111827" strokeWidth="2.6" strokeLinecap="round" />
+                ) : (
+                  <>
+                    <circle cx="70" cy="40.5" r="3.6" fill="#111827" />
+                    <circle cx="68.8" cy="39.2" r="1.4" fill="#FFFFFF" />
+                  </>
+                )}
+                <path d="M52 48 Q60 54.5 68 48 Z" fill="#FFFFFF" stroke="#111827" strokeWidth="2.2" strokeLinejoin="round" />
+              </g>
+            )}
+          </g>
         </svg>
       </div>
 
