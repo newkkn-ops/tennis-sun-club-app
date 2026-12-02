@@ -34,6 +34,7 @@ export default function KdkOverallScheduleBoard({
   const [kdkCourts, setKdkCourts] = useState<KdkCourtState[]>([]);
   const [filterStatus, setFilterStatus] = useState<'all' | 'playing' | 'completed' | 'pending'>('all');
   const [filterCourt, setFilterCourt] = useState<number | 'all'>('all');
+  const [selectedRankingGroup, setSelectedRankingGroup] = useState<string>('all');
   const [onlyMyMatches, setOnlyMyMatches] = useState<boolean>(false);
   const [syncVersion, setSyncVersion] = useState<number>(0);
 
@@ -113,83 +114,135 @@ export default function KdkOverallScheduleBoard({
     });
   }, [allMatches, filterCourt, filterStatus, onlyMyMatches, currentUserName]);
 
-  // 전체 선수 및 통합 개인별 순위표 계산 (5단계 순위 산정 기준 실시간 자동 정렬)
-  const { overallStandings, playerRoundMap, maxRounds, totalPlayersCount } = useMemo(() => {
-    const playerMap = new Map<string, Player>();
-    const allGames: CourtKdkGame[] = [];
-    let calculatedMaxRounds = 3;
-
-    kdkCourts.forEach((c) => {
-      if (c.minGamesPerPlayer && c.minGamesPerPlayer > calculatedMaxRounds) {
-        calculatedMaxRounds = c.minGamesPerPlayer;
+  // 현재 활성 대회에 생성된 그룹별 분리 집계 (A그룹, B그룹 등 실제 그룹 기준)
+  const { groupSections, totalPlayersCount } = useMemo(() => {
+    let groupCourtMap: Record<string, number[]> = {};
+    try {
+      const rawGM = localStorage.getItem('sun_tennis_group_courts');
+      if (rawGM) {
+        const parsed = JSON.parse(rawGM);
+        if (parsed && typeof parsed === 'object') groupCourtMap = parsed;
       }
-      (c.players || []).forEach((p) => {
-        if (p && p.id && !playerMap.has(p.id)) {
-          playerMap.set(p.id, p);
+    } catch {}
+
+    const activeCourtNums = new Set(kdkCourts.map((c) => c.courtNumber));
+    const groupOrder: { groupName: string; courtNumbers: number[] }[] = [];
+
+    // 1) groupCourtMap에서 현재 활성 코트와 매핑된 실제 그룹만 추출
+    Object.entries(groupCourtMap).forEach(([gName, cNums]) => {
+      if (!gName || !Array.isArray(cNums)) return;
+      const validNums = cNums.filter((cn) => activeCourtNums.has(cn));
+      if (validNums.length > 0) {
+        groupOrder.push({ groupName: gName, courtNumbers: validNums });
+      }
+    });
+
+    // 2) groupCourtMap에 없는 활성 코트가 있으면 인덱스 기반 그룹명으로 보완
+    const assignedCourtSet = new Set(groupOrder.flatMap((g) => g.courtNumbers));
+    kdkCourts.forEach((c, idx) => {
+      if (!assignedCourtSet.has(c.courtNumber)) {
+        const fallbackName = `${String.fromCharCode(65 + idx)}그룹`;
+        const existing = groupOrder.find((g) => g.groupName === fallbackName);
+        if (existing) {
+          existing.courtNumbers.push(c.courtNumber);
+        } else {
+          groupOrder.push({ groupName: fallbackName, courtNumbers: [c.courtNumber] });
         }
-      });
-      (c.games || []).forEach((g) => {
-        allGames.push(g);
-      });
+      }
     });
 
-    const playersList = Array.from(playerMap.values());
-    const standings = calculateKdkStandingsWithAgeTiebreak(playersList, allGames);
+    const allUniquePlayerIds = new Set<string>();
 
-    // 개인별 라운드(경기)별 득점/실점/결과 매핑
-    const roundMap: Record<
-      string,
-      {
-        round: number;
-        courtNumber: number;
-        scoreFor: number;
-        scoreAgainst: number;
-        isWin: boolean;
-        isDraw: boolean;
-        partnerName: string;
-        oppNames: string;
-        completed: boolean;
-      }[]
-    > = {};
+    const sections = groupOrder.map(({ groupName, courtNumbers }) => {
+      const groupCourts = kdkCourts.filter((c) => courtNumbers.includes(c.courtNumber));
+      const playerMap = new Map<string, Player>();
+      const groupGames: CourtKdkGame[] = [];
+      let groupMaxRounds = 3;
 
-    playersList.forEach((p) => {
-      roundMap[p.id] = [];
-    });
-
-    kdkCourts.forEach((court) => {
-      (court.games || []).forEach((g) => {
-        const isTeamA0 = g.teamA[0]?.id;
-        const isTeamA1 = g.teamA[1]?.id;
-        const isTeamB0 = g.teamB[0]?.id;
-        const isTeamB1 = g.teamB[1]?.id;
-
-        const recordGame = (pId: string, partner: string, opps: string, sf: number, sa: number) => {
-          if (!roundMap[pId]) roundMap[pId] = [];
-          roundMap[pId].push({
-            round: g.gameNumber,
-            courtNumber: court.courtNumber,
-            scoreFor: sf,
-            scoreAgainst: sa,
-            isWin: g.completed && sf > sa,
-            isDraw: g.completed && sf === sa,
-            partnerName: partner,
-            oppNames: opps,
-            completed: g.completed,
-          });
-        };
-
-        if (isTeamA0) recordGame(isTeamA0, g.teamA[1]?.name || '', `${g.teamB[0]?.name || ''}/${g.teamB[1]?.name || ''}`, g.scoreA, g.scoreB);
-        if (isTeamA1) recordGame(isTeamA1, g.teamA[0]?.name || '', `${g.teamB[0]?.name || ''}/${g.teamB[1]?.name || ''}`, g.scoreA, g.scoreB);
-        if (isTeamB0) recordGame(isTeamB0, g.teamB[1]?.name || '', `${g.teamA[0]?.name || ''}/${g.teamA[1]?.name || ''}`, g.scoreB, g.scoreA);
-        if (isTeamB1) recordGame(isTeamB1, g.teamB[0]?.name || '', `${g.teamA[0]?.name || ''}/${g.teamA[1]?.name || ''}`, g.scoreB, g.scoreA);
+      groupCourts.forEach((c) => {
+        if (c.minGamesPerPlayer && c.minGamesPerPlayer > groupMaxRounds) {
+          groupMaxRounds = c.minGamesPerPlayer;
+        }
+        (c.players || []).forEach((p) => {
+          if (p && p.id && !playerMap.has(p.id)) {
+            playerMap.set(p.id, p);
+            allUniquePlayerIds.add(p.id);
+          }
+        });
+        (c.games || []).forEach((g) => {
+          groupGames.push(g);
+        });
       });
+
+      const playersList = Array.from(playerMap.values());
+      const standings = calculateKdkStandingsWithAgeTiebreak(playersList, groupGames);
+
+      const roundMap: Record<
+        string,
+        {
+          round: number;
+          courtNumber: number;
+          scoreFor: number;
+          scoreAgainst: number;
+          isWin: boolean;
+          isDraw: boolean;
+          partnerName: string;
+          oppNames: string;
+          completed: boolean;
+        }[]
+      > = {};
+
+      playersList.forEach((p) => {
+        roundMap[p.id] = [];
+      });
+
+      groupCourts.forEach((court) => {
+        (court.games || []).forEach((g) => {
+          const isTeamA0 = g.teamA[0]?.id;
+          const isTeamA1 = g.teamA[1]?.id;
+          const isTeamB0 = g.teamB[0]?.id;
+          const isTeamB1 = g.teamB[1]?.id;
+
+          const recordGame = (pId: string, partner: string, opps: string, sf: number, sa: number) => {
+            if (!roundMap[pId]) roundMap[pId] = [];
+            roundMap[pId].push({
+              round: g.gameNumber,
+              courtNumber: court.courtNumber,
+              scoreFor: sf,
+              scoreAgainst: sa,
+              isWin: g.completed && sf > sa,
+              isDraw: g.completed && sf === sa,
+              partnerName: partner,
+              oppNames: opps,
+              completed: g.completed,
+            });
+          };
+
+          if (isTeamA0) recordGame(isTeamA0, g.teamA[1]?.name || '', `${g.teamB[0]?.name || ''}/${g.teamB[1]?.name || ''}`, g.scoreA, g.scoreB);
+          if (isTeamA1) recordGame(isTeamA1, g.teamA[0]?.name || '', `${g.teamB[0]?.name || ''}/${g.teamB[1]?.name || ''}`, g.scoreA, g.scoreB);
+          if (isTeamB0) recordGame(isTeamB0, g.teamB[1]?.name || '', `${g.teamA[0]?.name || ''}/${g.teamA[1]?.name || ''}`, g.scoreB, g.scoreA);
+          if (isTeamB1) recordGame(isTeamB1, g.teamB[0]?.name || '', `${g.teamA[0]?.name || ''}/${g.teamA[1]?.name || ''}`, g.scoreB, g.scoreA);
+        });
+      });
+
+      Object.values(roundMap).forEach((arr) => {
+        if (arr.length > groupMaxRounds) groupMaxRounds = arr.length;
+      });
+
+      return {
+        groupName,
+        courtNumbers,
+        standings,
+        roundMap,
+        maxRounds: groupMaxRounds,
+        playersCount: playersList.length,
+        champion: standings.length > 0 ? standings[0] : null,
+      };
     });
 
     return {
-      overallStandings: standings,
-      playerRoundMap: roundMap,
-      maxRounds: calculatedMaxRounds,
-      totalPlayersCount: playersList.length,
+      groupSections: sections,
+      totalPlayersCount: allUniquePlayerIds.size,
     };
   }, [kdkCourts, syncVersion]);
 
@@ -556,160 +609,253 @@ export default function KdkOverallScheduleBoard({
           </p>
         </div>
 
-        {/* 개인별 라운드 종합 테이블 */}
-        <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950">
-          <table className="w-full text-center text-xs whitespace-nowrap">
-            <thead>
-              <tr className="bg-slate-900 text-slate-300 border-b border-slate-800 text-[10px] font-black">
-                <th className="py-2.5 px-2">순위</th>
-                <th className="py-2.5 px-3 text-left">선수명 (부수·나이)</th>
-                {Array.from({ length: maxRounds }).map((_, rIdx) => (
-                  <th key={rIdx} className="py-2.5 px-2 text-emerald-300">
-                    {rIdx + 1}R
-                  </th>
-                ))}
-                <th className="py-2.5 px-2.5 text-amber-300 bg-amber-400/10">승수</th>
-                <th className="py-2.5 px-2 text-emerald-400">게임 득</th>
-                <th className="py-2.5 px-2 text-rose-400">게임 실</th>
-                <th className="py-2.5 px-2.5 text-cyan-300 font-black bg-cyan-400/10">득실차</th>
-                <th className="py-2.5 px-2 text-slate-400">출전 경기</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono">
-              {overallStandings.length === 0 ? (
-                <tr>
-                  <td colSpan={maxRounds + 7} className="py-6 text-center text-xs text-slate-500 italic">
-                    등록된 KDK 경기 데이터가 없습니다.
-                  </td>
-                </tr>
-              ) : (
-                overallStandings.map((row) => {
-                  const isMe = Boolean(currentUserName && (row.name || '').includes(currentUserName.trim()));
-                  const playerRounds = playerRoundMap[row.playerId] || [];
+        {/* 그룹 필터 탭 (2개 이상 그룹일 때 노출) */}
+        {groupSections.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedRankingGroup('all')}
+              className={`px-3 py-1 rounded-xl text-xs font-black border transition cursor-pointer whitespace-nowrap ${
+                selectedRankingGroup === 'all'
+                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm'
+                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              전체 그룹 ({groupSections.length})
+            </button>
+            {groupSections.map((gs) => (
+              <button
+                key={gs.groupName}
+                type="button"
+                onClick={() => setSelectedRankingGroup(gs.groupName)}
+                className={`px-3 py-1 rounded-xl text-xs font-black border transition cursor-pointer whitespace-nowrap ${
+                  selectedRankingGroup === gs.groupName
+                    ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm'
+                    : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                {gs.groupName} ({gs.playersCount}명)
+              </button>
+            ))}
+          </div>
+        )}
 
-                  return (
-                    <tr
-                      key={row.playerId}
-                      className={`transition ${
-                        isMe
-                          ? 'bg-amber-400/15 font-bold ring-1 ring-amber-400/40 text-white'
-                          : row.rank <= 3
-                          ? 'bg-slate-900/40 hover:bg-slate-900'
-                          : 'hover:bg-slate-900/60'
-                      }`}
-                    >
-                      {/* 순위 */}
-                      <td className="py-2.5 px-2">
-                        <div className="flex items-center justify-center gap-1">
-                          <span
-                            className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-xs ${
-                              row.rank === 1
-                                ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/30'
-                                : row.rank === 2
-                                ? 'bg-slate-300 text-slate-950'
-                                : row.rank === 3
-                                ? 'bg-amber-700 text-white'
-                                : 'bg-slate-800 text-slate-400'
-                            }`}
-                          >
-                            {row.rank}
-                          </span>
-                          {row.tieBreakApplied && (
-                            <span
-                              className="text-[9px] px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-sans"
-                              title="1~3순위 동점 후 하위부수/연장자 우대 판정 적용"
-                            >
-                              동점우대
+        {/* 그룹별 라운드 종합 기록표 & 순위표 섹션 */}
+        {groupSections.length === 0 ? (
+          <div className="py-8 text-center text-xs text-slate-500 italic rounded-2xl border border-slate-800 bg-slate-950">
+            등록된 KDK 경기 데이터가 없습니다.
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {groupSections
+              .filter((gs) => selectedRankingGroup === 'all' || gs.groupName === selectedRankingGroup)
+              .map((gs) => (
+                <div
+                  key={gs.groupName}
+                  className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-3"
+                >
+                  {/* 그룹 섹션 헤더 */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-black whitespace-nowrap">
+                        {gs.groupName} 라운드 기록표 & 순위
+                      </span>
+                      <span className="text-[11px] text-slate-400 font-medium">
+                        {gs.courtNumbers.join(', ')}번 코트 · {gs.playersCount}명
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 그룹 우승자(1등) 하이라이트 배너 */}
+                  {gs.champion && (
+                    <div className="bg-gradient-to-r from-amber-500/20 via-amber-400/10 to-slate-900 border border-amber-400/50 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 shadow-md">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center text-base font-black shrink-0 shadow-sm">
+                          👑
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-black text-amber-300 uppercase tracking-wide">
+                            {gs.groupName} 현재 1등 (우승)
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <GradeBadge grade={gs.champion.grade} size="sm" />
+                            <span className="text-sm font-black text-white truncate">
+                              {formatCleanPlayerName(gs.champion.name)}
                             </span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* 이름 (부수·나이) */}
-                      <td className="py-2.5 px-3 text-left font-sans">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`font-black ${isMe ? 'text-amber-300 font-extrabold' : 'text-slate-100'}`}>
-                            {row.name}
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-normal">
-                            ({row.grade} · {row.age > 0 ? `${row.age}세` : '-'})
-                          </span>
-                          {isMe && (
-                            <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 ml-1">
-                              나
+                            <span className="text-[11px] text-slate-300 font-normal whitespace-nowrap">
+                              {gs.champion.age > 0 ? `만 ${gs.champion.age}세` : ''}
                             </span>
-                          )}
+                          </div>
                         </div>
-                      </td>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs font-mono shrink-0">
+                        <span className="px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-300 font-black border border-amber-400/40">
+                          {gs.champion.wins}승 {gs.champion.losses}패
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 font-black border border-cyan-400/30">
+                          득실 {gs.champion.pointDiff >= 0 ? `+${gs.champion.pointDiff}` : gs.champion.pointDiff}
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
-                      {/* 1R ~ NR 결과 */}
-                      {Array.from({ length: maxRounds }).map((_, rIdx) => {
-                        const gameResult = playerRounds[rIdx];
-                        if (!gameResult) {
-                          return (
-                            <td key={rIdx} className="py-2.5 px-2 text-[10px] text-slate-600">
-                              -
-                            </td>
+                  {/* 그룹별 순위표 테이블 */}
+                  <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950">
+                    <table className="w-full text-center text-xs whitespace-nowrap">
+                      <thead>
+                        <tr className="bg-slate-900 text-slate-300 border-b border-slate-800 text-[10px] font-black">
+                          <th className="py-2.5 px-2">순위</th>
+                          <th className="py-2.5 px-3 text-left">선수명 (부수·나이)</th>
+                          {Array.from({ length: gs.maxRounds }).map((_, rIdx) => (
+                            <th key={rIdx} className="py-2.5 px-2 text-emerald-300">
+                              {rIdx + 1}R
+                            </th>
+                          ))}
+                          <th className="py-2.5 px-2.5 text-amber-300 bg-amber-400/10">승수</th>
+                          <th className="py-2.5 px-2 text-emerald-400">게임 득</th>
+                          <th className="py-2.5 px-2 text-rose-400">게임 실</th>
+                          <th className="py-2.5 px-2.5 text-cyan-300 font-black bg-cyan-400/10">득실차</th>
+                          <th className="py-2.5 px-2 text-slate-400">출전 경기</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60 font-mono">
+                        {gs.standings.map((row) => {
+                          const isMe = Boolean(
+                            currentUserName && (row.name || '').includes(currentUserName.trim())
                           );
-                        }
+                          const playerRounds = gs.roundMap[row.playerId] || [];
 
-                        if (!gameResult.completed) {
                           return (
-                            <td key={rIdx} className="py-2.5 px-2 text-[10px] text-amber-400 font-bold">
-                              진행중
-                            </td>
-                          );
-                        }
-
-                        return (
-                          <td key={rIdx} className="py-2.5 px-2 text-xs">
-                            <span
-                              className={`px-1.5 py-0.5 rounded font-black ${
-                                gameResult.isWin
-                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                                  : gameResult.isDraw
-                                  ? 'bg-slate-700 text-slate-200'
-                                  : 'bg-rose-500/10 text-rose-300 border border-rose-500/20'
+                            <tr
+                              key={row.playerId}
+                              className={`transition ${
+                                isMe
+                                  ? 'bg-amber-400/15 font-bold ring-1 ring-amber-400/40 text-white'
+                                  : row.rank <= 3
+                                  ? 'bg-slate-900/40 hover:bg-slate-900'
+                                  : 'hover:bg-slate-900/60'
                               }`}
-                              title={`파트너: ${gameResult.partnerName} / 상대: ${gameResult.oppNames}`}
                             >
-                              {gameResult.scoreFor}:{gameResult.scoreAgainst}
-                            </span>
-                          </td>
-                        );
-                      })}
+                              {/* 순위 */}
+                              <td className="py-2.5 px-2">
+                                <div className="flex items-center justify-center gap-1">
+                                  <span
+                                    className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-xs ${
+                                      row.rank === 1
+                                        ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/30'
+                                        : row.rank === 2
+                                        ? 'bg-slate-300 text-slate-950'
+                                        : row.rank === 3
+                                        ? 'bg-amber-700 text-white'
+                                        : 'bg-slate-800 text-slate-400'
+                                    }`}
+                                  >
+                                    {row.rank}
+                                  </span>
+                                  {row.tieBreakApplied && (
+                                    <span
+                                      className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-sans font-bold whitespace-nowrap"
+                                      title={row.tieBreakReason || '1~3순위 동률 후 하위부수/연장자 우대 적용'}
+                                    >
+                                      {row.tieBreakReason?.includes('부수')
+                                        ? '하위부수 우대'
+                                        : row.tieBreakReason?.includes('연장자')
+                                        ? '연장자 우대'
+                                        : '동점우대'}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
 
-                      {/* 승수 */}
-                      <td className="py-2.5 px-2.5 font-black text-amber-300 bg-amber-400/10 text-sm">
-                        {row.wins}승
-                      </td>
+                              {/* 선수명 (부수 아이콘 + 이름 + 만 나이) */}
+                              <td className="py-2.5 px-3 text-left font-sans">
+                                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                                  <GradeBadge grade={row.grade} size="sm" />
+                                  <span className={`font-black ${isMe ? 'text-amber-300 font-extrabold' : 'text-slate-100'}`}>
+                                    {formatCleanPlayerName(row.name)}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 font-normal">
+                                    {row.age > 0 ? `만 ${row.age}세` : '-'}
+                                  </span>
+                                  {isMe && (
+                                    <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 ml-0.5">
+                                      나
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
 
-                      {/* 게임 득 */}
-                      <td className="py-2.5 px-2 text-emerald-400 font-bold">
-                        {row.pointsFor}
-                      </td>
+                              {/* 1R ~ NR 결과 */}
+                              {Array.from({ length: gs.maxRounds }).map((_, rIdx) => {
+                                const gameResult = playerRounds[rIdx];
+                                if (!gameResult) {
+                                  return (
+                                    <td key={rIdx} className="py-2.5 px-2 text-[10px] text-slate-600">
+                                      -
+                                    </td>
+                                  );
+                                }
 
-                      {/* 게임 실 */}
-                      <td className="py-2.5 px-2 text-rose-400 font-bold">
-                        {row.pointsAgainst}
-                      </td>
+                                if (!gameResult.completed) {
+                                  return (
+                                    <td key={rIdx} className="py-2.5 px-2 text-[10px] text-amber-400 font-bold">
+                                      진행중
+                                    </td>
+                                  );
+                                }
 
-                      {/* 득실차 */}
-                      <td className="py-2.5 px-2.5 font-black text-cyan-300 bg-cyan-400/10 text-sm">
-                        {row.pointDiff >= 0 ? `+${row.pointDiff}` : row.pointDiff}
-                      </td>
+                                return (
+                                  <td key={rIdx} className="py-2.5 px-2 text-xs">
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded font-black ${
+                                        gameResult.isWin
+                                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                          : gameResult.isDraw
+                                          ? 'bg-slate-700 text-slate-200'
+                                          : 'bg-rose-500/10 text-rose-300 border border-rose-500/20'
+                                      }`}
+                                      title={`파트너: ${gameResult.partnerName} / 상대: ${gameResult.oppNames}`}
+                                    >
+                                      {gameResult.scoreFor}:{gameResult.scoreAgainst}
+                                    </span>
+                                  </td>
+                                );
+                              })}
 
-                      {/* 출전 경기수 */}
-                      <td className="py-2.5 px-2 text-[11px] text-slate-400">
-                        {row.matches}전
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                              {/* 승수 */}
+                              <td className="py-2.5 px-2.5 font-black text-amber-300 bg-amber-400/10 text-sm">
+                                {row.wins}승
+                              </td>
+
+                              {/* 게임 득 */}
+                              <td className="py-2.5 px-2 text-emerald-400 font-bold">
+                                {row.pointsFor}
+                              </td>
+
+                              {/* 게임 실 */}
+                              <td className="py-2.5 px-2 text-rose-400 font-bold">
+                                {row.pointsAgainst}
+                              </td>
+
+                              {/* 득실차 */}
+                              <td className="py-2.5 px-2.5 font-black text-cyan-300 bg-cyan-400/10 text-sm">
+                                {row.pointDiff >= 0 ? `+${row.pointDiff}` : row.pointDiff}
+                              </td>
+
+                              {/* 출전 경기수 */}
+                              <td className="py-2.5 px-2 text-[11px] text-slate-400">
+                                {row.matches}전
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
+          </div>
+        )}
       </div>
     </div>
   );
