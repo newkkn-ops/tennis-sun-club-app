@@ -1,4 +1,5 @@
 import { KdkCourtState } from './KdkCourtOperations';
+import GradeBadge from './GradeBadge';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Player,
@@ -7,6 +8,13 @@ import {
   calculateKdkStandingsWithAgeTiebreak,
   resolvePlayerAge,
 } from '../lib/kdk';
+
+function formatCleanPlayerName(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  let cleaned = trimmed.replace(/^테스트_/, '').replace(/\d+$/, '').trim();
+  if (!cleaned) cleaned = trimmed;
+  return cleaned.length > 5 ? `${cleaned.slice(0, 5)}…` : cleaned;
+}
 
 interface KdkOverallScheduleBoardProps {
   tournamentName?: string;
@@ -432,21 +440,27 @@ export default function KdkOverallScheduleBoard({
                   </div>
 
                   {/* 중단: Team A vs Team B 및 스코어 */}
-                  <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center justify-between gap-2 text-xs sm:text-sm min-w-0">
                     {/* Team A */}
-                    <div className="flex-1 min-w-0 space-y-0.5">
+                    <div className="flex-1 min-w-0 space-y-1">
                       <span className="text-[9px] font-black text-slate-400 block">TEAM A</span>
                       {m.teamA.map((p, idx) => {
                         const isMe = Boolean(currentUserName && (p?.name || '').includes(currentUserName.trim()));
+                        const cleanName = formatCleanPlayerName(p?.name);
+                        const age = resolvePlayerAge(p, 40);
                         return (
                           <div
                             key={idx}
-                            className={`font-black truncate ${
+                            className={`flex items-center gap-1.5 min-w-0 font-black whitespace-nowrap ${
                               isMe ? 'text-amber-300 underline decoration-amber-400' : 'text-emerald-300'
                             }`}
+                            title={`${p?.name || ''} (${p?.grade || '은배'} · 만 ${age}세)`}
                           >
-                            {p?.name}
-                            <span className="text-[10px] text-slate-400 font-normal ml-1">({p?.grade || '은배'})</span>
+                            <GradeBadge grade={p?.grade || '은배'} size="sm" />
+                            <span className="truncate whitespace-nowrap">{cleanName}</span>
+                            <span className="text-[10px] text-slate-400 font-normal shrink-0 whitespace-nowrap">
+                              만 {age}세
+                            </span>
                           </div>
                         );
                       })}
@@ -472,22 +486,30 @@ export default function KdkOverallScheduleBoard({
                     </div>
 
                     {/* Team B */}
-                    <div className="flex-1 min-w-0 space-y-0.5 text-right">
-                      <span className="text-[9px] font-black text-slate-400 block">TEAM B</span>
-                      {m.teamB.map((p, idx) => {
-                        const isMe = Boolean(currentUserName && (p?.name || '').includes(currentUserName.trim()));
-                        return (
-                          <div
-                            key={idx}
-                            className={`font-black truncate ${
-                              isMe ? 'text-amber-300 underline decoration-amber-400' : 'text-emerald-300'
-                            }`}
-                          >
-                            {p?.name}
-                            <span className="text-[10px] text-slate-400 font-normal ml-1">({p?.grade || '은배'})</span>
-                          </div>
-                        );
-                      })}
+                    <div className="flex-1 min-w-0 flex justify-end">
+                      <div className="space-y-1 min-w-0">
+                        <span className="text-[9px] font-black text-slate-400 block text-right">TEAM B</span>
+                        {m.teamB.map((p, idx) => {
+                          const isMe = Boolean(currentUserName && (p?.name || '').includes(currentUserName.trim()));
+                          const cleanName = formatCleanPlayerName(p?.name);
+                          const age = resolvePlayerAge(p, 40);
+                          return (
+                            <div
+                              key={idx}
+                              className={`flex items-center justify-end gap-1.5 min-w-0 font-black whitespace-nowrap ${
+                                isMe ? 'text-amber-300 underline decoration-amber-400' : 'text-emerald-300'
+                              }`}
+                              title={`${p?.name || ''} (${p?.grade || '은배'} · 만 ${age}세)`}
+                            >
+                              <GradeBadge grade={p?.grade || '은배'} size="sm" />
+                              <span className="truncate whitespace-nowrap">{cleanName}</span>
+                              <span className="text-[10px] text-slate-400 font-normal shrink-0 whitespace-nowrap">
+                                만 {age}세
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
 
