@@ -358,73 +358,80 @@ export default function TournamentCourtBoard({
           return (
             <div
               key={courtNum}
-              className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xl space-y-3 overflow-hidden"
+              className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-xl space-y-2.5 overflow-hidden"
             >
-              {/* 코트 헤더: 코트 번호 + 단계/매치 + 상태 배지 + 경기종료 버튼 가로 한 줄 배치 */}
-              <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2.5 min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+              {/* 코트 헤더 2단 분리: 1행(코트 번호 단독) + 2행(단계·상태 배지 & 경기종료·해제 버튼) */}
+              <div className="space-y-2 border-b border-slate-800 pb-2.5 min-w-0">
+                {/* 1행: N번 코트 배지 단독 배치 */}
+                <div className="flex items-center">
                   <span className="h-7 px-2.5 rounded-lg text-xs font-black bg-amber-400 text-slate-950 whitespace-nowrap shrink-0 inline-flex items-center">
                     {courtNum}번 코트
                   </span>
-                  {item && (
-                    <span className="h-7 px-2.5 rounded-lg text-xs font-bold text-amber-300 bg-amber-400/10 border border-amber-400/25 whitespace-nowrap shrink-0 inline-flex items-center">
-                      {item.stageLabel}
-                    </span>
-                  )}
-                  <span
-                    className={`h-7 px-2.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 inline-flex items-center ${
-                      statusText === '진행중'
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                        : statusText === '완료'
-                        ? 'bg-slate-800 text-slate-300 border border-slate-700'
-                        : 'bg-slate-800 text-slate-400'
-                    }`}
-                  >
-                    {statusText}
-                  </span>
-                  {item?.completed && item.winnerSide && (
-                    <span className="text-[11px] font-black text-emerald-300 whitespace-nowrap shrink-0">
-                      🏆 승자: {item.winnerSide === 'A' ? item.teamALabel : item.teamBLabel}
-                    </span>
-                  )}
                 </div>
 
-                {isAdmin && !isLocked && item && (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleFinishMatch(courtNum, item)}
-                      className="h-7 px-3 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition shadow-sm"
+                {/* 2행: 단계/매치 + 상태 배지 (좌) / 경기종료 + 닫기 ✕ (우) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                    {item && (
+                      <span className="h-7 px-2.5 rounded-lg text-xs font-bold text-amber-300 bg-amber-400/10 border border-amber-400/25 whitespace-nowrap shrink-0 inline-flex items-center">
+                        {item.stageLabel}
+                      </span>
+                    )}
+                    <span
+                      className={`h-7 px-2.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 inline-flex items-center ${
+                        statusText === '진행중'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : statusText === '완료'
+                          ? 'bg-slate-800 text-slate-300 border border-slate-700'
+                          : 'bg-slate-800 text-slate-400'
+                      }`}
                     >
-                      {item.completed ? '결과 재확정' : '경기종료'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAssignMatchToCourt(courtNum, '')}
-                      className="h-7 w-7 rounded-lg bg-rose-950/90 hover:bg-rose-800 text-rose-200 font-black border border-rose-500/50 text-xs shrink-0 cursor-pointer active:scale-95 transition inline-flex items-center justify-center"
-                      title="코트 배정 비우기"
-                    >
-                      ✕
-                    </button>
+                      {statusText}
+                    </span>
+                    {item?.completed && item.winnerSide && (
+                      <span className="text-[11px] font-black text-emerald-300 whitespace-nowrap shrink-0">
+                        🏆 승자: {item.winnerSide === 'A' ? item.teamALabel : item.teamBLabel}
+                      </span>
+                    )}
                   </div>
-                )}
+
+                  {isAdmin && !isLocked && item && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleFinishMatch(courtNum, item)}
+                        className="h-7 px-3 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition shadow-sm"
+                      >
+                        {item.completed ? '결과 재확정' : '경기종료'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAssignMatchToCourt(courtNum, '')}
+                        className="h-7 w-7 rounded-lg bg-rose-950/90 hover:bg-rose-800 text-rose-200 font-black border border-rose-500/50 text-xs shrink-0 cursor-pointer active:scale-95 transition inline-flex items-center justify-center"
+                        title="코트 배정 비우기"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {item ? (
-                <div className="bg-slate-950/85 border border-slate-800/90 rounded-xl p-3 sm:p-3.5 space-y-3">
-                  {/* 1단: 좌측 팀 이름 vs 우측 팀 이름 (카드 절반 너비 온전히 할당) */}
-                  <div className="grid grid-cols-2 gap-3 items-start min-w-0">
-                    <div className="min-w-0 bg-slate-900/90 px-3 py-2.5 rounded-xl border border-amber-500/30 text-left">
+                <div className="bg-slate-950/85 border border-slate-800/90 rounded-xl p-2.5 sm:p-3 space-y-2">
+                  {/* 1단: 좌측 팀 이름 vs 우측 팀 이름 (콤팩트 높이 & 가로·세로 정렬) */}
+                  <div className="grid grid-cols-2 gap-2 items-stretch min-w-0">
+                    <div className="min-w-0 min-h-0 bg-slate-900/90 py-2 px-2.5 rounded-xl border border-amber-500/30 flex items-center justify-center text-center">
                       <span
-                        className="block text-sm sm:text-base font-bold text-slate-100 break-words leading-snug"
+                        className="block text-xs sm:text-sm font-bold text-slate-100 break-keep leading-snug"
                         title={item.teamALabel}
                       >
                         {item.teamALabel}
                       </span>
                     </div>
-                    <div className="min-w-0 bg-slate-900/90 px-3 py-2.5 rounded-xl border border-emerald-500/30 text-right">
+                    <div className="min-w-0 min-h-0 bg-slate-900/90 py-2 px-2.5 rounded-xl border border-emerald-500/30 flex items-center justify-center text-center">
                       <span
-                        className="block text-sm sm:text-base font-bold text-slate-100 break-words leading-snug"
+                        className="block text-xs sm:text-sm font-bold text-slate-100 break-keep leading-snug"
                         title={item.teamBLabel}
                       >
                         {item.teamBLabel}
@@ -432,28 +439,28 @@ export default function TournamentCourtBoard({
                     </div>
                   </div>
 
-                  {/* 2단: 좌측 점수 조작부 : 우측 점수 조작부 */}
-                  <div className="flex items-center justify-between gap-2 sm:gap-4 bg-slate-900 px-3 py-2.5 rounded-xl border border-slate-700/80 shadow-inner">
+                  {/* 2단: 좌측 점수 조작부 : 우측 점수 조작부 (위쪽 팀 컬럼과 수직선상 정렬) */}
+                  <div className="flex items-center justify-between gap-2 py-1.5 px-2.5 bg-slate-900 rounded-xl border border-slate-700/80 shadow-inner">
                     {/* 좌측 팀 점수 그룹 */}
                     <div className="flex-1 flex items-center justify-center gap-2">
                       {isAdmin && !isLocked && (
                         <button
                           type="button"
                           onClick={() => handleAdjustScore(item, 'A', -1)}
-                          className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-lg sm:text-xl font-bold flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
+                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-base sm:text-lg font-bold flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
                           title="좌측 팀 점수 1 감소"
                         >
                           -
                         </button>
                       )}
-                      <span className="min-w-[2.25rem] text-center text-xl sm:text-2xl font-extrabold font-mono tabular-nums text-amber-300 select-none shrink-0">
+                      <span className="w-7 text-center text-lg sm:text-xl font-extrabold font-mono tabular-nums text-amber-300 select-none shrink-0">
                         {item.scoreA}
                       </span>
                       {isAdmin && !isLocked && (
                         <button
                           type="button"
                           onClick={() => handleAdjustScore(item, 'A', 1)}
-                          className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-lg sm:text-xl font-bold flex items-center justify-center cursor-pointer border border-amber-300 shrink-0 active:scale-95 transition"
+                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-base sm:text-lg font-bold flex items-center justify-center cursor-pointer border border-amber-300 shrink-0 active:scale-95 transition"
                           title="좌측 팀 점수 1 증가"
                         >
                           +
@@ -462,7 +469,7 @@ export default function TournamentCourtBoard({
                     </div>
 
                     {/* 중앙 구분자 */}
-                    <span className="text-xl sm:text-2xl font-black text-slate-400 px-1 shrink-0 select-none">
+                    <span className="text-lg sm:text-xl font-black text-slate-400 px-1 shrink-0 select-none">
                       :
                     </span>
 
@@ -472,20 +479,20 @@ export default function TournamentCourtBoard({
                         <button
                           type="button"
                           onClick={() => handleAdjustScore(item, 'B', -1)}
-                          className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-lg sm:text-xl font-bold flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
+                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-base sm:text-lg font-bold flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
                           title="우측 팀 점수 1 감소"
                         >
                           -
                         </button>
                       )}
-                      <span className="min-w-[2.25rem] text-center text-xl sm:text-2xl font-extrabold font-mono tabular-nums text-emerald-300 select-none shrink-0">
+                      <span className="w-7 text-center text-lg sm:text-xl font-extrabold font-mono tabular-nums text-emerald-300 select-none shrink-0">
                         {item.scoreB}
                       </span>
                       {isAdmin && !isLocked && (
                         <button
                           type="button"
                           onClick={() => handleAdjustScore(item, 'B', 1)}
-                          className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-lg sm:text-xl font-bold flex items-center justify-center cursor-pointer border border-emerald-300 shrink-0 active:scale-95 transition"
+                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-base sm:text-lg font-bold flex items-center justify-center cursor-pointer border border-emerald-300 shrink-0 active:scale-95 transition"
                           title="우측 팀 점수 1 증가"
                         >
                           +
