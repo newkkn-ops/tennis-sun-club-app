@@ -25,7 +25,7 @@ import KdkOverallScheduleBoard from './components/KdkOverallScheduleBoard';
 import TournamentBracketManager from './components/TournamentBracketManager';
 import AppBackExitOverlay from './components/AppBackExitOverlay';
 import BirthDateSelector from './components/BirthDateSelector';
-import WinRateMascot from './components/WinRateMascot';
+import WinRateMascot, { getWinRateTierInfo } from './components/WinRateMascot';
 import { useAppBackHandler } from './hooks/useAppBackHandler';
 import {
   generateKDKSchedule,
@@ -4857,13 +4857,26 @@ export default function TennisApp() {
                           TOP {currentUserRank}위 🏆
                         </span>
                       </div>
-                      <div className="flex items-baseline justify-end gap-1.5 text-right">
+                      <div className="flex items-center justify-end gap-1.5 text-right flex-wrap">
                         <span className="text-lg sm:text-xl font-black tracking-tight text-slate-950 whitespace-nowrap leading-none">
                           승률 {currentUserCumulative?.winRateStr || '0.0'}%
                         </span>
                         <span className="text-[11px] sm:text-xs font-black text-slate-950/90 bg-slate-950/15 px-1.5 py-0.5 rounded-md whitespace-nowrap">
                           {currentUserCumulative?.totalWins || 0}승 {currentUserCumulative?.totalLosses || 0}패
                         </span>
+                        {(() => {
+                          const tierInfo = getWinRateTierInfo(
+                            parseFloat(currentUserCumulative?.winRateStr || '0') || 0,
+                            (currentUserCumulative?.totalWins || 0) + (currentUserCumulative?.totalLosses || 0)
+                          );
+                          return (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black border whitespace-nowrap shrink-0 shadow-xs ${tierInfo.titleBadgeClass}`}
+                            >
+                              {tierInfo.titleBadge}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
                   </div>

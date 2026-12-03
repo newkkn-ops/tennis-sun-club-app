@@ -20,6 +20,8 @@ export function getWinRateTierInfo(winRate: number, totalMatches: number) {
   if (!totalMatches || totalMatches <= 0) {
     return {
       tier: 'rookie' as const,
+      titleBadge: '🌱 첫 승 도전',
+      titleBadgeClass: 'bg-slate-950/90 text-emerald-300 border-emerald-400/50',
       comment: '0전 0패 무패신화 유지 중! 코트 입장료 내고 첫 승 줍줍 가자',
       badgeBg: 'bg-slate-950/85 text-emerald-300 border-emerald-400/40',
     };
@@ -27,6 +29,8 @@ export function getWinRateTierInfo(winRate: number, totalMatches: number) {
   if (winRate >= 70) {
     return {
       tier: 'ace' as const,
+      titleBadge: '👑 코트 지배자',
+      titleBadgeClass: 'bg-slate-950/95 text-amber-300 border-amber-400/60',
       comment: '코트 찢고 상대 멘탈까지 스매시! 오늘 밤 주인공은 나야 나',
       badgeBg: 'bg-slate-950/90 text-amber-300 border-amber-400/50',
     };
@@ -34,6 +38,8 @@ export function getWinRateTierInfo(winRate: number, totalMatches: number) {
   if (winRate >= 50) {
     return {
       tier: 'rising' as const,
+      titleBadge: '🚀 상승세',
+      titleBadgeClass: 'bg-slate-950/90 text-sky-300 border-sky-400/50',
       comment: '감 제대로 꽂혔다! 공이 내 라켓에 자석처럼 붙는 중',
       badgeBg: 'bg-slate-950/85 text-sky-300 border-sky-400/40',
     };
@@ -41,12 +47,16 @@ export function getWinRateTierInfo(winRate: number, totalMatches: number) {
   if (winRate >= 30) {
     return {
       tier: 'fighter' as const,
+      titleBadge: '🔥 추격 본능',
+      titleBadgeClass: 'bg-slate-950/90 text-orange-300 border-orange-400/50',
       comment: '아직 한 게임 남았지? 벼랑 끝에서 솟구치는 역전 샷 장전 완료',
       badgeBg: 'bg-slate-950/85 text-orange-300 border-orange-400/40',
     };
   }
   return {
     tier: 'cheer' as const,
+    titleBadge: '💪 경험치 적립',
+    titleBadgeClass: 'bg-slate-950/90 text-pink-300 border-pink-400/50',
     comment: '오늘은 라인 밖 잔디 밟기 장인! 내일은 에이스로 복수혈전',
     badgeBg: 'bg-slate-950/85 text-pink-300 border-pink-400/40',
   };
