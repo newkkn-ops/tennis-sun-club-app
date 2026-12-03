@@ -1447,36 +1447,41 @@ export default function TournamentBracketManager({
                     <h4 className="text-xs font-black text-amber-300 flex items-center gap-1.5">
                       <span>🎾</span> {getRoundLabel(rIdx, totalRounds)} ({roundMatches.length}경기)
                     </h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="flex flex-col gap-2">
                       {roundMatches.map((m) => {
                         const isEditing = editingMatchId === m.id;
+                        const statusLabel = m.completed ? '진출완료' : m.teamA && m.teamB ? '대기' : '미정';
                         return (
                           <div
                             key={m.id}
-                            className={`bg-slate-950 rounded-2xl border p-3.5 space-y-3 ${
+                            className={`w-full bg-slate-950 rounded-xl border p-2.5 sm:p-3 space-y-2 ${
                               m.completed ? 'border-emerald-500/40' : 'border-slate-800'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-black text-slate-300">
-                                {getRoundLabel(rIdx, totalRounds)} · 제 {m.matchIndex + 1} 경기
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                {m.completed && (
-                                  <span className="text-[10px] px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-black">
-                                    ✓ 승자 진출 완료
-                                  </span>
-                                )}
-                                {isAdmin && !isLocked && (
-                                  <button
-                                    type="button"
-                                    onClick={() => (isEditing ? setEditingMatchId(null) : openManualEdit(m))}
-                                    className="text-[10px] px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold border border-slate-700 cursor-pointer"
-                                  >
-                                    {isEditing ? '편집 닫기' : '선수/시드 편집'}
-                                  </button>
-                                )}
+                            <div className="flex items-center justify-between gap-2 min-w-0">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                <span className="text-xs font-black text-slate-200 whitespace-nowrap shrink-0">
+                                  {getRoundLabel(rIdx, totalRounds)} · 제 {m.matchIndex + 1} 경기
+                                </span>
+                                <span
+                                  className={`text-[10px] px-2 py-0.5 rounded-md font-black whitespace-nowrap shrink-0 ${
+                                    m.completed
+                                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                      : 'bg-slate-800 text-slate-400'
+                                  }`}
+                                >
+                                  {statusLabel}
+                                </span>
                               </div>
+                              {isAdmin && !isLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => (isEditing ? setEditingMatchId(null) : openManualEdit(m))}
+                                  className="text-[11px] px-2.5 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold border border-slate-700 cursor-pointer whitespace-nowrap shrink-0 transition"
+                                >
+                                  {isEditing ? '편집 닫기' : '선수/시드 편집'}
+                                </button>
+                              )}
                             </div>
 
                             {isEditing && isAdmin && !isLocked ? (
@@ -1526,53 +1531,51 @@ export default function TournamentBracketManager({
                                 </button>
                               </div>
                             ) : (
-                              <div className="space-y-2">
+                              <div className="space-y-1.5">
+                                {/* 1행: 상단 팀/선수 + 우측 스코어 */}
                                 <div
-                                  className={`flex items-center justify-between gap-2 p-2 rounded-xl border ${
+                                  className={`flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-lg border ${
                                     m.winnerSide === 'A'
                                       ? 'bg-emerald-500/15 border-emerald-400/50'
                                       : 'bg-slate-900/90 border-slate-800'
                                   }`}
                                 >
-                                  <div className="flex items-center gap-1.5 min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                     {m.teamA?.seed && (
-                                      <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black shrink-0">
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black whitespace-nowrap shrink-0">
                                         {m.teamA.seed}시드
                                       </span>
                                     )}
-                                    <span className="text-xs font-black text-white truncate">
+                                    <span className="text-xs sm:text-sm font-bold text-white break-keep leading-snug">
                                       {m.teamA?.label || '이전 라운드 승자 대기'}
                                     </span>
                                   </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <span className="min-w-[1.75rem] text-center font-mono text-base font-extrabold tabular-nums text-amber-300">
-                                      {m.scoreA}
-                                    </span>
-                                  </div>
+                                  <span className="min-w-[1.75rem] text-center font-mono text-base font-extrabold tabular-nums text-amber-300 shrink-0">
+                                    {m.scoreA}
+                                  </span>
                                 </div>
 
+                                {/* 2행: 하단 팀/선수 + 우측 스코어 */}
                                 <div
-                                  className={`flex items-center justify-between gap-2 p-2 rounded-xl border ${
+                                  className={`flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-lg border ${
                                     m.winnerSide === 'B'
                                       ? 'bg-emerald-500/15 border-emerald-400/50'
                                       : 'bg-slate-900/90 border-slate-800'
                                   }`}
                                 >
-                                  <div className="flex items-center gap-1.5 min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                     {m.teamB?.seed && (
-                                      <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black shrink-0">
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black whitespace-nowrap shrink-0">
                                         {m.teamB.seed}시드
                                       </span>
                                     )}
-                                    <span className="text-xs font-black text-white truncate">
+                                    <span className="text-xs sm:text-sm font-bold text-white break-keep leading-snug">
                                       {m.teamB?.label || '이전 라운드 승자 대기'}
                                     </span>
                                   </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <span className="min-w-[1.75rem] text-center font-mono text-base font-extrabold tabular-nums text-emerald-300">
-                                      {m.scoreB}
-                                    </span>
-                                  </div>
+                                  <span className="min-w-[1.75rem] text-center font-mono text-base font-extrabold tabular-nums text-emerald-300 shrink-0">
+                                    {m.scoreB}
+                                  </span>
                                 </div>
                               </div>
                             )}
