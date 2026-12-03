@@ -1270,79 +1270,124 @@ export default function TournamentBracketManager({
                     </table>
                   </div>
 
-                  {/* 선택된 크로스 매치 셀 인라인 스코어 입력 바 (관리자 전용) */}
+                  {/* 선택된 크로스 매치 셀 점수 입력 박스 (2단 대칭 카드 레이아웃 · 이름 가독성 최우선) */}
                   {activeMatchInGroup && isAdmin && !isLocked && (() => {
                     const tA = group.teams.find((t) => t.id === activeMatchInGroup.teamAId);
                     const tB = group.teams.find((t) => t.id === activeMatchInGroup.teamBId);
                     return (
-                      <div className="bg-slate-900 border border-amber-400/50 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-[11px] font-black text-amber-300">
-                          경기 #{activeMatchInGroup.matchNumber} 점수 입력
-                        </span>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <div className="flex items-center gap-1">
-                            <span className="text-[11px] font-bold text-emerald-300 max-w-[90px] truncate">
-                              {tA?.label}
+                      <div className="bg-slate-900 border border-amber-400/50 rounded-2xl p-3.5 space-y-3 shadow-lg">
+                        {/* 상단 헤더: 경기 번호 + 전체 맞대결 팀명 표시 + 닫기 */}
+                        <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-2">
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[11px] font-black">
+                              경기 #{activeMatchInGroup.matchNumber} 점수 입력
                             </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'A', -1)
-                              }
-                              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black cursor-pointer"
-                            >
-                              -
-                            </button>
-                            <span className="w-5 text-center font-mono font-black text-white">
-                              {activeMatchInGroup.scoreA}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'A', 1)
-                              }
-                              className="w-7 h-7 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
-                            >
-                              +
-                            </button>
-                          </div>
-                          <span className="font-black text-slate-500">:</span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'B', -1)
-                              }
-                              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black cursor-pointer"
-                            >
-                              -
-                            </button>
-                            <span className="w-5 text-center font-mono font-black text-white">
-                              {activeMatchInGroup.scoreB}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'B', 1)
-                              }
-                              className="w-7 h-7 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer"
-                            >
-                              +
-                            </button>
-                            <span className="text-[11px] font-bold text-amber-300 max-w-[90px] truncate">
-                              {tB?.label}
-                            </span>
+                            <p className="text-xs sm:text-sm font-bold text-slate-200 break-keep leading-snug">
+                              <span className="text-emerald-300">{tA?.label || '팀 A'}</span>
+                              <span className="text-slate-500 mx-1.5 font-black">VS</span>
+                              <span className="text-amber-300">{tB?.label || '팀 B'}</span>
+                            </p>
                           </div>
                           <button
                             type="button"
-                            onClick={() =>
-                              handleMatrixMatchComplete(group.groupId, activeMatchInGroup.id)
-                            }
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black cursor-pointer"
+                            onClick={() => setActiveMatrixEdit(null)}
+                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold shrink-0 cursor-pointer"
                           >
-                            ✓ 확정
+                            ✕ 닫기
                           </button>
                         </div>
+
+                        {/* 중단: 좌우 대칭 2단 팀/스코어 스테퍼 카드 */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {/* 팀 A 카드 */}
+                          <div className="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2 min-w-0">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {tA?.seed && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black shrink-0">
+                                    S{tA.seed}
+                                  </span>
+                                )}
+                                <span className="text-xs sm:text-sm font-black text-emerald-300 break-keep leading-tight">
+                                  {tA?.label || '팀 A'}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'A', -1)
+                                }
+                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition"
+                              >
+                                -
+                              </button>
+                              <span className="w-7 text-center font-mono text-lg font-black text-white select-none">
+                                {activeMatchInGroup.scoreA}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'A', 1)
+                                }
+                                className="w-8 h-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition"
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* 팀 B 카드 */}
+                          <div className="bg-slate-950/90 border border-amber-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2 min-w-0">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {tB?.seed && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black shrink-0">
+                                    S{tB.seed}
+                                  </span>
+                                )}
+                                <span className="text-xs sm:text-sm font-black text-amber-300 break-keep leading-tight">
+                                  {tB?.label || '팀 B'}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'B', -1)
+                                }
+                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition"
+                              >
+                                -
+                              </button>
+                              <span className="w-7 text-center font-mono text-lg font-black text-white select-none">
+                                {activeMatchInGroup.scoreB}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'B', 1)
+                                }
+                                className="w-8 h-8 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition"
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 하단 확정 버튼 */}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleMatrixMatchComplete(group.groupId, activeMatchInGroup.id)
+                          }
+                          className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black shadow-md transition cursor-pointer active:scale-[0.99]"
+                        >
+                          ✓ 경기 #{activeMatchInGroup.matchNumber} 점수 확정 ({activeMatchInGroup.scoreA} : {activeMatchInGroup.scoreB})
+                        </button>
                       </div>
                     );
                   })()}
