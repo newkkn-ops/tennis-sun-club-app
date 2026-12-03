@@ -25,7 +25,7 @@ import KdkOverallScheduleBoard from './components/KdkOverallScheduleBoard';
 import TournamentBracketManager from './components/TournamentBracketManager';
 import AppBackExitOverlay from './components/AppBackExitOverlay';
 import BirthDateSelector from './components/BirthDateSelector';
-import WinRateMascot, { getWinRateTierInfo } from './components/WinRateMascot';
+import WinRateMascot, { getWinRateTierInfo, WinRateTierEmblem } from './components/WinRateMascot';
 import { useAppBackHandler } from './hooks/useAppBackHandler';
 import {
   generateKDKSchedule,
@@ -4803,11 +4803,11 @@ export default function TennisApp() {
             {activeTab === 'mypage' && (
               <div className="space-y-4">
                 <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-amber-500 via-orange-600 to-amber-700 p-3 sm:p-4 text-slate-950 shadow-xl">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    {/* 좌측: 이름(강조) + 내 정보 수정 + 메타 배지 콤팩트 정렬 */}
-                    <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    {/* 좌측: 이름 + 내 정보 수정 + 메타 배지 (min-w-0 flex-1로 겹침·잘림 방지) */}
+                    <div className="space-y-1.5 min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <h2 className="text-lg sm:text-xl font-black tracking-tight text-slate-950 flex items-center gap-1 truncate leading-tight">
+                        <h2 className="text-base sm:text-xl font-black tracking-tight text-slate-950 flex items-center gap-1 truncate leading-tight">
                           <span>{isAdmin ? '👑' : '☀️'}</span> {currentUser.name} {isAdmin ? '관리자님' : '회원님'}
                         </h2>
                         <button
@@ -4822,14 +4822,14 @@ export default function TennisApp() {
                               setIsEditingMyProfile(false);
                             }
                           }}
-                          className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-slate-950/90 hover:bg-slate-900 text-amber-300 border border-slate-800 shadow-xs cursor-pointer transition shrink-0 ml-auto sm:ml-0"
+                          className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-slate-950/90 hover:bg-slate-900 text-amber-300 border border-slate-800 shadow-xs cursor-pointer transition whitespace-nowrap shrink-0"
                         >
                           {isEditingMyProfile ? '✕ 닫기' : '✏️ 내 정보 수정'}
                         </button>
                       </div>
 
-                      {/* 배지 한 줄 콤팩트 정렬: 부수, 권한/성별, 만 나이, 생년월일 */}
-                      <div className="flex gap-1 items-center flex-wrap">
+                      {/* 배지 1~2줄 콤팩트 묶음: 부수, 권한/성별, 만 나이, 생년월일 */}
+                      <div className="flex flex-wrap items-center gap-1">
                         <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-slate-950 text-amber-300 shadow-xs whitespace-nowrap shrink-0">
                           {currentUser.grade}
                         </span>
@@ -4853,36 +4853,33 @@ export default function TennisApp() {
                       </div>
                     </div>
 
-                    {/* 우측: 누적 랭킹 & 승률 굵고 큼직하게 강조 */}
-                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 border-slate-950/15 pt-1.5 sm:pt-0 shrink-0 min-w-0 gap-1">
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-[10px] font-extrabold text-slate-950/70 sm:hidden">누적</span>
-                        <span className="text-xl sm:text-2xl font-black tracking-tight text-slate-950 whitespace-nowrap leading-none">
-                          TOP {currentUserRank}위 🏆
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-end gap-1.5 text-right flex-wrap">
-                        <span className="text-lg sm:text-xl font-black tracking-tight text-slate-950 whitespace-nowrap leading-none">
+                    {/* 우측: 순위 + 승률 + 팝아트 성적 엠블럼 (shrink-0 text-right로 좌측 침범 차단) */}
+                    <div className="shrink-0 text-right flex flex-col items-end gap-1">
+                      <span className="text-lg sm:text-2xl font-black tracking-tight text-slate-950 whitespace-nowrap leading-none">
+                        TOP {currentUserRank}위 🏆
+                      </span>
+                      <div className="flex items-center justify-end gap-1">
+                        <span className="text-sm sm:text-lg font-black tracking-tight text-slate-950 whitespace-nowrap leading-none">
                           승률 {currentUserCumulative?.winRateStr || '0.0'}%
                         </span>
-                        <span className="text-[11px] sm:text-xs font-black text-slate-950/90 bg-slate-950/15 px-1.5 py-0.5 rounded-md whitespace-nowrap">
+                        <span className="text-[10px] sm:text-xs font-black text-slate-950/90 bg-slate-950/15 px-1.5 py-0.5 rounded whitespace-nowrap">
                           {currentUserCumulative?.totalWins || 0}승 {currentUserCumulative?.totalLosses || 0}패
                         </span>
-                        {(() => {
-                          const tierInfo = getWinRateTierInfo(
-                            parseFloat(currentUserCumulative?.winRateStr || '0') || 0,
-                            (currentUserCumulative?.totalWins || 0) + (currentUserCumulative?.totalLosses || 0)
-                          );
-                          return (
-                            <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border whitespace-nowrap shrink-0 ${tierInfo.titleBadgeClass}`}
-                            >
-                              <span className={`tracking-tighter leading-none ${tierInfo.starColorClass}`}>{tierInfo.stars}</span>
-                              <span>{tierInfo.titleBadge}</span>
-                            </span>
-                          );
-                        })()}
                       </div>
+                      {(() => {
+                        const tierInfo = getWinRateTierInfo(
+                          parseFloat(currentUserCumulative?.winRateStr || '0') || 0,
+                          (currentUserCumulative?.totalWins || 0) + (currentUserCumulative?.totalLosses || 0)
+                        );
+                        return (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-black border whitespace-nowrap shrink-0 ${tierInfo.titleBadgeClass}`}
+                          >
+                            <WinRateTierEmblem tier={tierInfo.tier} className="w-4 h-4 sm:w-5 sm:h-5" />
+                            <span>{tierInfo.titleBadge}</span>
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
 

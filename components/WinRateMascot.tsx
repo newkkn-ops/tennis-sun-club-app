@@ -16,60 +16,138 @@ export function normalizeMascotGender(gender?: string | null): MascotGender {
   return 'neutral';
 }
 
+export type WinRateTier = 'rookie' | 'ace' | 'rising' | 'fighter' | 'cheer';
+
 export function getWinRateTierInfo(winRate: number, totalMatches: number) {
   if (!totalMatches || totalMatches <= 0) {
     return {
-      tier: 'rookie' as const,
-      stars: '★☆☆☆☆',
-      starColorClass: 'text-slate-400',
+      tier: 'rookie' as WinRateTier,
       titleBadge: '첫 승 도전',
-      titleBadgeClass: 'bg-slate-950/85 text-slate-200 border-slate-400/50',
+      titleBadgeClass: 'bg-slate-950/90 text-emerald-300 border-emerald-400/60',
       comment: '0전 0패 무패신화 유지 중! 코트 입장료 내고 첫 승 줍줍 가자',
       badgeBg: 'bg-slate-950/85 text-emerald-300 border-emerald-400/40',
     };
   }
   if (winRate >= 70) {
     return {
-      tier: 'ace' as const,
-      stars: '★★★★★',
-      starColorClass: 'text-amber-400',
+      tier: 'ace' as WinRateTier,
       titleBadge: '코트 지배자',
-      titleBadgeClass: 'bg-slate-950/95 text-amber-300 border-amber-400/80 shadow-[0_0_8px_rgba(250,204,21,0.45)]',
+      titleBadgeClass: 'bg-slate-950/95 text-amber-300 border-amber-400/80 shadow-[0_0_8px_rgba(250,204,21,0.4)]',
       comment: '코트 찢고 상대 멘탈까지 스매시! 오늘 밤 주인공은 나야 나',
       badgeBg: 'bg-slate-950/90 text-amber-300 border-amber-400/50',
     };
   }
   if (winRate >= 50) {
     return {
-      tier: 'rising' as const,
-      stars: '★★★★☆',
-      starColorClass: 'text-emerald-400',
+      tier: 'rising' as WinRateTier,
       titleBadge: '상승세',
-      titleBadgeClass: 'bg-slate-950/90 text-emerald-300 border-emerald-400/60',
+      titleBadgeClass: 'bg-slate-950/90 text-sky-300 border-sky-400/60',
       comment: '감 제대로 꽂혔다! 공이 내 라켓에 자석처럼 붙는 중',
       badgeBg: 'bg-slate-950/85 text-sky-300 border-sky-400/40',
     };
   }
   if (winRate >= 30) {
     return {
-      tier: 'fighter' as const,
-      stars: '★★★☆☆',
-      starColorClass: 'text-sky-400',
+      tier: 'fighter' as WinRateTier,
       titleBadge: '추격 본능',
-      titleBadgeClass: 'bg-slate-950/90 text-sky-300 border-sky-400/60',
+      titleBadgeClass: 'bg-slate-950/90 text-orange-300 border-orange-400/60',
       comment: '아직 한 게임 남았지? 벼랑 끝에서 솟구치는 역전 샷 장전 완료',
       badgeBg: 'bg-slate-950/85 text-orange-300 border-orange-400/40',
     };
   }
   return {
-    tier: 'cheer' as const,
-    stars: '★★☆☆☆',
-    starColorClass: 'text-rose-400',
+    tier: 'cheer' as WinRateTier,
     titleBadge: '재정비 중',
     titleBadgeClass: 'bg-slate-950/90 text-rose-300 border-rose-400/60',
     comment: '오늘은 라인 밖 잔디 밟기 장인! 내일은 에이스로 복수혈전',
     badgeBg: 'bg-slate-950/85 text-pink-300 border-pink-400/40',
   };
+}
+
+/**
+ * 승률 구간별 콤팩트 팝아트 성적 엠블럼 SVG (w-5 h-5)
+ */
+export function WinRateTierEmblem({ tier, className = 'w-5 h-5' }: { tier: WinRateTier; className?: string }) {
+  switch (tier) {
+    case 'ace':
+      // 불꽃 + 왕관 팝아트 엠블럼
+      return (
+        <svg viewBox="0 0 24 24" className={`${className} shrink-0`} fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="10.5" fill="#FACC15" stroke="#111111" strokeWidth="1.8" />
+          <path
+            d="M5.5 16L4.5 9.5L8.5 12L12 7L15.5 12L19.5 9.5L18.5 16H5.5Z"
+            fill="#EF4444"
+            stroke="#111111"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <rect x="6" y="17" width="12" height="2" rx="1" fill="#111111" />
+        </svg>
+      );
+    case 'rising':
+      // 번개/상승 팝아트 엠블럼
+      return (
+        <svg viewBox="0 0 24 24" className={`${className} shrink-0`} fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="10.5" fill="#38BDF8" stroke="#111111" strokeWidth="1.8" />
+          <path
+            d="M13.5 4.5L7 13H11.5L10.5 19.5L17 11H12.5L13.5 4.5Z"
+            fill="#FEF08A"
+            stroke="#111111"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'fighter':
+      // 방패/스파크 팝아트 엠블럼
+      return (
+        <svg viewBox="0 0 24 24" className={`${className} shrink-0`} fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="10.5" fill="#FB923C" stroke="#111111" strokeWidth="1.8" />
+          <path
+            d="M12 5.5L6.5 7.8V12.2C6.5 15.6 8.9 18.2 12 19.2C15.1 18.2 17.5 15.6 17.5 12.2V7.8L12 5.5Z"
+            fill="#FEF3C7"
+            stroke="#111111"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <path d="M12 9V15M9.5 12H14.5" stroke="#EA580C" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+    case 'cheer':
+      // 반창고 팝아트 엠블럼
+      return (
+        <svg viewBox="0 0 24 24" className={`${className} shrink-0`} fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="10.5" fill="#F472B6" stroke="#111111" strokeWidth="1.8" />
+          <g transform="rotate(-30 12 12)">
+            <rect x="5.5" y="9" width="13" height="6" rx="3" fill="#FEF3C7" stroke="#111111" strokeWidth="1.4" />
+            <line x1="10" y1="9.5" x2="10" y2="14.5" stroke="#D97706" strokeWidth="1.2" />
+            <line x1="14" y1="9.5" x2="14" y2="14.5" stroke="#D97706" strokeWidth="1.2" />
+          </g>
+        </svg>
+      );
+    default:
+      // 무전: 새싹 팝아트 엠블럼
+      return (
+        <svg viewBox="0 0 24 24" className={`${className} shrink-0`} fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="10.5" fill="#4ADE80" stroke="#111111" strokeWidth="1.8" />
+          <path d="M12 18V11.5" stroke="#111111" strokeWidth="1.8" strokeLinecap="round" />
+          <path
+            d="M12 12.5C12 8.8 9.2 6.8 6 7.2C6 10.6 8.6 13 12 12.5Z"
+            fill="#FEF08A"
+            stroke="#111111"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M12 11.5C12 7.8 14.8 5.8 18 6.2C18 9.6 15.4 12 12 11.5Z"
+            fill="#BEF264"
+            stroke="#111111"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+  }
 }
 
 export default function WinRateMascot({ winRate, totalMatches, gender }: WinRateMascotProps) {
