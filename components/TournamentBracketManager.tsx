@@ -1033,7 +1033,7 @@ export default function TournamentBracketManager({
                 )
               </h4>
               <p className="text-[10px] text-slate-400 mt-0.5">
-                순위 기준: ① 다승 ➔ ② 승자승 ➔ ③ 득실차(다득점) ➔ ④ 연장자순 · 대진 칸 클릭 시 점수 입력
+                순위 기준: ① 다승 ➔ ② 승자승 ➔ ③ 득실차(다득점) ➔ ④ 연장자순 · 코트 현황 &amp; 선수 배정에서 입력된 스코어와 순위가 실시간 반영됩니다.
               </p>
             </div>
             {isAdmin && !isLocked && (
@@ -1227,17 +1227,7 @@ export default function TournamentBracketManager({
                                 return (
                                   <td
                                     key={colTeam.id}
-                                    onClick={() => {
-                                      if (isAdmin && !isLocked) {
-                                        setActiveMatrixEdit({
-                                          groupId: group.groupId,
-                                          matchId: match.id,
-                                        });
-                                      }
-                                    }}
-                                    className={`py-1.5 px-1 border-r border-slate-800 transition ${
-                                      isAdmin && !isLocked ? 'cursor-pointer hover:bg-amber-400/15' : ''
-                                    } ${isSelected ? 'bg-amber-400/20 ring-1 ring-inset ring-amber-400' : ''}`}
+                                    className="py-1.5 px-1 border-r border-slate-800"
                                     title={`경기 #${match.matchNumber}: ${rowTeam.label} vs ${colTeam.label}`}
                                   >
                                     <div className="flex flex-col items-center justify-center leading-tight">
@@ -1288,8 +1278,8 @@ export default function TournamentBracketManager({
                     </table>
                   </div>
 
-                  {/* 선택된 크로스 매치 셀 점수 입력 박스 (2단 대칭 카드 레이아웃 · 이름 가독성 최우선) */}
-                  {activeMatchInGroup && isAdmin && !isLocked && (() => {
+                  {/* 예선 스코어 입력은 '코트 현황 & 선수 배정' 창 전담 (조회 전용) */}
+                  {false && activeMatchInGroup && isAdmin && !isLocked && (() => {
                     const tA = group.teams.find((t) => t.id === activeMatchInGroup.teamAId);
                     const tB = group.teams.find((t) => t.id === activeMatchInGroup.teamBId);
                     return (
@@ -1555,27 +1545,9 @@ export default function TournamentBracketManager({
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-1.5 shrink-0">
-                                    {isAdmin && !isLocked && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleAdjustScore(m.id, 'A', -1)}
-                                        className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black cursor-pointer"
-                                      >
-                                        -
-                                      </button>
-                                    )}
-                                    <span className="w-6 text-center font-mono text-base font-black text-amber-300">
+                                    <span className="min-w-[1.75rem] text-center font-mono text-base font-extrabold tabular-nums text-amber-300">
                                       {m.scoreA}
                                     </span>
-                                    {isAdmin && !isLocked && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleAdjustScore(m.id, 'A', 1)}
-                                        className="w-7 h-7 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
-                                      >
-                                        +
-                                      </button>
-                                    )}
                                   </div>
                                 </div>
 
@@ -1597,39 +1569,11 @@ export default function TournamentBracketManager({
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-1.5 shrink-0">
-                                    {isAdmin && !isLocked && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleAdjustScore(m.id, 'B', -1)}
-                                        className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black cursor-pointer"
-                                      >
-                                        -
-                                      </button>
-                                    )}
-                                    <span className="w-6 text-center font-mono text-base font-black text-emerald-300">
+                                    <span className="min-w-[1.75rem] text-center font-mono text-base font-extrabold tabular-nums text-emerald-300">
                                       {m.scoreB}
                                     </span>
-                                    {isAdmin && !isLocked && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleAdjustScore(m.id, 'B', 1)}
-                                        className="w-7 h-7 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer"
-                                      >
-                                        +
-                                      </button>
-                                    )}
                                   </div>
                                 </div>
-
-                                {isAdmin && !isLocked && m.teamA && m.teamB && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleConfirmMatchWinner(m)}
-                                    className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black transition cursor-pointer shadow-sm"
-                                  >
-                                    🏁 경기 확정 · 승자 다음 라운드 진출
-                                  </button>
-                                )}
                               </div>
                             )}
                           </div>
