@@ -159,9 +159,12 @@ export default function TournamentCourtBoard({
     return map;
   }, [allReadyMatches]);
 
-  // 현재 코트에 배정되지 않은 미완료 대기 경기 목록 (현재 stage 우선)
+  // 현재 활성 코트(1~courtCount)에 배정되지 않은 미완료 대기 경기 목록 (현재 stage 우선)
   const waitingMatches = useMemo(() => {
-    const assignedKeys = new Set(Object.values(courtAssignments));
+    const assignedKeys = new Set<string>();
+    for (let c = 1; c <= courtCount; c++) {
+      if (courtAssignments[c]) assignedKeys.add(courtAssignments[c]);
+    }
     return allReadyMatches
       .filter((item) => !item.completed && !assignedKeys.has(item.key))
       .sort((a, b) => {
@@ -169,25 +172,32 @@ export default function TournamentCourtBoard({
         const bPref = b.ref.stage === stage ? 0 : 1;
         return aPref - bPref;
       });
-  }, [allReadyMatches, courtAssignments, stage]);
+  }, [allReadyMatches, courtAssignments, courtCount, stage]);
 
-  // 빈 코트에 대기 경기 자동 배정 (초기 진입 시 1회성 또는 경기 목록 로드 시)
+  // 빈 코트에 대기 경기 자동 배정 (중복 배정 방지 + 축소된 코트 잔여 배정 자동 해제)
   useEffect(() => {
     if (allReadyMatches.length === 0) return;
     setCourtAssignments((prev) => {
-      const next = { ...prev };
+      const next: Record<number, string> = {};
       let changed = false;
-      const used = new Set(Object.values(next));
+      const used = new Set<string>();
 
-      // 유효하지 않은 키 정리
-      Object.keys(next).forEach((k) => {
-        const cNum = Number(k);
-        if (!matchByKey.has(next[cNum])) {
-          delete next[cNum];
+      // 1) 현재 활성 코트(1~courtCount) 범위 내 유효하고 중복 없는 배정만 유지
+      for (let c = 1; c <= courtCount; c++) {
+        const key = prev[c];
+        if (key && matchByKey.has(key) && !used.has(key)) {
+          next[c] = key;
+          used.add(key);
+        } else if (key) {
           changed = true;
         }
-      });
+      }
+      // 축소된 코트(> courtCount)에 남아있던 배정이 있었으면 변경 표시
+      if (Object.keys(prev).some((k) => Number(k) > courtCount)) {
+        changed = true;
+      }
 
+      // 2) 미완료·미배정 대기 경기를 빈 코트에 순서대로 1경기씩 자동 배정
       const pool = allReadyMatches
         .filter((item) => !item.completed && !used.has(item.key))
         .sort((a, b) => (a.ref.stage === stage ? 0 : 1) - (b.ref.stage === stage ? 0 : 1));
@@ -259,11 +269,17 @@ export default function TournamentCourtBoard({
       setNotice(`✅ [${item.stageLabel}] 결과가 저장되어 예선 순위표에 즉시 반영되었습니다.`);
     }
 
-    // 다음 대기 경기를 해당 코트에 자동 배정
+    // 다음 대기 경기를 해당 코트에 자동 배정 (남은 대기 경기가 없으면 코트 비우기)
     const nextWaiting = waitingMatches.find((w) => w.key !== item.key);
-    if (nextWaiting) {
-      setCourtAssignments((prev) => ({ ...prev, [courtNum]: nextWaiting.key }));
-    }
+    setCourtAssignments((prev) => {
+      const next = { ...prev };
+      if (nextWaiting) {
+        next[courtNum] = nextWaiting.key;
+      } else {
+        delete next[courtNum];
+      }
+      return next;
+    });
   };
 
   const handleAssignMatchToCourt = (courtNum: number, matchKey: string) => {
@@ -273,6 +289,13 @@ export default function TournamentCourtBoard({
       if (!matchKey) {
         delete next[courtNum];
       } else {
+        // 다른 코트에 동일 경기가 이미 배정되어 있으면 중복 방지를 위해 기존 코트에서 해제
+        Object.keys(next).forEach((k) => {
+          const c = Number(k);
+          if (c !== courtNum && next[c] === matchKey) {
+            delete next[c];
+          }
+        });
         next[courtNum] = matchKey;
       }
       return next;
@@ -502,28 +525,58 @@ export default function TournamentCourtBoard({
                   </div>
                 </div>
               ) : (
-                <div className="bg-slate-950/70 border border-dashed border-slate-800 rounded-xl p-4 text-center">
-                  <p className="text-xs text-slate-400 font-bold">현재 배정된 경기가 없습니다</p>
+                <div className="bg-slate-950/70 border border-dashed border-slate-800 rounded-xl p-3.5 text-center space-y-2">
+                  <p className="text-xs text-slate-400 font-bold">
+                    {waitingMatches.length === 0
+                      ? stage === 'QUALIFYING'
+                        ? '배정 가능한 대기 예선 경기 없음'
+                        : '배정 가능한 대기 경기 없음'
+                      : '현재 배정된 경기가 없습니다'}
+                  </p>
+                  {isAdmin && !isLocked && waitingMatches.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleAssignMatchToCourt(courtNum, waitingMatches[0].key)}
+                      className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 text-xs font-black cursor-pointer transition"
+                    >
+                      ⚡ 다음 대기 경기 자동 배정
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* 관리자 전용: 와이드 경기 선택 드롭다운 */}
-              {isAdmin && !isLocked && allReadyMatches.length > 0 && (
-                <div className="w-full pt-0.5">
-                  <select
-                    value={assignedKey || ''}
-                    onChange={(e) => handleAssignMatchToCourt(courtNum, e.target.value)}
-                    className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded-lg py-2.5 px-3 text-xs sm:text-sm font-bold text-slate-200 truncate focus:outline-none focus:border-amber-400"
-                  >
-                    <option value="">-- 배정할 예선/본선 경기 선택 --</option>
-                    {allReadyMatches.map((m) => (
-                      <option key={m.key} value={m.key}>
-                        [{m.completed ? '종료' : '대기'}] {m.stageLabel} ({m.teamALabel} vs {m.teamBLabel})
+              {/* 관리자 전용: 와이드 경기 선택 드롭다운 (타 코트 배정 경기 중복 선택 방지) */}
+              {isAdmin && !isLocked && allReadyMatches.length > 0 && (() => {
+                const assignedOnOtherCourts = new Set<string>();
+                for (let c = 1; c <= courtCount; c++) {
+                  if (c !== courtNum && courtAssignments[c]) {
+                    assignedOnOtherCourts.add(courtAssignments[c]);
+                  }
+                }
+                const selectableMatches = allReadyMatches.filter(
+                  (m) => m.key === assignedKey || (!m.completed && !assignedOnOtherCourts.has(m.key))
+                );
+                return (
+                  <div className="w-full pt-0.5">
+                    <select
+                      value={assignedKey || ''}
+                      onChange={(e) => handleAssignMatchToCourt(courtNum, e.target.value)}
+                      className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded-lg py-2.5 px-3 text-xs sm:text-sm font-bold text-slate-200 truncate focus:outline-none focus:border-amber-400"
+                    >
+                      <option value="">
+                        {selectableMatches.length > 0
+                          ? '-- 배정할 예선/본선 경기 선택 --'
+                          : '-- 배정 가능한 대기 경기 없음 --'}
                       </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+                      {selectableMatches.map((m) => (
+                        <option key={m.key} value={m.key}>
+                          [{m.completed ? '종료' : '대기'}] {m.stageLabel} ({m.teamALabel} vs {m.teamBLabel})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
