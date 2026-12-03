@@ -22,6 +22,7 @@ import AdminTournamentManager, {
 import AdminUserManagement, { ManagedMember } from './components/AdminUserManagement';
 import KdkCourtOperations from './components/KdkCourtOperations';
 import KdkOverallScheduleBoard from './components/KdkOverallScheduleBoard';
+import TournamentBracketManager from './components/TournamentBracketManager';
 import AppBackExitOverlay from './components/AppBackExitOverlay';
 import BirthDateSelector from './components/BirthDateSelector';
 import WinRateMascot from './components/WinRateMascot';
@@ -47,7 +48,8 @@ export interface TournamentRecord {
   id: string;
   name: string;
   date: string; // 진행날짜 자동 생성 (YYYY-MM-DD)
-  format: 'kdk' | 'tournament'; // 대회 진행 방식: KDK 순환 or 예선/본선 토너먼트
+  format: 'kdk' | 'tournament'; // 대회 진행 방식: KDK 순환 or 토너먼트
+  matchDiscipline?: 'DOUBLES' | 'SINGLES'; // 토너먼트 경기 종목: 복식(기본) vs 단식
   courtCount: number;
   minGamesPerPlayer?: number;
   status: 'in_progress' | 'completed';
@@ -4530,23 +4532,23 @@ export default function TennisApp() {
             )}
 
             {/* ---------------------------------------------------- */}
-            {/* [탭 3]: 예선전 & 본선 토너먼트 진행 전용 화면 (토너먼트 방식 대회 선택 시에만 노출) */}
+            {/* [탭 3]: 토너먼트 전용 대진표 & 라운드 진행 화면 (토너먼트 방식 대회 선택 시에만 노출) */}
             {/* ---------------------------------------------------- */}
-            {activeTab === 'tournament' && currentTournament.format === 'tournament' && (
+            {activeTab === 'tournament' && currentTournament?.format === 'tournament' && (
               <div className="space-y-4">
-                <div className="flex justify-between items-center bg-gradient-to-r from-amber-950 via-slate-900 to-slate-900 p-3 rounded-2xl border border-amber-500/30 shadow-md">
-                  <div>
-                    <h3 className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-                      <span>🏆</span> 정규 대회 토너먼트
-                    </h3>
-                    <p className="text-[10px] text-slate-400">
-                      {currentTournament.name} ({currentTournament.date})
-                    </p>
-                  </div>
-                  <span className="px-2.5 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-xl text-[10px] font-black">
-                    예선/본선 토너먼트
-                  </span>
-                </div>
+                <TournamentBracketManager
+                  tournamentId={currentTournament.id}
+                  tournamentName={`${currentTournament.name} (${currentTournament.date})`}
+                  matchDiscipline={currentTournament.matchDiscipline || 'DOUBLES'}
+                  participants={approvedPlayers.map((p) => ({
+                    id: p.id,
+                    name: p.name,
+                    grade: p.grade,
+                    age: p.age,
+                  }))}
+                  isAdmin={isAdmin}
+                  isLocked={isTournamentLocked}
+                />
 
                 {/* 예선전 / 본선 토너먼트 서브 탭 버튼 2개 */}
                 <div className="flex bg-slate-900 p-1.5 rounded-2xl border border-slate-800 text-xs font-bold gap-1">
@@ -4796,15 +4798,12 @@ export default function TennisApp() {
             {/* ---------------------------------------------------- */}
             {activeTab === 'mypage' && (
               <div className="space-y-4">
-                <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-amber-500 via-orange-600 to-amber-700 p-3.5 sm:p-4 text-slate-950 shadow-xl">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    {/* 좌측: 이름 + 배지 + 간결한 정보 */}
-                    <div className="space-y-1.5 min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-950/20 text-slate-950">
-                          SUN TENNIS VIP
-                        </span>
-                        <h2 className="text-base sm:text-lg font-black text-slate-950 flex items-center gap-1 truncate">
+                <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-amber-500 via-orange-600 to-amber-700 p-3 sm:p-4 text-slate-950 shadow-xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    {/* 좌측: 이름(강조) + 내 정보 수정 + 메타 배지 콤팩트 정렬 */}
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h2 className="text-lg sm:text-xl font-black tracking-tight text-slate-950 flex items-center gap-1 truncate leading-tight">
                           <span>{isAdmin ? '👑' : '☀️'}</span> {currentUser.name} {isAdmin ? '관리자님' : '회원님'}
                         </h2>
                         <button
@@ -4819,26 +4818,26 @@ export default function TennisApp() {
                               setIsEditingMyProfile(false);
                             }
                           }}
-                          className="px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-black bg-slate-950/90 hover:bg-slate-900 text-amber-300 border border-slate-800 shadow-xs cursor-pointer transition shrink-0 ml-auto sm:ml-0"
+                          className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-slate-950/90 hover:bg-slate-900 text-amber-300 border border-slate-800 shadow-xs cursor-pointer transition shrink-0 ml-auto sm:ml-0"
                         >
                           {isEditingMyProfile ? '✕ 닫기' : '✏️ 내 정보 수정'}
                         </button>
                       </div>
 
-                      {/* 배지 한 줄 정렬: 부수, 권한/성별, 만 나이, 생년월일 */}
-                      <div className="flex gap-1.5 items-center flex-wrap">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-slate-950 text-amber-300 shadow-xs whitespace-nowrap shrink-0">
+                      {/* 배지 한 줄 콤팩트 정렬: 부수, 권한/성별, 만 나이, 생년월일 */}
+                      <div className="flex gap-1 items-center flex-wrap">
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-slate-950 text-amber-300 shadow-xs whitespace-nowrap shrink-0">
                           {currentUser.grade}
                         </span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-white/40 text-slate-950 whitespace-nowrap shrink-0">
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white/40 text-slate-950 whitespace-nowrap shrink-0">
                           {isAdmin ? '관리자' : '정회원'} ({currentUser.gender === 'F' ? '여' : '남'})
                         </span>
                         {formatManAgeLabel(currentUser.birthDate, currentUser.age) ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-slate-950/85 text-emerald-300 shadow-xs whitespace-nowrap shrink-0">
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-slate-950/85 text-emerald-300 shadow-xs whitespace-nowrap shrink-0">
                             🎂 {formatManAgeLabel(currentUser.birthDate, currentUser.age)}
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-950/50 text-amber-200 whitespace-nowrap shrink-0">
+                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-950/50 text-amber-200 whitespace-nowrap shrink-0">
                             생일 미입력
                           </span>
                         )}
@@ -4850,25 +4849,27 @@ export default function TennisApp() {
                       </div>
                     </div>
 
-                    {/* 우측: 누적 랭킹 & 승률 볼륨감 있게 정렬 */}
-                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 border-slate-950/15 pt-2 sm:pt-0 shrink-0 min-w-0">
-                      <div className="flex items-baseline gap-1.5 sm:gap-1">
+                    {/* 우측: 누적 랭킹 & 승률 굵고 큼직하게 강조 */}
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 border-slate-950/15 pt-1.5 sm:pt-0 shrink-0 min-w-0 gap-1">
+                      <div className="flex items-baseline gap-1">
                         <span className="text-[10px] font-extrabold text-slate-950/70 sm:hidden">누적</span>
-                        <span className="text-lg sm:text-xl font-black text-slate-950 whitespace-nowrap">TOP {currentUserRank}위 🏆</span>
+                        <span className="text-xl sm:text-2xl font-black tracking-tight text-slate-950 whitespace-nowrap leading-none">
+                          TOP {currentUserRank}위 🏆
+                        </span>
                       </div>
-                      <div className="sm:mt-1.5 flex items-baseline justify-end gap-1.5 text-right">
-                        <span className="text-base sm:text-lg font-extrabold tracking-tight text-slate-950 whitespace-nowrap">
+                      <div className="flex items-baseline justify-end gap-1.5 text-right">
+                        <span className="text-lg sm:text-xl font-black tracking-tight text-slate-950 whitespace-nowrap leading-none">
                           승률 {currentUserCumulative?.winRateStr || '0.0'}%
                         </span>
-                        <span className="text-xs sm:text-sm font-extrabold text-slate-950/85 bg-slate-950/10 px-2 py-0.5 rounded-lg whitespace-nowrap">
+                        <span className="text-[11px] sm:text-xs font-black text-slate-950/90 bg-slate-950/15 px-1.5 py-0.5 rounded-md whitespace-nowrap">
                           {currentUserCumulative?.totalWins || 0}승 {currentUserCumulative?.totalLosses || 0}패
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* 승률 구간별 테니스 마스코트 SVG & 칭호·멘트 */}
-                  <div className="mt-2.5 pt-2.5 border-t border-slate-950/15 flex items-center justify-between gap-2">
+                  {/* 승률 구간별 테니스 마스코트 SVG & 칭호·멘트 (콤팩트 여백) */}
+                  <div className="mt-2 pt-2 border-t border-slate-950/15 flex items-center justify-between gap-2">
                     <WinRateMascot
                       winRate={parseFloat(currentUserCumulative?.winRateStr || '0') || 0}
                       totalMatches={(currentUserCumulative?.totalWins || 0) + (currentUserCumulative?.totalLosses || 0)}

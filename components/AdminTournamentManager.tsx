@@ -47,6 +47,7 @@ export interface TournamentConfig {
   id: string;
   title: string;
   mode: 'TOURNAMENT' | 'KDK';
+  matchDiscipline?: 'DOUBLES' | 'SINGLES';
   assignmentType: 'AUTO' | 'MANUAL';
   courtsCount: number;
   selectedCourts: number[];
@@ -142,6 +143,9 @@ export default function AdminTournamentManager({
   const [kdkRoundsCount, setKdkRoundsCount] = useState<number>(4);
   const [assignmentType, setAssignmentType] = useState<'AUTO' | 'MANUAL'>(
     activeTournament?.assignmentType || 'AUTO'
+  );
+  const [matchDiscipline, setMatchDiscipline] = useState<'DOUBLES' | 'SINGLES'>(
+    activeTournament?.matchDiscipline || 'DOUBLES'
   );
   const [autoBalanceOption, setAutoBalanceOption] = useState<'BALANCE' | 'RANDOM'>('BALANCE');
 
@@ -1378,6 +1382,7 @@ export default function AdminTournamentManager({
       id: activeTournament?.id || `tour_${Date.now()}`,
       title: tournamentTitle.trim(),
       mode: tournamentMode,
+      matchDiscipline: tournamentMode === 'TOURNAMENT' ? matchDiscipline : 'DOUBLES',
       assignmentType,
       courtsCount: selectedCourts.length,
       selectedCourts,
@@ -1615,6 +1620,44 @@ export default function AdminTournamentManager({
               </p>
             </button>
           </div>
+
+          {/* 토너먼트 방식 선택 시: 경기 종목 선택 (복식 2vs2 기본 / 단식 1vs1) */}
+          {tournamentMode === 'TOURNAMENT' && (
+            <div className="mt-3.5 bg-slate-950/90 border border-amber-500/30 rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                  <span>🎾</span> 토너먼트 경기 종목 선택
+                </span>
+                <span className="text-[10px] text-amber-200 font-bold bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20">
+                  선택: {matchDiscipline === 'SINGLES' ? '단식 (1인 vs 1인)' : '복식 (2인 1팀 vs 2인 1팀)'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMatchDiscipline('DOUBLES')}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer text-center ${
+                    matchDiscipline === 'DOUBLES'
+                      ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md'
+                      : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-400/50'
+                  }`}
+                >
+                  👥 복식 (2인 1팀 vs 2인 1팀)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMatchDiscipline('SINGLES')}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer text-center ${
+                    matchDiscipline === 'SINGLES'
+                      ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md'
+                      : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-400/50'
+                  }`}
+                >
+                  👤 단식 (1인 vs 1인)
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* KDK 방식 선택 시: 인당 게임 수 선택 (최소 2게임 ~ 최대 6게임) */}
           {tournamentMode === 'KDK' && (
