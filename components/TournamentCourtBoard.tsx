@@ -65,6 +65,8 @@ export default function TournamentCourtBoard({
     } catch {}
     return {};
   });
+  // 빈 코트/완료 코트에서 관리자가 수동으로 고른 다음 경기 선택 임시 상태
+  const [pendingSelections, setPendingSelections] = useState<Record<number, string>>({});
 
   const loadBracketState = () => {
     try {
@@ -441,20 +443,20 @@ export default function TournamentCourtBoard({
               </div>
 
               {item ? (
-                <div className="bg-slate-950/85 border border-slate-800/90 rounded-xl p-2.5 sm:p-3 space-y-2">
-                  {/* 1단: 좌측 팀 이름 vs 우측 팀 이름 (콤팩트 높이 & 가로·세로 정렬) */}
+                <div className="bg-slate-950/85 border border-slate-800/90 rounded-xl p-2 space-y-1.5">
+                  {/* 1단: 좌측 팀 이름 vs 우측 팀 이름 (슬림 높이 & 가로·세로 정렬) */}
                   <div className="grid grid-cols-2 gap-2 items-stretch min-w-0">
-                    <div className="min-w-0 min-h-0 bg-slate-900/90 py-2 px-2.5 rounded-xl border border-amber-500/30 flex items-center justify-center text-center">
+                    <div className="min-w-0 min-h-0 bg-slate-900/90 py-1.5 px-2.5 rounded-lg border border-amber-500/30 flex items-center justify-center text-center">
                       <span
-                        className="block text-xs sm:text-sm font-bold text-slate-100 break-keep leading-snug"
+                        className="block text-xs sm:text-sm font-bold text-slate-100 break-keep leading-snug line-clamp-2"
                         title={item.teamALabel}
                       >
                         {item.teamALabel}
                       </span>
                     </div>
-                    <div className="min-w-0 min-h-0 bg-slate-900/90 py-2 px-2.5 rounded-xl border border-emerald-500/30 flex items-center justify-center text-center">
+                    <div className="min-w-0 min-h-0 bg-slate-900/90 py-1.5 px-2.5 rounded-lg border border-emerald-500/30 flex items-center justify-center text-center">
                       <span
-                        className="block text-xs sm:text-sm font-bold text-slate-100 break-keep leading-snug"
+                        className="block text-xs sm:text-sm font-bold text-slate-100 break-keep leading-snug line-clamp-2"
                         title={item.teamBLabel}
                       >
                         {item.teamBLabel}
@@ -463,27 +465,27 @@ export default function TournamentCourtBoard({
                   </div>
 
                   {/* 2단: 좌측 점수 조작부 : 우측 점수 조작부 (위쪽 팀 컬럼과 수직선상 정렬) */}
-                  <div className="flex items-center justify-between gap-2 py-1.5 px-2.5 bg-slate-900 rounded-xl border border-slate-700/80 shadow-inner">
+                  <div className="flex items-center justify-between gap-2 py-1.5 px-2.5 bg-slate-900 rounded-lg border border-slate-700/80 shadow-inner">
                     {/* 좌측 팀 점수 그룹 */}
-                    <div className="flex-1 flex items-center justify-center gap-2">
+                    <div className="flex-1 flex items-center justify-center gap-1.5">
                       {isAdmin && !isLocked && (
                         <button
                           type="button"
                           onClick={() => handleAdjustScore(item, 'A', -1)}
-                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-base sm:text-lg font-bold flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
+                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-slate-800 hover:bg-slate-700 text-white text-sm sm:text-base font-bold flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
                           title="좌측 팀 점수 1 감소"
                         >
                           -
                         </button>
                       )}
-                      <span className="w-7 text-center text-lg sm:text-xl font-extrabold font-mono tabular-nums text-amber-300 select-none shrink-0">
+                      <span className="min-w-[1.75rem] text-center text-base sm:text-lg font-extrabold font-mono tabular-nums text-amber-300 select-none shrink-0">
                         {item.scoreA}
                       </span>
                       {isAdmin && !isLocked && (
                         <button
                           type="button"
                           onClick={() => handleAdjustScore(item, 'A', 1)}
-                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-base sm:text-lg font-bold flex items-center justify-center cursor-pointer border border-amber-300 shrink-0 active:scale-95 transition"
+                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm sm:text-base font-bold flex items-center justify-center cursor-pointer border border-amber-300 shrink-0 active:scale-95 transition"
                           title="좌측 팀 점수 1 증가"
                         >
                           +
@@ -492,30 +494,30 @@ export default function TournamentCourtBoard({
                     </div>
 
                     {/* 중앙 구분자 */}
-                    <span className="text-lg sm:text-xl font-black text-slate-400 px-1 shrink-0 select-none">
+                    <span className="text-base sm:text-lg font-black text-slate-400 px-0.5 shrink-0 select-none">
                       :
                     </span>
 
                     {/* 우측 팀 점수 그룹 */}
-                    <div className="flex-1 flex items-center justify-center gap-2">
+                    <div className="flex-1 flex items-center justify-center gap-1.5">
                       {isAdmin && !isLocked && (
                         <button
                           type="button"
                           onClick={() => handleAdjustScore(item, 'B', -1)}
-                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-base sm:text-lg font-bold flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
+                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-slate-800 hover:bg-slate-700 text-white text-sm sm:text-base font-bold flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
                           title="우측 팀 점수 1 감소"
                         >
                           -
                         </button>
                       )}
-                      <span className="w-7 text-center text-lg sm:text-xl font-extrabold font-mono tabular-nums text-emerald-300 select-none shrink-0">
+                      <span className="min-w-[1.75rem] text-center text-base sm:text-lg font-extrabold font-mono tabular-nums text-emerald-300 select-none shrink-0">
                         {item.scoreB}
                       </span>
                       {isAdmin && !isLocked && (
                         <button
                           type="button"
                           onClick={() => handleAdjustScore(item, 'B', 1)}
-                          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-base sm:text-lg font-bold flex items-center justify-center cursor-pointer border border-emerald-300 shrink-0 active:scale-95 transition"
+                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm sm:text-base font-bold flex items-center justify-center cursor-pointer border border-emerald-300 shrink-0 active:scale-95 transition"
                           title="우측 팀 점수 1 증가"
                         >
                           +
@@ -525,55 +527,86 @@ export default function TournamentCourtBoard({
                   </div>
                 </div>
               ) : (
-                <div className="bg-slate-950/70 border border-dashed border-slate-800 rounded-xl p-3.5 text-center space-y-2">
+                <div className="bg-slate-950/70 border border-dashed border-slate-800 rounded-xl p-2.5 text-center space-y-1.5">
                   <p className="text-xs text-slate-400 font-bold">
                     {waitingMatches.length === 0
                       ? stage === 'QUALIFYING'
                         ? '배정 가능한 대기 예선 경기 없음'
                         : '배정 가능한 대기 경기 없음'
-                      : '현재 배정된 경기가 없습니다'}
+                      : '현재 배정된 경기가 없습니다. 아래에서 다음 경기를 선택해 배정하세요.'}
                   </p>
-                  {isAdmin && !isLocked && waitingMatches.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => handleAssignMatchToCourt(courtNum, waitingMatches[0].key)}
-                      className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 text-xs font-black cursor-pointer transition"
-                    >
-                      ⚡ 다음 대기 경기 자동 배정
-                    </button>
-                  )}
                 </div>
               )}
 
-              {/* 관리자 전용: 와이드 경기 선택 드롭다운 (타 코트 배정 경기 중복 선택 방지) */}
+              {/* 관리자 전용: 빈 코트 / 완료 후 수동 경기 지정 드롭다운 + [경기 배정 및 시작] 버튼 */}
               {isAdmin && !isLocked && allReadyMatches.length > 0 && (() => {
-                const assignedOnOtherCourts = new Set<string>();
+                const busyMatchToCourt: Record<string, number> = {};
                 for (let c = 1; c <= courtCount; c++) {
                   if (c !== courtNum && courtAssignments[c]) {
-                    assignedOnOtherCourts.add(courtAssignments[c]);
+                    const mItem = matchByKey.get(courtAssignments[c]);
+                    if (mItem && !mItem.completed) {
+                      busyMatchToCourt[courtAssignments[c]] = c;
+                    }
                   }
                 }
                 const selectableMatches = allReadyMatches.filter(
-                  (m) => m.key === assignedKey || (!m.completed && !assignedOnOtherCourts.has(m.key))
+                  (m) => m.key === assignedKey || !m.completed
                 );
+                const selectedPendingKey = pendingSelections[courtNum] || '';
+                const isNeedsManualAssign = !item || item.completed;
+
                 return (
-                  <div className="w-full pt-0.5">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 pt-0.5">
                     <select
-                      value={assignedKey || ''}
-                      onChange={(e) => handleAssignMatchToCourt(courtNum, e.target.value)}
-                      className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded-lg py-2.5 px-3 text-xs sm:text-sm font-bold text-slate-200 truncate focus:outline-none focus:border-amber-400"
+                      value={isNeedsManualAssign ? selectedPendingKey : (assignedKey || '')}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (isNeedsManualAssign) {
+                          setPendingSelections((prev) => ({ ...prev, [courtNum]: val }));
+                        } else {
+                          handleAssignMatchToCourt(courtNum, val);
+                        }
+                      }}
+                      className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg py-1.5 px-2.5 text-xs font-bold text-slate-200 truncate focus:outline-none focus:border-amber-400"
                     >
                       <option value="">
                         {selectableMatches.length > 0
-                          ? '-- 배정할 예선/본선 경기 선택 --'
+                          ? '-- 다음 진행할 예선/본선 경기 선택 --'
                           : '-- 배정 가능한 대기 경기 없음 --'}
                       </option>
-                      {selectableMatches.map((m) => (
-                        <option key={m.key} value={m.key}>
-                          [{m.completed ? '종료' : '대기'}] {m.stageLabel} ({m.teamALabel} vs {m.teamBLabel})
-                        </option>
-                      ))}
+                      {selectableMatches.map((m) => {
+                        const busyCourt = busyMatchToCourt[m.key];
+                        const isBusy = Boolean(busyCourt);
+                        return (
+                          <option key={m.key} value={m.key} disabled={isBusy}>
+                            {isBusy
+                              ? `[${busyCourt}번 코트 진행중]`
+                              : m.completed
+                              ? '[완료]'
+                              : '[대기]'}{' '}
+                            {m.stageLabel} ({m.teamALabel} vs {m.teamBLabel})
+                          </option>
+                        );
+                      })}
                     </select>
+                    {isNeedsManualAssign && (
+                      <button
+                        type="button"
+                        disabled={!selectedPendingKey}
+                        onClick={() => {
+                          if (!selectedPendingKey) return;
+                          handleAssignMatchToCourt(courtNum, selectedPendingKey);
+                          setPendingSelections((prev) => ({ ...prev, [courtNum]: '' }));
+                        }}
+                        className={`h-8 px-3 rounded-lg text-xs font-black whitespace-nowrap shrink-0 transition ${
+                          selectedPendingKey
+                            ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 cursor-pointer shadow-sm active:scale-95'
+                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
+                        }`}
+                      >
+                        경기 배정 및 시작
+                      </button>
+                    )}
                   </div>
                 );
               })()}
