@@ -50,6 +50,8 @@ export interface TournamentRecord {
   date: string; // 진행날짜 자동 생성 (YYYY-MM-DD)
   format: 'kdk' | 'tournament'; // 대회 진행 방식: KDK 순환 or 토너먼트
   matchDiscipline?: 'DOUBLES' | 'SINGLES'; // 토너먼트 경기 종목: 복식(기본) vs 단식
+  useGroupQualifying?: boolean; // 본선 전 그룹별 예선전 사용 여부
+  qualifyingAdvanceCount?: 1 | 2 | 'ALL'; // 그룹별 본선 진출 팀 수 (1팀/2팀/전체)
   courtCount: number;
   minGamesPerPlayer?: number;
   status: 'in_progress' | 'completed';
@@ -4540,6 +4542,8 @@ export default function TennisApp() {
                   tournamentId={currentTournament.id}
                   tournamentName={`${currentTournament.name} (${currentTournament.date})`}
                   matchDiscipline={currentTournament.matchDiscipline || 'DOUBLES'}
+                  useGroupQualifying={currentTournament.useGroupQualifying !== false}
+                  qualifyingAdvanceCount={currentTournament.qualifyingAdvanceCount || 2}
                   participants={approvedPlayers.map((p) => ({
                     id: p.id,
                     name: p.name,
@@ -4871,9 +4875,10 @@ export default function TennisApp() {
                           );
                           return (
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-black border whitespace-nowrap shrink-0 shadow-xs ${tierInfo.titleBadgeClass}`}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border whitespace-nowrap shrink-0 ${tierInfo.titleBadgeClass}`}
                             >
-                              {tierInfo.titleBadge}
+                              <span className={`tracking-tighter leading-none ${tierInfo.starColorClass}`}>{tierInfo.stars}</span>
+                              <span>{tierInfo.titleBadge}</span>
                             </span>
                           );
                         })()}

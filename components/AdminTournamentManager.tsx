@@ -48,6 +48,8 @@ export interface TournamentConfig {
   title: string;
   mode: 'TOURNAMENT' | 'KDK';
   matchDiscipline?: 'DOUBLES' | 'SINGLES';
+  useGroupQualifying?: boolean;
+  qualifyingAdvanceCount?: 1 | 2 | 'ALL';
   assignmentType: 'AUTO' | 'MANUAL';
   courtsCount: number;
   selectedCourts: number[];
@@ -146,6 +148,12 @@ export default function AdminTournamentManager({
   );
   const [matchDiscipline, setMatchDiscipline] = useState<'DOUBLES' | 'SINGLES'>(
     activeTournament?.matchDiscipline || 'DOUBLES'
+  );
+  const [useGroupQualifying, setUseGroupQualifying] = useState<boolean>(
+    activeTournament?.useGroupQualifying !== undefined ? activeTournament.useGroupQualifying : true
+  );
+  const [qualifyingAdvanceCount, setQualifyingAdvanceCount] = useState<1 | 2 | 'ALL'>(
+    activeTournament?.qualifyingAdvanceCount || 2
   );
   const [autoBalanceOption, setAutoBalanceOption] = useState<'BALANCE' | 'RANDOM'>('BALANCE');
 
@@ -1383,6 +1391,8 @@ export default function AdminTournamentManager({
       title: tournamentTitle.trim(),
       mode: tournamentMode,
       matchDiscipline: tournamentMode === 'TOURNAMENT' ? matchDiscipline : 'DOUBLES',
+      useGroupQualifying: tournamentMode === 'TOURNAMENT' ? useGroupQualifying : false,
+      qualifyingAdvanceCount: tournamentMode === 'TOURNAMENT' ? qualifyingAdvanceCount : 2,
       assignmentType,
       courtsCount: selectedCourts.length,
       selectedCourts,
@@ -1655,6 +1665,67 @@ export default function AdminTournamentManager({
                 >
                   👤 단식 (1인 vs 1인)
                 </button>
+              </div>
+
+              {/* 본선 전 그룹별 예선전 및 본선 진출 옵션 */}
+              <div className="pt-2.5 border-t border-slate-800 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
+                    <span>📋</span> 본선 전 그룹별 예선전 운영
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setUseGroupQualifying(true)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition cursor-pointer ${
+                        useGroupQualifying
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                          : 'bg-slate-900 text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      예선전 진행
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUseGroupQualifying(false)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition cursor-pointer ${
+                        !useGroupQualifying
+                          ? 'bg-amber-400 text-slate-950 border-amber-300'
+                          : 'bg-slate-900 text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      바로 본선 시작
+                    </button>
+                  </div>
+                </div>
+
+                {useGroupQualifying && (
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] text-slate-400">
+                      그룹별 예선전(팀당 1게임 · ① 승자승 ➔ ② 득실 ➔ ③ 연장자) 후 본선 진출 팀 수를 선택하세요.
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {([
+                        { val: 1 as const, label: '그룹별 1팀 진출' },
+                        { val: 2 as const, label: '그룹별 2팀 진출' },
+                        { val: 'ALL' as const, label: '전체 진출 (시드배정)' },
+                      ]).map((opt) => (
+                        <button
+                          key={String(opt.val)}
+                          type="button"
+                          onClick={() => setQualifyingAdvanceCount(opt.val)}
+                          className={`py-2 px-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
+                            qualifyingAdvanceCount === opt.val
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400'
+                              : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
