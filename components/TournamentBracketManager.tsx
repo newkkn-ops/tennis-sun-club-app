@@ -1276,54 +1276,45 @@ export default function TournamentBracketManager({
                     const tB = group.teams.find((t) => t.id === activeMatchInGroup.teamBId);
                     return (
                       <div className="bg-slate-900 border border-amber-400/50 rounded-2xl p-3.5 space-y-3 shadow-lg">
-                        {/* 상단 헤더: 경기 번호 + 전체 맞대결 팀명 표시 + 닫기 */}
-                        <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-2">
-                          <div className="space-y-1 min-w-0 flex-1">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[11px] font-black">
-                              경기 #{activeMatchInGroup.matchNumber} 점수 입력
-                            </span>
-                            <p className="text-xs sm:text-sm font-bold text-slate-200 break-keep leading-snug">
-                              <span className="text-emerald-300">{tA?.label || '팀 A'}</span>
-                              <span className="text-slate-500 mx-1.5 font-black">VS</span>
-                              <span className="text-amber-300">{tB?.label || '팀 B'}</span>
-                            </p>
-                          </div>
+                        {/* 상단 헤더: 경기 번호 + 닫기 */}
+                        <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-300 border border-amber-400/40 text-xs font-black">
+                            경기 #{activeMatchInGroup.matchNumber} 점수 입력
+                          </span>
                           <button
                             type="button"
                             onClick={() => setActiveMatrixEdit(null)}
-                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold shrink-0 cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold shrink-0 cursor-pointer"
                           >
                             ✕ 닫기
                           </button>
                         </div>
 
-                        {/* 중단: 좌우 대칭 2단 팀/스코어 스테퍼 카드 */}
+                        {/* 중단: 좌우 대칭 2단 카드 (각 카드 내부: 이름 윗줄 + 점수 스테퍼 아랫줄) */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           {/* 팀 A 카드 */}
-                          <div className="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2 min-w-0">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {tA?.seed && (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black shrink-0">
-                                    S{tA.seed}
-                                  </span>
-                                )}
-                                <span className="text-xs sm:text-sm font-black text-emerald-300 break-keep leading-tight">
-                                  {tA?.label || '팀 A'}
+                          <div className="bg-slate-950/90 border border-emerald-500/35 rounded-xl p-3 flex flex-col gap-2.5 min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                              {tA?.seed && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black shrink-0">
+                                  S{tA.seed}
                                 </span>
-                              </div>
+                              )}
+                              <span className="text-xs sm:text-sm font-bold text-emerald-300 break-keep leading-snug">
+                                {tA?.label || '팀 A'}
+                              </span>
                             </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5">
                               <button
                                 type="button"
                                 onClick={() =>
                                   handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'A', -1)
                                 }
-                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition"
+                                className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition shrink-0"
                               >
                                 -
                               </button>
-                              <span className="w-7 text-center font-mono text-lg font-black text-white select-none">
+                              <span className="text-lg sm:text-xl font-extrabold font-mono tabular-nums text-white text-center select-none flex-1">
                                 {activeMatchInGroup.scoreA}
                               </span>
                               <button
@@ -1331,7 +1322,7 @@ export default function TournamentBracketManager({
                                 onClick={() =>
                                   handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'A', 1)
                                 }
-                                className="w-8 h-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition"
+                                className="w-9 h-9 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition shrink-0"
                               >
                                 +
                               </button>
@@ -1339,30 +1330,28 @@ export default function TournamentBracketManager({
                           </div>
 
                           {/* 팀 B 카드 */}
-                          <div className="bg-slate-950/90 border border-amber-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2 min-w-0">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {tB?.seed && (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black shrink-0">
-                                    S{tB.seed}
-                                  </span>
-                                )}
-                                <span className="text-xs sm:text-sm font-black text-amber-300 break-keep leading-tight">
-                                  {tB?.label || '팀 B'}
+                          <div className="bg-slate-950/90 border border-amber-500/35 rounded-xl p-3 flex flex-col gap-2.5 min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                              {tB?.seed && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black shrink-0">
+                                  S{tB.seed}
                                 </span>
-                              </div>
+                              )}
+                              <span className="text-xs sm:text-sm font-bold text-amber-300 break-keep leading-snug">
+                                {tB?.label || '팀 B'}
+                              </span>
                             </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5">
                               <button
                                 type="button"
                                 onClick={() =>
                                   handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'B', -1)
                                 }
-                                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition"
+                                className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition shrink-0"
                               >
                                 -
                               </button>
-                              <span className="w-7 text-center font-mono text-lg font-black text-white select-none">
+                              <span className="text-lg sm:text-xl font-extrabold font-mono tabular-nums text-white text-center select-none flex-1">
                                 {activeMatchInGroup.scoreB}
                               </span>
                               <button
@@ -1370,7 +1359,7 @@ export default function TournamentBracketManager({
                                 onClick={() =>
                                   handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'B', 1)
                                 }
-                                className="w-8 h-8 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition"
+                                className="w-9 h-9 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer active:scale-95 transition shrink-0"
                               >
                                 +
                               </button>
