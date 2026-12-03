@@ -18,20 +18,27 @@ export interface BracketTeam {
   isBye?: boolean;
 }
 
-export interface QualifyingMatch {
+export interface GroupMatrixMatch {
   id: string;
-  groupName: string; // 'A조', 'B조'...
-  teamA: BracketTeam;
-  teamB: BracketTeam;
+  matchNumber: number; // 1, 2, 3, 4, 5, 6...
+  teamAId: string;
+  teamBId: string;
   scoreA: number;
   scoreB: number;
   completed: boolean;
 }
 
+export interface QualifyingGroupBox {
+  groupId: string;
+  groupName: string; // '1조', '2조', '3조'...
+  teams: BracketTeam[];
+  matches: GroupMatrixMatch[];
+}
+
 export interface BracketMatch {
   id: string;
-  roundIndex: number; // 0 = 1라운드, 1 = 다음 라운드, ... last = 결승
-  matchIndex: number; // 해당 라운드 내 경기 순서 (0, 1, 2...)
+  roundIndex: number;
+  matchIndex: number;
   teamA: BracketTeam | null;
   teamB: BracketTeam | null;
   scoreA: number;
@@ -46,12 +53,13 @@ interface TournamentBracketManagerProps {
   matchDiscipline?: 'DOUBLES' | 'SINGLES';
   useGroupQualifying?: boolean;
   qualifyingAdvanceCount?: 1 | 2 | 'ALL';
+  qualifyingAssignMode?: 'SNAKE_AUTO' | 'MANUAL_GROUP';
   participants?: BracketParticipant[];
   isAdmin: boolean;
   isLocked?: boolean;
 }
 
-const BRACKET_STORAGE_PREFIX = 'sun_tennis_tournament_bracket_v2_';
+const BRACKET_STORAGE_PREFIX = 'sun_tennis_tournament_bracket_v3_';
 
 function getRoundLabel(roundIndex: number, totalRounds: number): string {
   const remaining = totalRounds - roundIndex;
@@ -67,7 +75,6 @@ function getRoundLabel(roundIndex: number, totalRounds: number): string {
 
 /**
  * 표준 토너먼트 시드 이격 배치 순서 (1번·2번 시드 최상/최하단, 3·4번 반대 사분면 분산)
- * size: 4, 8, 16, 32, 64, 128
  */
 function getStandardSeedOrder(size: number): number[] {
   let order = [1, 2];
@@ -147,33 +154,143 @@ function buildTeamsFromParticipants(
 }
 
 /**
- * 팀 목록으로 그룹별 예선전 생성 (팀당 1게임 기준)
+ * 조 내 모든 팀 간 크로스 매치(풀리그) 생성
  */
-function buildQualifyingMatches(teams: BracketTeam[]): QualifyingMatch[] {
-  const matches: QualifyingMatch[] = [];
-  const groupLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
-  for (let i = 0; i < teams.length; i += 2) {
-    const groupIdx = Math.floor(i / 2);
-    const groupName = `${groupLetters[groupIdx] || `${groupIdx + 1}`}조`;
-    const teamA = teams[i];
-    const teamB = teams[i + 1] || {
-      id: `q-bye-${i}`,
-      label: '부전승 (BYE)',
-      players: [],
-      isBye: true,
-      ageMetric: 0,
-    };
-    matches.push({
-      id: `Q-${groupIdx}-${i}`,
-      groupName,
-      teamA,
-      teamB,
-      scoreA: teamB.isBye ? 6 : 0,
-      scoreB: 0,
-      completed: Boolean(teamB.isBye),
-    });
+function buildGroupMatches(groupId: string, teams: BracketTeam[]): GroupMatrixMatch[] {
+  const matches: GroupMatrixMatch[] = [];
+  let num = 0;
+  for (let i = 0; i < teams.length; i++) {
+    for (let j = i + 1; j < teams.length; j++) {
+      num += 1;
+      matches.push({
+        id: `${groupId}-M${num}`,
+        matchNumber: num,
+        teamAId: teams[i].id,
+        teamBId: teams[j].id,
+        scoreA: 0,
+        scoreB: 0,
+        completed: false,
+      });
+    }
   }
   return matches;
+}
+
+/**
+ * 시드별 실력균등 스네이크 방식 예선 조 편성
+ * 시드 1 -> 1조, 시드 2 -> 2조, ..., 다음 라운드는 역순으로 분산 배치
+ */
+function buildSnakeQualifyingGroups(teams: BracketTeam[]): QualifyingGroupBox[] {
+  const groupCount = teams.length <= 5 ? 1 : Math.max(2, Math.round(teams.length / 4));
+  const buckets: BracketTeam[][] = Array.from({ length: groupCount }, () => []);
+
+  const ordered = [...teams].sort((a, b) => (a.seed ?? 9999) - (b.seed ?? 9999));
+  ordered.forEach((team, idx) => {
+    const round = Math.floor(idx / groupCount);
+    const pos = idx % groupCount;
+    const targetGroupIdx = round % 2 === 0 ? pos : groupCount - 1 - pos;
+    buckets[targetGroupIdx].push(team);
+  });
+
+  return buckets.map((groupTeams, idx) => {
+    const groupId = `group-${idx + 1}`;
+    return {
+      groupId,
+      groupName: `${idx + 1}조`,
+      teams: groupTeams,
+      matches: buildGroupMatches(groupId, groupTeams),
+    };
+  });
+}
+
+/**
+ * 조별 예선 순위 계산 (4단계 공식 기준):
+ * ① 다승(승수) -> ② 승자승(2팀 동률 시 맞대결 승자) -> ③ 득실차(동률 시 다득점) -> ④ 연장자순(만 나이)
+ */
+interface GroupTeamStanding {
+  team: BracketTeam;
+  wins: number;
+  losses: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  pointDiff: number;
+  rank: number;
+}
+
+function computeGroupStandings(group: QualifyingGroupBox): GroupTeamStanding[] {
+  const map: Record<string, GroupTeamStanding> = {};
+  group.teams.forEach((t) => {
+    map[t.id] = {
+      team: t,
+      wins: 0,
+      losses: 0,
+      pointsFor: 0,
+      pointsAgainst: 0,
+      pointDiff: 0,
+      rank: 1,
+    };
+  });
+
+  group.matches.forEach((m) => {
+    if (!m.completed && m.scoreA === 0 && m.scoreB === 0) return;
+    const rowA = map[m.teamAId];
+    const rowB = map[m.teamBId];
+    if (!rowA || !rowB) return;
+
+    rowA.pointsFor += m.scoreA;
+    rowA.pointsAgainst += m.scoreB;
+    rowA.pointDiff = rowA.pointsFor - rowA.pointsAgainst;
+
+    rowB.pointsFor += m.scoreB;
+    rowB.pointsAgainst += m.scoreA;
+    rowB.pointDiff = rowB.pointsFor - rowB.pointsAgainst;
+
+    if (m.scoreA > m.scoreB) {
+      rowA.wins += 1;
+      rowB.losses += 1;
+    } else if (m.scoreB > m.scoreA) {
+      rowB.wins += 1;
+      rowA.losses += 1;
+    }
+  });
+
+  const rows = Object.values(map);
+
+  // 승자승 헬퍼: 두 팀의 직접 맞대결 승자 판별
+  const getHeadToHeadWinner = (idA: string, idB: string): number => {
+    const h2h = group.matches.find(
+      (m) =>
+        (m.completed || m.scoreA > 0 || m.scoreB > 0) &&
+        ((m.teamAId === idA && m.teamBId === idB) || (m.teamAId === idB && m.teamBId === idA))
+    );
+    if (!h2h || h2h.scoreA === h2h.scoreB) return 0;
+    const aWon =
+      (h2h.teamAId === idA && h2h.scoreA > h2h.scoreB) ||
+      (h2h.teamBId === idA && h2h.scoreB > h2h.scoreA);
+    return aWon ? -1 : 1;
+  };
+
+  rows.sort((a, b) => {
+    // 1) 다승(승수)
+    if (b.wins !== a.wins) return b.wins - a.wins;
+    // 2) 승자승 (맞대결 승자 우선)
+    const h2h = getHeadToHeadWinner(a.team.id, b.team.id);
+    if (h2h !== 0) return h2h;
+    // 3) 득실차 -> 다득점
+    if (b.pointDiff !== a.pointDiff) return b.pointDiff - a.pointDiff;
+    if (b.pointsFor !== a.pointsFor) return b.pointsFor - a.pointsFor;
+    // 4) 연장자순 (만 나이 높은 쪽 우선)
+    const ageA = a.team.ageMetric || 40;
+    const ageB = b.team.ageMetric || 40;
+    if (ageB !== ageA) return ageB - ageA;
+    return a.team.label.localeCompare(b.team.label, 'ko');
+  });
+
+  rows.forEach((r, idx) => {
+    r.rank = idx + 1;
+  });
+
+  return rows;
 }
 
 /**
@@ -187,13 +304,7 @@ function buildMainBracketFromTeams(teams: BracketTeam[]): BracketMatch[] {
     bracketSize *= 2;
   }
 
-  // 시드 우선 정렬 (시드 지정된 팀 먼저, 그 외 순서 유지)
-  const orderedTeams = [...validTeams].sort((a, b) => {
-    const sA = a.seed ?? 9999;
-    const sB = b.seed ?? 9999;
-    return sA - sB;
-  });
-
+  const orderedTeams = [...validTeams].sort((a, b) => (a.seed ?? 9999) - (b.seed ?? 9999));
   const seedOrder = getStandardSeedOrder(bracketSize);
   const slots: BracketTeam[] = seedOrder.map((seedPos) => {
     const team = orderedTeams[seedPos - 1];
@@ -229,32 +340,33 @@ function buildMainBracketFromTeams(teams: BracketTeam[]): BracketMatch[] {
   }
 
   // 1라운드 BYE(부전승) 자동 진출 처리
-  const round0 = matches.filter((m) => m.roundIndex === 0);
-  round0.forEach((m) => {
-    if (m.teamA && m.teamB) {
-      if (m.teamB.isBye && !m.teamA.isBye) {
-        m.completed = true;
-        m.winnerSide = 'A';
-        const nextM = matches.find(
-          (nm) => nm.roundIndex === 1 && nm.matchIndex === Math.floor(m.matchIndex / 2)
-        );
-        if (nextM) {
-          if (m.matchIndex % 2 === 0) nextM.teamA = m.teamA;
-          else nextM.teamB = m.teamA;
-        }
-      } else if (m.teamA.isBye && !m.teamB.isBye) {
-        m.completed = true;
-        m.winnerSide = 'B';
-        const nextM = matches.find(
-          (nm) => nm.roundIndex === 1 && nm.matchIndex === Math.floor(m.matchIndex / 2)
-        );
-        if (nextM) {
-          if (m.matchIndex % 2 === 0) nextM.teamA = m.teamB;
-          else nextM.teamB = m.teamB;
+  matches
+    .filter((m) => m.roundIndex === 0)
+    .forEach((m) => {
+      if (m.teamA && m.teamB) {
+        if (m.teamB.isBye && !m.teamA.isBye) {
+          m.completed = true;
+          m.winnerSide = 'A';
+          const nextM = matches.find(
+            (nm) => nm.roundIndex === 1 && nm.matchIndex === Math.floor(m.matchIndex / 2)
+          );
+          if (nextM) {
+            if (m.matchIndex % 2 === 0) nextM.teamA = m.teamA;
+            else nextM.teamB = m.teamA;
+          }
+        } else if (m.teamA.isBye && !m.teamB.isBye) {
+          m.completed = true;
+          m.winnerSide = 'B';
+          const nextM = matches.find(
+            (nm) => nm.roundIndex === 1 && nm.matchIndex === Math.floor(m.matchIndex / 2)
+          );
+          if (nextM) {
+            if (m.matchIndex % 2 === 0) nextM.teamA = m.teamB;
+            else nextM.teamB = m.teamB;
+          }
         }
       }
-    }
-  });
+    });
 
   return matches;
 }
@@ -265,6 +377,7 @@ export default function TournamentBracketManager({
   matchDiscipline = 'DOUBLES',
   useGroupQualifying = true,
   qualifyingAdvanceCount = 2,
+  qualifyingAssignMode = 'SNAKE_AUTO',
   participants = [],
   isAdmin,
   isLocked = false,
@@ -287,17 +400,17 @@ export default function TournamentBracketManager({
     return useGroupQualifying ? 'QUALIFYING' : 'MAIN';
   });
 
-  const [qualifyingMatches, setQualifyingMatches] = useState<QualifyingMatch[]>(() => {
+  const [qualifyingGroups, setQualifyingGroups] = useState<QualifyingGroupBox[]>(() => {
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed?.qualifyingMatches) && parsed.qualifyingMatches.length > 0) {
-          return parsed.qualifyingMatches;
+        if (Array.isArray(parsed?.qualifyingGroups) && parsed.qualifyingGroups.length > 0) {
+          return parsed.qualifyingGroups;
         }
       }
     } catch {}
-    return buildQualifyingMatches(initialTeams);
+    return buildSnakeQualifyingGroups(initialTeams);
   });
 
   const [matches, setMatches] = useState<BracketMatch[]>(() => {
@@ -311,9 +424,19 @@ export default function TournamentBracketManager({
     return buildMainBracketFromTeams(initialTeams);
   });
 
-  // 최상단 [전체 대진표 보기] 토글 (모바일 가독성을 위해 기본 접힘)
+  // 최상단 [전체 대진표 보기] 토글 (기본 접힘)
   const [showFullBracket, setShowFullBracket] = useState<boolean>(false);
   const [selectedRoundFilter, setSelectedRoundFilter] = useState<number | 'all'>('all');
+  // 예선 크로스 매치표에서 클릭해 점수 입력 중인 매치
+  const [activeMatrixEdit, setActiveMatrixEdit] = useState<{
+    groupId: string;
+    matchId: string;
+  } | null>(null);
+  // 수동 조/시드 편집 패널 토글
+  const [showGroupEditPanel, setShowGroupEditPanel] = useState<boolean>(
+    qualifyingAssignMode === 'MANUAL_GROUP'
+  );
+  // 본선 수동 편집 상태
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
   const [editTeamALabel, setEditTeamALabel] = useState<string>('');
   const [editTeamBLabel, setEditTeamBLabel] = useState<string>('');
@@ -324,10 +447,10 @@ export default function TournamentBracketManager({
     try {
       localStorage.setItem(
         storageKey,
-        JSON.stringify({ stage, qualifyingMatches, matches })
+        JSON.stringify({ stage, qualifyingGroups, matches })
       );
     } catch {}
-  }, [stage, qualifyingMatches, matches, storageKey]);
+  }, [stage, qualifyingGroups, matches, storageKey]);
 
   const totalRounds = useMemo(() => {
     if (matches.length === 0) return 2;
@@ -366,55 +489,102 @@ export default function TournamentBracketManager({
     return true;
   };
 
-  // 예선전 순위 산정 (① 승자승 -> ② 득실(동률 시 다득점) -> ③ 연장자)
-  const rankQualifyingPair = (qm: QualifyingMatch): [BracketTeam, BracketTeam] => {
-    if (qm.teamB.isBye) return [qm.teamA, qm.teamB];
-    if (qm.teamA.isBye) return [qm.teamB, qm.teamA];
-    // 1) 승자승 (직접 맞대결 승자) & 2) 득실차
-    if (qm.scoreA !== qm.scoreB) {
-      return qm.scoreA > qm.scoreB ? [qm.teamA, qm.teamB] : [qm.teamB, qm.teamA];
-    }
-    // 3) 연장자 우선 (만 나이 높은 쪽)
-    const ageA = qm.teamA.ageMetric || 40;
-    const ageB = qm.teamB.ageMetric || 40;
-    return ageA >= ageB ? [qm.teamA, qm.teamB] : [qm.teamB, qm.teamA];
-  };
-
-  // 예선전 스코어 조절
-  const handleQualifyingScore = (qId: string, side: 'A' | 'B', delta: number) => {
+  // 예선 크로스 매치 점수 조절 (- / +)
+  const handleMatrixScoreAdjust = (
+    groupId: string,
+    matchId: string,
+    side: 'A' | 'B',
+    delta: number
+  ) => {
     if (!ensureAdminEditable()) return;
-    setQualifyingMatches((prev) =>
-      prev.map((q) => {
-        if (q.id !== qId) return q;
+    setQualifyingGroups((prev) =>
+      prev.map((g) => {
+        if (g.groupId !== groupId) return g;
         return {
-          ...q,
-          scoreA: side === 'A' ? Math.max(0, q.scoreA + delta) : q.scoreA,
-          scoreB: side === 'B' ? Math.max(0, q.scoreB + delta) : q.scoreB,
+          ...g,
+          matches: g.matches.map((m) => {
+            if (m.id !== matchId) return m;
+            return {
+              ...m,
+              scoreA: side === 'A' ? Math.max(0, m.scoreA + delta) : m.scoreA,
+              scoreB: side === 'B' ? Math.max(0, m.scoreB + delta) : m.scoreB,
+            };
+          }),
         };
       })
     );
   };
 
-  // 예선전 경기 확정 (모든 예선전 완료 시 본선 토너먼트 자동 생성 & 전환)
-  const handleConfirmQualifyingMatch = (qId: string) => {
+  // 예선 크로스 매치 완료 확정
+  const handleMatrixMatchComplete = (groupId: string, matchId: string) => {
     if (!ensureAdminEditable()) return;
-    setQualifyingMatches((prev) => {
-      const updated = prev.map((q) => (q.id === qId ? { ...q, completed: true } : q));
-      const allDone = updated.length > 0 && updated.every((q) => q.completed);
-      if (allDone) {
-        const advancingTeams: BracketTeam[] = [];
-        updated.forEach((qm, idx) => {
-          const [first, second] = rankQualifyingPair(qm);
-          if (!first.isBye) advancingTeams.push({ ...first, seed: idx + 1 });
-          if (qualifyingAdvanceCount !== 1 && !second.isBye) {
-            advancingTeams.push({ ...second, seed: undefined });
-          }
-        });
-        setMatches(buildMainBracketFromTeams(advancingTeams));
-        setStage('MAIN');
-      }
-      return updated;
+    setQualifyingGroups((prev) =>
+      prev.map((g) => {
+        if (g.groupId !== groupId) return g;
+        return {
+          ...g,
+          matches: g.matches.map((m) =>
+            m.id === matchId ? { ...m, completed: true } : m
+          ),
+        };
+      })
+    );
+    setActiveMatrixEdit(null);
+  };
+
+  // 수동 조 이동 (관리자 전용)
+  const handleMoveTeamToGroup = (teamId: string, fromGroupId: string, toGroupId: string) => {
+    if (!ensureAdminEditable()) return;
+    if (fromGroupId === toGroupId) return;
+    setQualifyingGroups((prev) => {
+      let movingTeam: BracketTeam | null = null;
+      const removed = prev.map((g) => {
+        if (g.groupId !== fromGroupId) return g;
+        const found = g.teams.find((t) => t.id === teamId);
+        if (found) movingTeam = found;
+        const nextTeams = g.teams.filter((t) => t.id !== teamId);
+        return { ...g, teams: nextTeams, matches: buildGroupMatches(g.groupId, nextTeams) };
+      });
+      if (!movingTeam) return prev;
+      return removed.map((g) => {
+        if (g.groupId !== toGroupId) return g;
+        const nextTeams = [...g.teams, movingTeam!];
+        return { ...g, teams: nextTeams, matches: buildGroupMatches(g.groupId, nextTeams) };
+      });
     });
+  };
+
+  // 예선 종료 -> 본선 토너먼트 진출 팀 자동 시드 배치 및 전환
+  const handleAdvanceQualifyingToMain = () => {
+    if (!ensureAdminEditable()) return;
+    const firstPlaceTeams: BracketTeam[] = [];
+    const otherAdvancingTeams: BracketTeam[] = [];
+
+    qualifyingGroups.forEach((group, gIdx) => {
+      const standings = computeGroupStandings(group);
+      standings.forEach((st, rankIdx) => {
+        const shouldAdvance =
+          qualifyingAdvanceCount === 'ALL'
+            ? true
+            : rankIdx < qualifyingAdvanceCount;
+        if (!shouldAdvance) return;
+        if (rankIdx === 0) {
+          // 조 1위는 본선 상위 시드(1~G번 시드)로 이격 배치
+          firstPlaceTeams.push({ ...st.team, seed: gIdx + 1 });
+        } else {
+          otherAdvancingTeams.push({ ...st.team, seed: undefined });
+        }
+      });
+    });
+
+    const allAdvancing = [...firstPlaceTeams, ...otherAdvancingTeams];
+    if (allAdvancing.length < 2) {
+      alert('본선 진출 팀이 2팀 이상 필요합니다.');
+      return;
+    }
+
+    setMatches(buildMainBracketFromTeams(allAdvancing));
+    setStage('MAIN');
   };
 
   // 본선 스코어 조절 (- / +)
@@ -443,7 +613,6 @@ export default function TournamentBracketManager({
     if (match.scoreA > match.scoreB) winnerSide = 'A';
     else if (match.scoreB > match.scoreA) winnerSide = 'B';
     else {
-      // 동점 시 연장자(만 나이) 우선
       const ageA = match.teamA.ageMetric || 40;
       const ageB = match.teamB.ageMetric || 40;
       winnerSide = ageA >= ageB ? 'A' : 'B';
@@ -475,7 +644,6 @@ export default function TournamentBracketManager({
     });
   };
 
-  // 수동 대진선수 & 시드 편집 열기
   const openManualEdit = (m: BracketMatch) => {
     if (!ensureAdminEditable()) return;
     setEditingMatchId(m.id);
@@ -485,7 +653,6 @@ export default function TournamentBracketManager({
     setEditSeedB(m.teamB?.seed ? String(m.teamB.seed) : '');
   };
 
-  // 수동 대진선수 & 시드 저장
   const saveManualEdit = (matchId: string) => {
     if (!ensureAdminEditable()) return;
     setMatches((prev) =>
@@ -554,7 +721,6 @@ export default function TournamentBracketManager({
           </button>
         </div>
 
-        {/* 예선전 / 본선 토너먼트 단계 전환 탭 */}
         {useGroupQualifying && (
           <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-2xl border border-slate-800">
             <button
@@ -566,7 +732,7 @@ export default function TournamentBracketManager({
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              📋 그룹별 예선전 ({qualifyingMatches.filter((q) => q.completed).length}/{qualifyingMatches.length})
+              📋 조별 예선 크로스 매치표 ({qualifyingGroups.length}개 조)
             </button>
             <button
               type="button"
@@ -582,7 +748,6 @@ export default function TournamentBracketManager({
           </div>
         )}
 
-        {/* 최종 우승자 배너 */}
         {championTeam && (
           <div className="bg-gradient-to-r from-amber-500/25 via-yellow-500/15 to-amber-500/25 border border-amber-400/60 rounded-2xl p-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -674,106 +839,340 @@ export default function TournamentBracketManager({
       )}
 
       {/* ============================================================== */}
-      {/* 3-A. 그룹별 예선전 박스 (팀당 1게임 · ① 승자승 -> ② 득실 -> ③ 연장자) */}
+      {/* 3-A. 조별 예선 크로스 매치표 박스 (매트릭스 + 실시간 결과/순위) */}
       {/* ============================================================== */}
       {stage === 'QUALIFYING' && useGroupQualifying && (
-        <div className="bg-slate-900 border border-emerald-500/40 rounded-3xl p-4 shadow-xl space-y-3">
+        <div className="bg-slate-900 border border-emerald-500/40 rounded-3xl p-4 shadow-xl space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
             <div>
               <h4 className="text-xs sm:text-sm font-black text-emerald-300 flex items-center gap-1.5">
-                <span>📋</span> 그룹별 예선전 (팀당 1게임 · 본선 진출:{' '}
-                {qualifyingAdvanceCount === 'ALL' ? '전체 진출' : `그룹별 ${qualifyingAdvanceCount}팀`})
+                <span>📋</span> 조별 예선 크로스 매치표 (본선 진출:{' '}
+                {qualifyingAdvanceCount === 'ALL'
+                  ? '전체 진출'
+                  : qualifyingAdvanceCount === 1
+                  ? '조별 1위'
+                  : '조별 1·2위'}
+                )
               </h4>
               <p className="text-[10px] text-slate-400 mt-0.5">
-                예선 순위 기준: ① 승자승 ➔ ② 득실(동률 시 다득점) ➔ ③ 연장자(만 나이) · 전체 예선 확정 시 본선으로 자동 전환됩니다.
+                순위 기준: ① 다승 ➔ ② 승자승 ➔ ③ 득실차(다득점) ➔ ④ 연장자순 · 대진 칸 클릭 시 점수 입력
               </p>
             </div>
+            {isAdmin && !isLocked && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {qualifyingGroups.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowGroupEditPanel((prev) => !prev)}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    🖐️ {showGroupEditPanel ? '수동 조 편성 닫기' : '수동 조 변경'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleAdvanceQualifyingToMain}
+                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-[11px] font-black shadow-md cursor-pointer whitespace-nowrap"
+                >
+                  🏆 예선 확정 · 본선 진출 배치
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {qualifyingMatches.map((qm) => {
-              const [first] = rankQualifyingPair(qm);
+          {/* 수동 조 이동 패널 (관리자 전용) */}
+          {showGroupEditPanel && isAdmin && !isLocked && qualifyingGroups.length > 1 && (
+            <div className="bg-slate-950 border border-amber-500/30 rounded-2xl p-3 space-y-2 text-xs">
+              <p className="text-[11px] font-black text-amber-300">
+                🖐️ 수동 조 배정 (각 팀의 소속 조를 변경하면 해당 조의 크로스 매치표가 즉시 갱신됩니다)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {qualifyingGroups.flatMap((g) =>
+                  g.teams.map((t) => (
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between gap-2 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-800"
+                    >
+                      <span className="truncate font-bold text-slate-200">
+                        {t.seed ? `[S${t.seed}] ` : ''}
+                        {t.label}
+                      </span>
+                      <select
+                        value={g.groupId}
+                        onChange={(e) => handleMoveTeamToGroup(t.id, g.groupId, e.target.value)}
+                        className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-bold text-[11px]"
+                      >
+                        {qualifyingGroups.map((optG) => (
+                          <option key={optG.groupId} value={optG.groupId}>
+                            {optG.groupName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 각 조별 크로스 매치표 매트릭스 박스 */}
+          <div className="space-y-4">
+            {qualifyingGroups.map((group) => {
+              const standings = computeGroupStandings(group);
+              const standingById: Record<string, GroupTeamStanding> = {};
+              standings.forEach((s) => {
+                standingById[s.team.id] = s;
+              });
+
+              const activeMatchInGroup =
+                activeMatrixEdit?.groupId === group.groupId
+                  ? group.matches.find((m) => m.id === activeMatrixEdit.matchId) || null
+                  : null;
+
               return (
                 <div
-                  key={qm.id}
-                  className={`bg-slate-950 rounded-2xl border p-3.5 space-y-2.5 ${
-                    qm.completed ? 'border-emerald-500/45' : 'border-slate-800'
-                  }`}
+                  key={group.groupId}
+                  className="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2.5"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-black">
-                      예선 {qm.groupName}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-black">
+                      {group.groupName} 예선 크로스 매치표 ({group.teams.length}팀)
                     </span>
-                    <span className="text-[10px] text-slate-400 font-bold">
-                      {qm.completed ? `✓ 확정 (1위: ${first.label})` : '예선 진행 중'}
+                    <span className="text-[10px] text-slate-400">
+                      완료 {group.matches.filter((m) => m.completed).length}/{group.matches.length}경기
                     </span>
                   </div>
 
-                  {/* Team A */}
-                  <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-xs font-black text-white truncate">{qm.teamA.label}</span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {isAdmin && !isLocked && (
-                        <button
-                          type="button"
-                          onClick={() => handleQualifyingScore(qm.id, 'A', -1)}
-                          className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black cursor-pointer"
-                        >
-                          -
-                        </button>
-                      )}
-                      <span className="w-6 text-center font-mono text-base font-black text-amber-300">
-                        {qm.scoreA}
-                      </span>
-                      {isAdmin && !isLocked && (
-                        <button
-                          type="button"
-                          onClick={() => handleQualifyingScore(qm.id, 'A', 1)}
-                          className="w-7 h-7 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
-                        >
-                          +
-                        </button>
-                      )}
-                    </div>
+                  {/* 크로스 매트릭스 테이블 (모바일 가로 스크롤 대응) */}
+                  <div className="overflow-x-auto rounded-xl border border-slate-800">
+                    <table className="w-full text-center text-[11px] border-collapse min-w-[440px]">
+                      <thead>
+                        <tr className="bg-slate-900 text-slate-300 border-b border-slate-800">
+                          <th className="py-2 px-2 text-left font-black border-r border-slate-800 min-w-[110px]">
+                            {group.groupName}
+                          </th>
+                          {group.teams.map((colTeam, cIdx) => (
+                            <th
+                              key={colTeam.id}
+                              className="py-2 px-1.5 font-bold border-r border-slate-800 min-w-[68px]"
+                              title={colTeam.label}
+                            >
+                              <div className="truncate max-w-[80px] mx-auto">
+                                {colTeam.seed && (
+                                  <span className="text-[9px] text-amber-300 mr-0.5">S{colTeam.seed}</span>
+                                )}
+                                {colTeam.label.split(' / ')[0]}
+                                {colTeam.label.includes(' / ') ? `/${colTeam.label.split(' / ')[1].slice(0, 2)}` : ''}
+                              </div>
+                            </th>
+                          ))}
+                          <th className="py-2 px-2 font-black text-emerald-300 border-r border-slate-800 whitespace-nowrap">
+                            결과
+                          </th>
+                          <th className="py-2 px-2 font-black text-amber-300 whitespace-nowrap">
+                            순위
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/80">
+                        {group.teams.map((rowTeam, rIdx) => {
+                          const st = standingById[rowTeam.id];
+                          const isAdvancing =
+                            st &&
+                            (qualifyingAdvanceCount === 'ALL' || st.rank <= qualifyingAdvanceCount);
+
+                          return (
+                            <tr key={rowTeam.id} className="hover:bg-slate-900/40">
+                              {/* 좌측 팀명 헤더 */}
+                              <td className="py-2 px-2 text-left font-black text-white border-r border-slate-800 whitespace-nowrap">
+                                <div className="flex items-center gap-1">
+                                  {rowTeam.seed && (
+                                    <span className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[9px] font-black shrink-0">
+                                      S{rowTeam.seed}
+                                    </span>
+                                  )}
+                                  <span className="truncate max-w-[120px]" title={rowTeam.label}>
+                                    {rowTeam.label}
+                                  </span>
+                                </div>
+                              </td>
+
+                              {/* 크로스 매치 셀 */}
+                              {group.teams.map((colTeam, cIdx) => {
+                                if (rIdx === cIdx) {
+                                  return (
+                                    <td
+                                      key={colTeam.id}
+                                      className="py-2 px-1 bg-slate-900/90 text-slate-600 font-black border-r border-slate-800 select-none"
+                                    >
+                                      /
+                                    </td>
+                                  );
+                                }
+
+                                const match = group.matches.find(
+                                  (m) =>
+                                    (m.teamAId === rowTeam.id && m.teamBId === colTeam.id) ||
+                                    (m.teamAId === colTeam.id && m.teamBId === rowTeam.id)
+                                );
+                                if (!match) {
+                                  return (
+                                    <td key={colTeam.id} className="py-2 px-1 border-r border-slate-800 text-slate-600">
+                                      -
+                                    </td>
+                                  );
+                                }
+
+                                const isRowA = match.teamAId === rowTeam.id;
+                                const myScore = isRowA ? match.scoreA : match.scoreB;
+                                const oppScore = isRowA ? match.scoreB : match.scoreA;
+                                const hasScore = match.completed || match.scoreA > 0 || match.scoreB > 0;
+                                const isWin = hasScore && myScore > oppScore;
+                                const isLoss = hasScore && myScore < oppScore;
+                                const isSelected =
+                                  activeMatrixEdit?.groupId === group.groupId &&
+                                  activeMatrixEdit?.matchId === match.id;
+
+                                return (
+                                  <td
+                                    key={colTeam.id}
+                                    onClick={() => {
+                                      if (isAdmin && !isLocked) {
+                                        setActiveMatrixEdit({
+                                          groupId: group.groupId,
+                                          matchId: match.id,
+                                        });
+                                      }
+                                    }}
+                                    className={`py-1.5 px-1 border-r border-slate-800 transition ${
+                                      isAdmin && !isLocked ? 'cursor-pointer hover:bg-amber-400/15' : ''
+                                    } ${isSelected ? 'bg-amber-400/20 ring-1 ring-inset ring-amber-400' : ''}`}
+                                    title={`경기 #${match.matchNumber}: ${rowTeam.label} vs ${colTeam.label}`}
+                                  >
+                                    <div className="flex flex-col items-center justify-center leading-tight">
+                                      <span className="text-[9px] text-slate-500 font-mono">
+                                        #{match.matchNumber}
+                                      </span>
+                                      {hasScore ? (
+                                        <span
+                                          className={`font-mono font-black text-xs ${
+                                            isWin
+                                              ? 'text-emerald-300'
+                                              : isLoss
+                                              ? 'text-rose-300'
+                                              : 'text-amber-300'
+                                          }`}
+                                        >
+                                          {myScore}:{oppScore}
+                                        </span>
+                                      ) : (
+                                        <span className="text-[10px] text-slate-500">-</span>
+                                      )}
+                                    </div>
+                                  </td>
+                                );
+                              })}
+
+                              {/* 우측 결과 열 (O승 O패) */}
+                              <td className="py-2 px-2 font-mono font-bold text-slate-200 border-r border-slate-800 whitespace-nowrap">
+                                {st ? `${st.wins}승 ${st.losses}패` : '0승 0패'}
+                              </td>
+
+                              {/* 우측 순위 열 */}
+                              <td className="py-2 px-2 font-black whitespace-nowrap">
+                                <span
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] ${
+                                    isAdvancing
+                                      ? 'bg-amber-400 text-slate-950'
+                                      : 'bg-slate-800 text-slate-400'
+                                  }`}
+                                >
+                                  {st ? `${st.rank}위` : '-'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
 
-                  {/* Team B */}
-                  <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-xs font-black text-white truncate">{qm.teamB.label}</span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {isAdmin && !isLocked && (
-                        <button
-                          type="button"
-                          onClick={() => handleQualifyingScore(qm.id, 'B', -1)}
-                          className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black cursor-pointer"
-                        >
-                          -
-                        </button>
-                      )}
-                      <span className="w-6 text-center font-mono text-base font-black text-emerald-300">
-                        {qm.scoreB}
-                      </span>
-                      {isAdmin && !isLocked && (
-                        <button
-                          type="button"
-                          onClick={() => handleQualifyingScore(qm.id, 'B', 1)}
-                          className="w-7 h-7 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer"
-                        >
-                          +
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {isAdmin && !isLocked && (
-                    <button
-                      type="button"
-                      onClick={() => handleConfirmQualifyingMatch(qm.id)}
-                      className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black transition cursor-pointer"
-                    >
-                      {qm.completed ? '✓ 예선 결과 재확정' : '🏁 예선 경기 확정'}
-                    </button>
-                  )}
+                  {/* 선택된 크로스 매치 셀 인라인 스코어 입력 바 (관리자 전용) */}
+                  {activeMatchInGroup && isAdmin && !isLocked && (() => {
+                    const tA = group.teams.find((t) => t.id === activeMatchInGroup.teamAId);
+                    const tB = group.teams.find((t) => t.id === activeMatchInGroup.teamBId);
+                    return (
+                      <div className="bg-slate-900 border border-amber-400/50 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-[11px] font-black text-amber-300">
+                          경기 #{activeMatchInGroup.matchNumber} 점수 입력
+                        </span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] font-bold text-emerald-300 max-w-[90px] truncate">
+                              {tA?.label}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'A', -1)
+                              }
+                              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black cursor-pointer"
+                            >
+                              -
+                            </button>
+                            <span className="w-5 text-center font-mono font-black text-white">
+                              {activeMatchInGroup.scoreA}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'A', 1)
+                              }
+                              className="w-7 h-7 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
+                          <span className="font-black text-slate-500">:</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'B', -1)
+                              }
+                              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black cursor-pointer"
+                            >
+                              -
+                            </button>
+                            <span className="w-5 text-center font-mono font-black text-white">
+                              {activeMatchInGroup.scoreB}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleMatrixScoreAdjust(group.groupId, activeMatchInGroup.id, 'B', 1)
+                              }
+                              className="w-7 h-7 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer"
+                            >
+                              +
+                            </button>
+                            <span className="text-[11px] font-bold text-amber-300 max-w-[90px] truncate">
+                              {tB?.label}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleMatrixMatchComplete(group.groupId, activeMatchInGroup.id)
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black cursor-pointer"
+                          >
+                            ✓ 확정
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

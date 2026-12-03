@@ -50,6 +50,7 @@ export interface TournamentConfig {
   matchDiscipline?: 'DOUBLES' | 'SINGLES';
   useGroupQualifying?: boolean;
   qualifyingAdvanceCount?: 1 | 2 | 'ALL';
+  qualifyingAssignMode?: 'SNAKE_AUTO' | 'MANUAL_GROUP';
   assignmentType: 'AUTO' | 'MANUAL';
   courtsCount: number;
   selectedCourts: number[];
@@ -154,6 +155,9 @@ export default function AdminTournamentManager({
   );
   const [qualifyingAdvanceCount, setQualifyingAdvanceCount] = useState<1 | 2 | 'ALL'>(
     activeTournament?.qualifyingAdvanceCount || 2
+  );
+  const [qualifyingAssignMode, setQualifyingAssignMode] = useState<'SNAKE_AUTO' | 'MANUAL_GROUP'>(
+    activeTournament?.qualifyingAssignMode || 'SNAKE_AUTO'
   );
   const [autoBalanceOption, setAutoBalanceOption] = useState<'BALANCE' | 'RANDOM'>('BALANCE');
 
@@ -1393,6 +1397,7 @@ export default function AdminTournamentManager({
       matchDiscipline: tournamentMode === 'TOURNAMENT' ? matchDiscipline : 'DOUBLES',
       useGroupQualifying: tournamentMode === 'TOURNAMENT' ? useGroupQualifying : false,
       qualifyingAdvanceCount: tournamentMode === 'TOURNAMENT' ? qualifyingAdvanceCount : 2,
+      qualifyingAssignMode: tournamentMode === 'TOURNAMENT' ? qualifyingAssignMode : 'SNAKE_AUTO',
       assignmentType,
       courtsCount: selectedCourts.length,
       selectedCourts,
@@ -1700,29 +1705,61 @@ export default function AdminTournamentManager({
                 </div>
 
                 {useGroupQualifying && (
-                  <div className="space-y-1.5">
-                    <p className="text-[10px] text-slate-400">
-                      그룹별 예선전(팀당 1게임 · ① 승자승 ➔ ② 득실 ➔ ③ 연장자) 후 본선 진출 팀 수를 선택하세요.
-                    </p>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {([
-                        { val: 1 as const, label: '그룹별 1팀 진출' },
-                        { val: 2 as const, label: '그룹별 2팀 진출' },
-                        { val: 'ALL' as const, label: '전체 진출 (시드배정)' },
-                      ]).map((opt) => (
+                  <div className="space-y-2.5">
+                    <div className="space-y-1">
+                      <p className="text-[10px] text-slate-400">
+                        예선 조 편성 방식을 선택하세요 (시드 선수/팀 분산 스네이크 자동 배정 또는 수동 조 선택).
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5">
                         <button
-                          key={String(opt.val)}
                           type="button"
-                          onClick={() => setQualifyingAdvanceCount(opt.val)}
+                          onClick={() => setQualifyingAssignMode('SNAKE_AUTO')}
                           className={`py-2 px-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
-                            qualifyingAdvanceCount === opt.val
-                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400'
+                            qualifyingAssignMode === 'SNAKE_AUTO'
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
                               : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
                           }`}
                         >
-                          {opt.label}
+                          ⚡ 시드별 실력균등 자동 조 배정 (스네이크)
                         </button>
-                      ))}
+                        <button
+                          type="button"
+                          onClick={() => setQualifyingAssignMode('MANUAL_GROUP')}
+                          className={`py-2 px-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
+                            qualifyingAssignMode === 'MANUAL_GROUP'
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
+                              : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          🖐️ 수동 조 선택 배정
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <p className="text-[10px] text-slate-400">
+                        그룹별 예선 크로스 매치표(① 다승 ➔ ② 승자승 ➔ ③ 득실차 ➔ ④ 연장자순) 후 본선 진출 팀 수를 선택하세요.
+                      </p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {([
+                          { val: 1 as const, label: '조별 1위만 진출' },
+                          { val: 2 as const, label: '조별 1·2위 진출' },
+                          { val: 'ALL' as const, label: '전체 진출 (시드배정)' },
+                        ]).map((opt) => (
+                          <button
+                            key={String(opt.val)}
+                            type="button"
+                            onClick={() => setQualifyingAdvanceCount(opt.val)}
+                            className={`py-2 px-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
+                              qualifyingAdvanceCount === opt.val
+                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400'
+                                : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}

@@ -52,6 +52,7 @@ export interface TournamentRecord {
   matchDiscipline?: 'DOUBLES' | 'SINGLES'; // 토너먼트 경기 종목: 복식(기본) vs 단식
   useGroupQualifying?: boolean; // 본선 전 그룹별 예선전 사용 여부
   qualifyingAdvanceCount?: 1 | 2 | 'ALL'; // 그룹별 본선 진출 팀 수 (1팀/2팀/전체)
+  qualifyingAssignMode?: 'SNAKE_AUTO' | 'MANUAL_GROUP'; // 예선 조 편성 방식 (스네이크 자동 / 수동 조 선택)
   courtCount: number;
   minGamesPerPlayer?: number;
   status: 'in_progress' | 'completed';
@@ -4544,6 +4545,7 @@ export default function TennisApp() {
                   matchDiscipline={currentTournament.matchDiscipline || 'DOUBLES'}
                   useGroupQualifying={currentTournament.useGroupQualifying !== false}
                   qualifyingAdvanceCount={currentTournament.qualifyingAdvanceCount || 2}
+                  qualifyingAssignMode={currentTournament.qualifyingAssignMode || 'SNAKE_AUTO'}
                   participants={approvedPlayers.map((p) => ({
                     id: p.id,
                     name: p.name,
