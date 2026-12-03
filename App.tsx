@@ -23,6 +23,7 @@ import AdminUserManagement, { ManagedMember } from './components/AdminUserManage
 import KdkCourtOperations from './components/KdkCourtOperations';
 import KdkOverallScheduleBoard from './components/KdkOverallScheduleBoard';
 import TournamentBracketManager from './components/TournamentBracketManager';
+import TournamentCourtBoard from './components/TournamentCourtBoard';
 import AppBackExitOverlay from './components/AppBackExitOverlay';
 import BirthDateSelector from './components/BirthDateSelector';
 import WinRateMascot, { getWinRateTierInfo, WinRateTierEmblem } from './components/WinRateMascot';
@@ -3581,7 +3582,23 @@ export default function TennisApp() {
                   </div>
                 )}
 
-                {isTournamentInProgress ? (
+                {isTournamentInProgress && currentTournament?.format === 'tournament' ? (
+                  <TournamentCourtBoard
+                    tournamentId={currentTournament.id}
+                    tournamentName={`${currentTournament.name} (${currentTournament.date})`}
+                    initialCourtCount={currentTournament.courtCount || courts.length || 2}
+                    qualifyingAdvanceCount={currentTournament.qualifyingAdvanceCount || 2}
+                    participants={approvedPlayers.map((p) => ({
+                      id: p.id,
+                      name: p.name,
+                      grade: p.grade,
+                      age: p.age,
+                    }))}
+                    isAdmin={isAdmin}
+                    isLocked={isTournamentLocked}
+                    onNavigateToTournamentTab={() => setActiveTab('tournament')}
+                  />
+                ) : isTournamentInProgress ? (
                   <div className="space-y-3.5">
                     {/* 관리자 코트 추가 생성 및 선수 자동 배정 툴바 (진행 중인 대회가 있고 미종료 상태일 때만 노출) */}
                     {isAdmin && (

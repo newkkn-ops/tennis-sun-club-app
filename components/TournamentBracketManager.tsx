@@ -59,9 +59,10 @@ interface TournamentBracketManagerProps {
   isLocked?: boolean;
 }
 
-const BRACKET_STORAGE_PREFIX = 'sun_tennis_tournament_bracket_v3_';
+export const BRACKET_STORAGE_PREFIX = 'sun_tennis_tournament_bracket_v3_';
+export const TOURNAMENT_BRACKET_SYNC_EVENT = 'sun-tennis-tournament-bracket-sync';
 
-function getRoundLabel(roundIndex: number, totalRounds: number): string {
+export function getRoundLabel(roundIndex: number, totalRounds: number): string {
   const remaining = totalRounds - roundIndex;
   if (remaining === 1) return '결승 (FINAL)';
   if (remaining === 2) return '4강 (준결승)';
@@ -217,7 +218,7 @@ interface GroupTeamStanding {
   rank: number;
 }
 
-function computeGroupStandings(group: QualifyingGroupBox): GroupTeamStanding[] {
+export function computeGroupStandings(group: QualifyingGroupBox): GroupTeamStanding[] {
   const map: Record<string, GroupTeamStanding> = {};
   group.teams.forEach((t) => {
     map[t.id] = {
@@ -296,7 +297,7 @@ function computeGroupStandings(group: QualifyingGroupBox): GroupTeamStanding[] {
 /**
  * 본선 진출 팀 목록으로 4강~128강 자동 강수 브래킷 생성 + 시드 이격 배치 + BYE 자동 진출
  */
-function buildMainBracketFromTeams(teams: BracketTeam[]): BracketMatch[] {
+export function buildMainBracketFromTeams(teams: BracketTeam[]): BracketMatch[] {
   const validTeams = teams.filter((t) => t && !t.isBye);
   const count = Math.max(4, validTeams.length);
   let bracketSize = 4;
@@ -369,6 +370,148 @@ function buildMainBracketFromTeams(teams: BracketTeam[]): BracketMatch[] {
     });
 
   return matches;
+}
+
+export interface TournamentMatchSyncRef {
+  stage: 'QUALIFYING' | 'MAIN';
+  groupId?: string;
+  matchId: string;
+}
+
+/**
+ * 코트 현황 & 선수 배정 화면에서 스코어 입력 또는 경기종료 시
+ * 토너먼트(예선리그 + 본선 브래킷) 저장소에 즉시 반영하고 다음 라운드 승자 자동 진출을 수행하는 공용 헬퍼
+ */
+export function applyTournamentMatchResultToStorage(
+  tournamentId: string,
+  ref: TournamentMatchSyncRef,
+  scoreA: number,
+  scoreB: number,
+  completed: boolean,
+  qualifyingAdvanceCount: 1 | 2 | 'ALL' = 2
+): {
+  stage: 'QUALIFYING' | 'MAIN';
+  qualifyingGroups: QualifyingGroupBox[];
+  matches: BracketMatch[];
+  advancedToMain?: boolean;
+  winnerLabel?: string;
+} | null {
+  const storageKey = `${BRACKET_STORAGE_PREFIX}${tournamentId || 'default'}`;
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    let stage: 'QUALIFYING' | 'MAIN' = parsed?.stage === 'MAIN' ? 'MAIN' : 'QUALIFYING';
+    let qualifyingGroups: QualifyingGroupBox[] = Array.isArray(parsed?.qualifyingGroups)
+      ? parsed.qualifyingGroups
+      : [];
+    let matches: BracketMatch[] = Array.isArray(parsed?.matches) ? parsed.matches : [];
+    let advancedToMain = false;
+    let winnerLabel: string | undefined;
+
+    if (ref.stage === 'QUALIFYING' && ref.groupId) {
+      qualifyingGroups = qualifyingGroups.map((g) => {
+        if (g.groupId !== ref.groupId) return g;
+        return {
+          ...g,
+          matches: g.matches.map((m) =>
+            m.id === ref.matchId
+              ? { ...m, scoreA: Math.max(0, scoreA), scoreB: Math.max(0, scoreB), completed }
+              : m
+          ),
+        };
+      });
+
+      // 모든 예선 경기가 완료되었으면 본선 토너먼트 진출 팀 자동 확정 및 브래킷 생성
+      const allQualDone =
+        qualifyingGroups.length > 0 &&
+        qualifyingGroups.every((g) => g.matches.length > 0 && g.matches.every((m) => m.completed));
+      const anyMainStarted = matches.some((m) => m.completed || m.scoreA > 0 || m.scoreB > 0);
+
+      if (allQualDone && !anyMainStarted) {
+        const firstPlaceTeams: BracketTeam[] = [];
+        const otherAdvancingTeams: BracketTeam[] = [];
+        qualifyingGroups.forEach((g) => {
+          const rows = computeGroupStandings(g);
+          const count = qualifyingAdvanceCount === 'ALL' ? rows.length : qualifyingAdvanceCount;
+          rows.slice(0, count).forEach((row, idx) => {
+            const teamObj: BracketTeam = {
+              ...row.team,
+              seed: idx === 0 ? firstPlaceTeams.length + 1 : undefined,
+            };
+            if (idx === 0) firstPlaceTeams.push(teamObj);
+            else otherAdvancingTeams.push(teamObj);
+          });
+        });
+        const allAdvancing = [...firstPlaceTeams, ...otherAdvancingTeams];
+        if (allAdvancing.length >= 2) {
+          matches = buildMainBracketFromTeams(allAdvancing);
+          stage = 'MAIN';
+          advancedToMain = true;
+        }
+      }
+    } else if (ref.stage === 'MAIN') {
+      const target = matches.find((m) => m.id === ref.matchId);
+      if (target) {
+        let winnerSide: 'A' | 'B' | null = target.winnerSide;
+        let winnerTeam: BracketTeam | null = null;
+
+        if (completed && target.teamA && target.teamB) {
+          if (scoreA > scoreB) winnerSide = 'A';
+          else if (scoreB > scoreA) winnerSide = 'B';
+          else {
+            const ageA = target.teamA.ageMetric || 40;
+            const ageB = target.teamB.ageMetric || 40;
+            winnerSide = ageA >= ageB ? 'A' : 'B';
+          }
+          winnerTeam = winnerSide === 'A' ? target.teamA : target.teamB;
+          winnerLabel = winnerTeam.label;
+        } else if (!completed) {
+          winnerSide = null;
+        }
+
+        matches = matches.map((m) =>
+          m.id === ref.matchId
+            ? {
+                ...m,
+                scoreA: Math.max(0, scoreA),
+                scoreB: Math.max(0, scoreB),
+                completed,
+                winnerSide,
+              }
+            : m
+        );
+
+        // 경기 완료 시 승자를 다음 라운드 슬롯에 자동 배치 (점수 정정 시에도 안전하게 재계산)
+        if (completed && winnerTeam) {
+          const nextRoundIdx = target.roundIndex + 1;
+          const nextMatchIdx = Math.floor(target.matchIndex / 2);
+          const isTopSlot = target.matchIndex % 2 === 0;
+          matches = matches.map((m) => {
+            if (m.roundIndex === nextRoundIdx && m.matchIndex === nextMatchIdx) {
+              const prevTeam = isTopSlot ? m.teamA : m.teamB;
+              const teamChanged = prevTeam?.id !== winnerTeam?.id;
+              return {
+                ...m,
+                teamA: isTopSlot ? winnerTeam : m.teamA,
+                teamB: !isTopSlot ? winnerTeam : m.teamB,
+                ...(teamChanged ? { completed: false, winnerSide: null, scoreA: 0, scoreB: 0 } : {}),
+              };
+            }
+            return m;
+          });
+        }
+      }
+    }
+
+    localStorage.setItem(storageKey, JSON.stringify({ stage, qualifyingGroups, matches }));
+    window.dispatchEvent(
+      new CustomEvent(TOURNAMENT_BRACKET_SYNC_EVENT, { detail: { tournamentId, source: 'courts' } })
+    );
+    return { stage, qualifyingGroups, matches, advancedToMain, winnerLabel };
+  } catch {
+    return null;
+  }
 }
 
 export default function TournamentBracketManager({
@@ -449,8 +592,38 @@ export default function TournamentBracketManager({
         storageKey,
         JSON.stringify({ stage, qualifyingGroups, matches })
       );
+      window.dispatchEvent(
+        new CustomEvent(TOURNAMENT_BRACKET_SYNC_EVENT, {
+          detail: { tournamentId, source: 'bracket' },
+        })
+      );
     } catch {}
-  }, [stage, qualifyingGroups, matches, storageKey]);
+  }, [stage, qualifyingGroups, matches, storageKey, tournamentId]);
+
+  // 코트 현황 & 선수 배정에서 스코어 입력/경기종료 시 실시간 동기화 수신
+  useEffect(() => {
+    const handleSync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.source === 'bracket') return;
+      if (detail?.tournamentId && detail.tournamentId !== tournamentId) return;
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed?.stage === 'QUALIFYING' || parsed?.stage === 'MAIN') {
+          setStage(parsed.stage);
+        }
+        if (Array.isArray(parsed?.qualifyingGroups)) {
+          setQualifyingGroups(parsed.qualifyingGroups);
+        }
+        if (Array.isArray(parsed?.matches)) {
+          setMatches(parsed.matches);
+        }
+      } catch {}
+    };
+    window.addEventListener(TOURNAMENT_BRACKET_SYNC_EVENT, handleSync);
+    return () => window.removeEventListener(TOURNAMENT_BRACKET_SYNC_EVENT, handleSync);
+  }, [storageKey, tournamentId]);
 
   const totalRounds = useMemo(() => {
     if (matches.length === 0) return 2;

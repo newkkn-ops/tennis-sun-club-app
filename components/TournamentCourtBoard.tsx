@@ -1,0 +1,513 @@
+'use client';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  BRACKET_STORAGE_PREFIX,
+  TOURNAMENT_BRACKET_SYNC_EVENT,
+  QualifyingGroupBox,
+  BracketMatch,
+  BracketParticipant,
+  getRoundLabel,
+  applyTournamentMatchResultToStorage,
+  TournamentMatchSyncRef,
+} from './TournamentBracketManager';
+
+interface TournamentCourtBoardProps {
+  tournamentId: string;
+  tournamentName: string;
+  initialCourtCount: number;
+  qualifyingAdvanceCount?: 1 | 2 | 'ALL';
+  participants?: BracketParticipant[];
+  isAdmin: boolean;
+  isLocked?: boolean;
+  onNavigateToTournamentTab?: () => void;
+}
+
+interface ReadyTournamentMatchItem {
+  key: string;
+  ref: TournamentMatchSyncRef;
+  stageLabel: string; // e.g. '예선리그 · 1조 · 경기 1' or '본선 토너먼트 · 8강 · 경기 1'
+  teamALabel: string;
+  teamBLabel: string;
+  scoreA: number;
+  scoreB: number;
+  completed: boolean;
+  winnerSide?: 'A' | 'B' | null;
+}
+
+const COURT_ASSIGN_PREFIX = 'sun_tennis_tournament_court_assign_v1_';
+
+export default function TournamentCourtBoard({
+  tournamentId,
+  tournamentName,
+  initialCourtCount,
+  qualifyingAdvanceCount = 2,
+  isAdmin,
+  isLocked = false,
+  onNavigateToTournamentTab,
+}: TournamentCourtBoardProps) {
+  const bracketStorageKey = `${BRACKET_STORAGE_PREFIX}${tournamentId || 'default'}`;
+  const assignStorageKey = `${COURT_ASSIGN_PREFIX}${tournamentId || 'default'}`;
+
+  const [courtCount, setCourtCount] = useState<number>(Math.max(1, initialCourtCount || 2));
+  const [stage, setStage] = useState<'QUALIFYING' | 'MAIN'>('QUALIFYING');
+  const [qualifyingGroups, setQualifyingGroups] = useState<QualifyingGroupBox[]>([]);
+  const [matches, setMatches] = useState<BracketMatch[]>([]);
+  const [notice, setNotice] = useState<string>('');
+
+  // courtNumber -> assigned match key ('Q:groupId:matchId' | 'M:matchId')
+  const [courtAssignments, setCourtAssignments] = useState<Record<number, string>>(() => {
+    try {
+      const raw = localStorage.getItem(assignStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const loadBracketState = () => {
+    try {
+      const raw = localStorage.getItem(bracketStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.stage === 'QUALIFYING' || parsed?.stage === 'MAIN') {
+        setStage(parsed.stage);
+      }
+      if (Array.isArray(parsed?.qualifyingGroups)) {
+        setQualifyingGroups(parsed.qualifyingGroups);
+      }
+      if (Array.isArray(parsed?.matches)) {
+        setMatches(parsed.matches);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    loadBracketState();
+    const handleSync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.tournamentId && detail.tournamentId !== tournamentId) return;
+      loadBracketState();
+    };
+    window.addEventListener(TOURNAMENT_BRACKET_SYNC_EVENT, handleSync);
+    return () => window.removeEventListener(TOURNAMENT_BRACKET_SYNC_EVENT, handleSync);
+  }, [bracketStorageKey, tournamentId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(assignStorageKey, JSON.stringify(courtAssignments));
+    } catch {}
+  }, [courtAssignments, assignStorageKey]);
+
+  const totalRounds = useMemo(() => {
+    if (matches.length === 0) return 2;
+    return Math.max(...matches.map((m) => m.roundIndex)) + 1;
+  }, [matches]);
+
+  // 전체 예선 + 본선 중 양 팀이 확정된 경기 목록
+  const allReadyMatches = useMemo<ReadyTournamentMatchItem[]>(() => {
+    const list: ReadyTournamentMatchItem[] = [];
+
+    // 1) 예선리그 매치
+    qualifyingGroups.forEach((g) => {
+      const teamMap = new Map(g.teams.map((t) => [t.id, t]));
+      g.matches.forEach((m) => {
+        const tA = teamMap.get(m.teamAId);
+        const tB = teamMap.get(m.teamBId);
+        if (!tA || !tB) return;
+        list.push({
+          key: `Q:${g.groupId}:${m.id}`,
+          ref: { stage: 'QUALIFYING', groupId: g.groupId, matchId: m.id },
+          stageLabel: `예선리그 · ${g.groupName} · 경기 ${m.matchNumber}`,
+          teamALabel: tA.label,
+          teamBLabel: tB.label,
+          scoreA: m.scoreA,
+          scoreB: m.scoreB,
+          completed: m.completed,
+        });
+      });
+    });
+
+    // 2) 본선 토너먼트 매치 (양 팀이 모두 배정되고 BYE가 아닌 경기)
+    matches
+      .slice()
+      .sort((a, b) => a.roundIndex - b.roundIndex || a.matchIndex - b.matchIndex)
+      .forEach((m) => {
+        if (!m.teamA || !m.teamB) return;
+        if (m.teamA.isBye || m.teamB.isBye) return;
+        const roundName = getRoundLabel(m.roundIndex, totalRounds);
+        list.push({
+          key: `M:${m.id}`,
+          ref: { stage: 'MAIN', matchId: m.id },
+          stageLabel: `본선 토너먼트 · ${roundName} · 경기 ${m.matchIndex + 1}`,
+          teamALabel: m.teamA.label,
+          teamBLabel: m.teamB.label,
+          scoreA: m.scoreA,
+          scoreB: m.scoreB,
+          completed: m.completed,
+          winnerSide: m.winnerSide,
+        });
+      });
+
+    return list;
+  }, [qualifyingGroups, matches, totalRounds]);
+
+  const matchByKey = useMemo(() => {
+    const map = new Map<string, ReadyTournamentMatchItem>();
+    allReadyMatches.forEach((item) => map.set(item.key, item));
+    return map;
+  }, [allReadyMatches]);
+
+  // 현재 코트에 배정되지 않은 미완료 대기 경기 목록 (현재 stage 우선)
+  const waitingMatches = useMemo(() => {
+    const assignedKeys = new Set(Object.values(courtAssignments));
+    return allReadyMatches
+      .filter((item) => !item.completed && !assignedKeys.has(item.key))
+      .sort((a, b) => {
+        const aPref = a.ref.stage === stage ? 0 : 1;
+        const bPref = b.ref.stage === stage ? 0 : 1;
+        return aPref - bPref;
+      });
+  }, [allReadyMatches, courtAssignments, stage]);
+
+  // 빈 코트에 대기 경기 자동 배정 (초기 진입 시 1회성 또는 경기 목록 로드 시)
+  useEffect(() => {
+    if (allReadyMatches.length === 0) return;
+    setCourtAssignments((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      const used = new Set(Object.values(next));
+
+      // 유효하지 않은 키 정리
+      Object.keys(next).forEach((k) => {
+        const cNum = Number(k);
+        if (!matchByKey.has(next[cNum])) {
+          delete next[cNum];
+          changed = true;
+        }
+      });
+
+      const pool = allReadyMatches
+        .filter((item) => !item.completed && !used.has(item.key))
+        .sort((a, b) => (a.ref.stage === stage ? 0 : 1) - (b.ref.stage === stage ? 0 : 1));
+
+      let poolIdx = 0;
+      for (let c = 1; c <= courtCount; c++) {
+        if (!next[c] && poolIdx < pool.length) {
+          next[c] = pool[poolIdx].key;
+          used.add(pool[poolIdx].key);
+          poolIdx++;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [allReadyMatches.length, courtCount, stage]);
+
+  const ensureAdminEditable = (): boolean => {
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return false;
+    }
+    if (isLocked) {
+      alert('🔒 종료된 대회입니다. 스코어 및 코트 배정을 수정할 수 없습니다.');
+      return false;
+    }
+    return true;
+  };
+
+  const handleAdjustScore = (item: ReadyTournamentMatchItem, side: 'A' | 'B', delta: number) => {
+    if (!ensureAdminEditable()) return;
+    const nextA = side === 'A' ? Math.max(0, item.scoreA + delta) : item.scoreA;
+    const nextB = side === 'B' ? Math.max(0, item.scoreB + delta) : item.scoreB;
+    const res = applyTournamentMatchResultToStorage(
+      tournamentId,
+      item.ref,
+      nextA,
+      nextB,
+      item.completed,
+      qualifyingAdvanceCount
+    );
+    if (res) {
+      setStage(res.stage);
+      setQualifyingGroups(res.qualifyingGroups);
+      setMatches(res.matches);
+    }
+  };
+
+  const handleFinishMatch = (courtNum: number, item: ReadyTournamentMatchItem) => {
+    if (!ensureAdminEditable()) return;
+    const res = applyTournamentMatchResultToStorage(
+      tournamentId,
+      item.ref,
+      item.scoreA,
+      item.scoreB,
+      true,
+      qualifyingAdvanceCount
+    );
+    if (!res) return;
+    setStage(res.stage);
+    setQualifyingGroups(res.qualifyingGroups);
+    setMatches(res.matches);
+
+    if (res.advancedToMain) {
+      setNotice('🎉 모든 예선리그 경기가 종료되어 본선 토너먼트 대진표가 자동 확정되었습니다!');
+    } else if (item.ref.stage === 'MAIN' && res.winnerLabel) {
+      setNotice(`🏆 [${item.stageLabel}] 종료! 승자 '${res.winnerLabel}' 팀이 다음 라운드에 자동 진출했습니다.`);
+    } else {
+      setNotice(`✅ [${item.stageLabel}] 결과가 저장되어 예선 순위표에 즉시 반영되었습니다.`);
+    }
+
+    // 다음 대기 경기를 해당 코트에 자동 배정
+    const nextWaiting = waitingMatches.find((w) => w.key !== item.key);
+    if (nextWaiting) {
+      setCourtAssignments((prev) => ({ ...prev, [courtNum]: nextWaiting.key }));
+    }
+  };
+
+  const handleAssignMatchToCourt = (courtNum: number, matchKey: string) => {
+    if (!ensureAdminEditable()) return;
+    setCourtAssignments((prev) => {
+      const next = { ...prev };
+      if (!matchKey) {
+        delete next[courtNum];
+      } else {
+        next[courtNum] = matchKey;
+      }
+      return next;
+    });
+  };
+
+  const courtNumbers = Array.from({ length: courtCount }, (_, i) => i + 1);
+
+  return (
+    <div className="space-y-3.5">
+      {/* 상단 토너먼트 코트 연동 제어 바 */}
+      <div className="bg-slate-900 border border-amber-500/35 rounded-2xl p-3 shadow-xl space-y-2.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-xs font-black text-amber-300 whitespace-nowrap">
+              🏆 토너먼트 코트 현황 ({stage === 'QUALIFYING' ? '예선리그 진행중' : '본선 토너먼트 진행중'})
+            </span>
+            <span className="text-[10px] font-bold text-slate-300 bg-slate-800 px-2 py-0.5 rounded-md whitespace-nowrap">
+              대기 {waitingMatches.length}경기
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isAdmin && !isLocked && (
+              <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1">
+                <span className="text-[10px] font-bold text-slate-400">코트</span>
+                <button
+                  type="button"
+                  onClick={() => setCourtCount((c) => Math.max(1, c - 1))}
+                  className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-black text-xs cursor-pointer"
+                >
+                  -
+                </button>
+                <span className="text-xs font-black text-amber-300 w-5 text-center">{courtCount}</span>
+                <button
+                  type="button"
+                  onClick={() => setCourtCount((c) => Math.min(12, c + 1))}
+                  className="w-6 h-6 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
+                >
+                  +
+                </button>
+              </div>
+            )}
+            {onNavigateToTournamentTab && (
+              <button
+                type="button"
+                onClick={onNavigateToTournamentTab}
+                className="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition"
+              >
+                전체 대진표 보기
+              </button>
+            )}
+          </div>
+        </div>
+
+        {notice && (
+          <div className="bg-emerald-950/80 border border-emerald-500/40 rounded-xl px-3 py-2 text-[11px] font-bold text-emerald-200 flex items-center justify-between gap-2">
+            <span className="min-w-0">{notice}</span>
+            <button
+              type="button"
+              onClick={() => setNotice('')}
+              className="text-[10px] px-2 py-0.5 rounded bg-slate-900 text-slate-300 shrink-0 cursor-pointer"
+            >
+              닫기
+            </button>
+          </div>
+        )}
+
+        {allReadyMatches.length === 0 && (
+          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center text-xs text-slate-400">
+            아직 생성된 토너먼트 대진이 없습니다. <strong className="text-amber-300">[토너먼트 진행]</strong> 탭에서 예선/본선 대진을 먼저 확인해 주세요.
+          </div>
+        )}
+      </div>
+
+      {/* 코트별 토너먼트 스코어 카드 그리드 */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {courtNumbers.map((courtNum) => {
+          const assignedKey = courtAssignments[courtNum];
+          const item = assignedKey ? matchByKey.get(assignedKey) : undefined;
+          const statusText = !item ? '대기' : item.completed ? '경기종료' : '진행중';
+
+          return (
+            <div
+              key={courtNum}
+              className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 shadow-xl space-y-2.5 overflow-hidden"
+            >
+              {/* 코트 헤더: 코트 번호 + 단계/라운드 + 상태 + 관리자 액션 */}
+              <div className="flex items-center justify-between gap-1.5 border-b border-slate-800 pb-2 min-w-0 overflow-x-auto">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="h-8 px-2.5 rounded-lg text-xs font-black bg-amber-400 text-slate-950 whitespace-nowrap shrink-0 inline-flex items-center">
+                    {courtNum}번 코트
+                  </span>
+                  <span
+                    className={`h-8 px-2.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 inline-flex items-center ${
+                      statusText === '진행중'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : statusText === '경기종료'
+                        ? 'bg-slate-800 text-slate-300 border border-slate-700'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {statusText}
+                  </span>
+                </div>
+
+                {isAdmin && !isLocked && item && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleFinishMatch(courtNum, item)}
+                      className="h-8 px-2.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition"
+                    >
+                      {item.completed ? '결과 재확정' : '경기종료'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAssignMatchToCourt(courtNum, '')}
+                      className="h-8 w-8 rounded-lg bg-rose-950/90 hover:bg-rose-800 text-rose-200 font-black border border-rose-500/50 text-xs shrink-0 cursor-pointer active:scale-95 transition inline-flex items-center justify-center"
+                      title="코트 배정 비우기"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {item ? (
+                <div className="bg-slate-950/85 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
+                  {/* 단계 구분 라벨 (예선리그 · X조 · 경기 N / 본선 토너먼트 · 8강 · 경기 N) */}
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-[11px] font-black text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-md border border-amber-400/20 truncate">
+                      {item.stageLabel}
+                    </span>
+                    {item.completed && item.winnerSide && (
+                      <span className="text-[10px] font-black text-emerald-300 whitespace-nowrap shrink-0">
+                        승자: {item.winnerSide === 'A' ? item.teamALabel : item.teamBLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 중앙 스코어 조절 바 */}
+                  <div className="flex items-center justify-center gap-2 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700/80 shadow-inner">
+                    <div className="flex items-center gap-1.5">
+                      {isAdmin && !isLocked && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustScore(item, 'A', -1)}
+                          className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
+                        >
+                          -
+                        </button>
+                      )}
+                      <span className="text-xl font-black text-amber-300 font-mono w-7 text-center select-none shrink-0">
+                        {item.scoreA}
+                      </span>
+                      {isAdmin && !isLocked && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustScore(item, 'A', 1)}
+                          className="w-8 h-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer border border-amber-300 shrink-0 active:scale-95 transition"
+                        >
+                          +
+                        </button>
+                      )}
+                    </div>
+
+                    <span className="text-sm font-black text-slate-400 px-1 shrink-0">:</span>
+
+                    <div className="flex items-center gap-1.5">
+                      {isAdmin && !isLocked && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustScore(item, 'B', -1)}
+                          className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
+                        >
+                          -
+                        </button>
+                      )}
+                      <span className="text-xl font-black text-emerald-300 font-mono w-7 text-center select-none shrink-0">
+                        {item.scoreB}
+                      </span>
+                      {isAdmin && !isLocked && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustScore(item, 'B', 1)}
+                          className="w-8 h-8 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer border border-emerald-300 shrink-0 active:scale-95 transition"
+                        >
+                          +
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 좌우 팀 명단 */}
+                  <div className="grid grid-cols-2 gap-2 min-w-0">
+                    <div className="min-w-0 bg-slate-900/85 px-2.5 py-1.5 rounded-lg border border-amber-500/30 text-center">
+                      <span className="text-xs font-black text-slate-100 truncate block" title={item.teamALabel}>
+                        {item.teamALabel}
+                      </span>
+                    </div>
+                    <div className="min-w-0 bg-slate-900/85 px-2.5 py-1.5 rounded-lg border border-emerald-500/30 text-center">
+                      <span className="text-xs font-black text-slate-100 truncate block" title={item.teamBLabel}>
+                        {item.teamBLabel}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-slate-950/70 border border-dashed border-slate-800 rounded-xl p-4 text-center space-y-2">
+                  <p className="text-xs text-slate-400 font-bold">현재 배정된 경기가 없습니다</p>
+                </div>
+              )}
+
+              {/* 관리자 전용: 코트 경기 배정/변경 드롭다운 */}
+              {isAdmin && !isLocked && allReadyMatches.length > 0 && (
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  <select
+                    value={assignedKey || ''}
+                    onChange={(e) => handleAssignMatchToCourt(courtNum, e.target.value)}
+                    className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-[11px] font-bold text-slate-200 focus:outline-none focus:border-amber-400 truncate"
+                  >
+                    <option value="">-- 배정할 예선/본선 경기 선택 --</option>
+                    {allReadyMatches.map((m) => (
+                      <option key={m.key} value={m.key}>
+                        [{m.completed ? '종료' : '대기'}] {m.stageLabel} ({m.teamALabel} vs {m.teamBLabel})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
