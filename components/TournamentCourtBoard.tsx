@@ -411,84 +411,86 @@ export default function TournamentCourtBoard({
               </div>
 
               {item ? (
-                <div className="bg-slate-950/85 border border-slate-800/90 rounded-xl p-3">
-                  {/* 와이드 가로형 스코어 보드: [좌측 팀/선수명]  [-][점수][+] : [-][점수][+]  [우측 팀/선수명] */}
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 min-w-0">
-                    {/* 좌측 팀 A */}
-                    <div className="flex-1 min-w-0 bg-slate-900/90 px-3 py-2 rounded-xl border border-amber-500/30 flex items-center justify-center sm:justify-start">
+                <div className="bg-slate-950/85 border border-slate-800/90 rounded-xl p-3 sm:p-3.5 space-y-3">
+                  {/* 1단: 좌측 팀 이름 vs 우측 팀 이름 (카드 절반 너비 온전히 할당) */}
+                  <div className="grid grid-cols-2 gap-3 items-start min-w-0">
+                    <div className="min-w-0 bg-slate-900/90 px-3 py-2.5 rounded-xl border border-amber-500/30 text-left">
                       <span
-                        className="text-xs sm:text-sm font-black text-slate-100 leading-snug break-keep text-center sm:text-left"
+                        className="block text-sm sm:text-base font-bold text-slate-100 break-words leading-snug"
                         title={item.teamALabel}
                       >
                         {item.teamALabel}
                       </span>
                     </div>
-
-                    {/* 중앙 가로형 스코어 조절 바 */}
-                    <div className="shrink-0 flex items-center justify-center gap-2 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700/80 shadow-inner">
-                      <div className="flex items-center gap-1.5">
-                        {isAdmin && !isLocked && (
-                          <button
-                            type="button"
-                            onClick={() => handleAdjustScore(item, 'A', -1)}
-                            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
-                            title="좌측 팀 점수 1 감소"
-                          >
-                            -
-                          </button>
-                        )}
-                        <span className="text-lg sm:text-xl font-extrabold text-amber-300 font-mono w-7 text-center select-none shrink-0">
-                          {item.scoreA}
-                        </span>
-                        {isAdmin && !isLocked && (
-                          <button
-                            type="button"
-                            onClick={() => handleAdjustScore(item, 'A', 1)}
-                            className="w-8 h-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer border border-amber-300 shrink-0 active:scale-95 transition"
-                            title="좌측 팀 점수 1 증가"
-                          >
-                            +
-                          </button>
-                        )}
-                      </div>
-
-                      <span className="text-base font-black text-slate-400 px-0.5 shrink-0">:</span>
-
-                      <div className="flex items-center gap-1.5">
-                        {isAdmin && !isLocked && (
-                          <button
-                            type="button"
-                            onClick={() => handleAdjustScore(item, 'B', -1)}
-                            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
-                            title="우측 팀 점수 1 감소"
-                          >
-                            -
-                          </button>
-                        )}
-                        <span className="text-lg sm:text-xl font-extrabold text-emerald-300 font-mono w-7 text-center select-none shrink-0">
-                          {item.scoreB}
-                        </span>
-                        {isAdmin && !isLocked && (
-                          <button
-                            type="button"
-                            onClick={() => handleAdjustScore(item, 'B', 1)}
-                            className="w-8 h-8 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base flex items-center justify-center cursor-pointer border border-emerald-300 shrink-0 active:scale-95 transition"
-                            title="우측 팀 점수 1 증가"
-                          >
-                            +
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* 우측 팀 B */}
-                    <div className="flex-1 min-w-0 bg-slate-900/90 px-3 py-2 rounded-xl border border-emerald-500/30 flex items-center justify-center sm:justify-end">
+                    <div className="min-w-0 bg-slate-900/90 px-3 py-2.5 rounded-xl border border-emerald-500/30 text-right">
                       <span
-                        className="text-xs sm:text-sm font-black text-slate-100 leading-snug break-keep text-center sm:text-right"
+                        className="block text-sm sm:text-base font-bold text-slate-100 break-words leading-snug"
                         title={item.teamBLabel}
                       >
                         {item.teamBLabel}
                       </span>
+                    </div>
+                  </div>
+
+                  {/* 2단: 좌측 점수 조작부 : 우측 점수 조작부 */}
+                  <div className="flex items-center justify-between gap-2 sm:gap-4 bg-slate-900 px-3 py-2.5 rounded-xl border border-slate-700/80 shadow-inner">
+                    {/* 좌측 팀 점수 그룹 */}
+                    <div className="flex-1 flex items-center justify-center gap-2">
+                      {isAdmin && !isLocked && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustScore(item, 'A', -1)}
+                          className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-lg sm:text-xl font-bold flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
+                          title="좌측 팀 점수 1 감소"
+                        >
+                          -
+                        </button>
+                      )}
+                      <span className="min-w-[2.25rem] text-center text-xl sm:text-2xl font-extrabold font-mono tabular-nums text-amber-300 select-none shrink-0">
+                        {item.scoreA}
+                      </span>
+                      {isAdmin && !isLocked && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustScore(item, 'A', 1)}
+                          className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-lg sm:text-xl font-bold flex items-center justify-center cursor-pointer border border-amber-300 shrink-0 active:scale-95 transition"
+                          title="좌측 팀 점수 1 증가"
+                        >
+                          +
+                        </button>
+                      )}
+                    </div>
+
+                    {/* 중앙 구분자 */}
+                    <span className="text-xl sm:text-2xl font-black text-slate-400 px-1 shrink-0 select-none">
+                      :
+                    </span>
+
+                    {/* 우측 팀 점수 그룹 */}
+                    <div className="flex-1 flex items-center justify-center gap-2">
+                      {isAdmin && !isLocked && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustScore(item, 'B', -1)}
+                          className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-lg sm:text-xl font-bold flex items-center justify-center cursor-pointer border border-slate-600 shrink-0 active:scale-95 transition"
+                          title="우측 팀 점수 1 감소"
+                        >
+                          -
+                        </button>
+                      )}
+                      <span className="min-w-[2.25rem] text-center text-xl sm:text-2xl font-extrabold font-mono tabular-nums text-emerald-300 select-none shrink-0">
+                        {item.scoreB}
+                      </span>
+                      {isAdmin && !isLocked && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustScore(item, 'B', 1)}
+                          className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-lg sm:text-xl font-bold flex items-center justify-center cursor-pointer border border-emerald-300 shrink-0 active:scale-95 transition"
+                          title="우측 팀 점수 1 증가"
+                        >
+                          +
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -504,7 +506,7 @@ export default function TournamentCourtBoard({
                   <select
                     value={assignedKey || ''}
                     onChange={(e) => handleAssignMatchToCourt(courtNum, e.target.value)}
-                    className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-slate-200 focus:outline-none focus:border-amber-400"
+                    className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded-lg py-2.5 px-3 text-xs sm:text-sm font-bold text-slate-200 truncate focus:outline-none focus:border-amber-400"
                   >
                     <option value="">-- 배정할 예선/본선 경기 선택 --</option>
                     {allReadyMatches.map((m) => (
