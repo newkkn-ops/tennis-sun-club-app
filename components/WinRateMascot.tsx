@@ -97,9 +97,9 @@ export default function WinRateMascot({ winRate, totalMatches, gender }: WinRate
 
   return (
     <div className="flex items-center gap-2.5 min-w-0 w-full">
-      {/* 레트로 팝아트 코믹스 상반신(버스트 샷) SVG 아바타 */}
+      {/* 레트로 팝아트 코믹스 테니스 복장 상반신(버스트 샷) SVG 아바타 */}
       <div
-        className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border-2 border-[#111111] shadow-[2px_2px_0_#111111] flex items-center justify-center shrink-0 overflow-hidden bg-white"
+        className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl border-2 border-[#111111] shadow-[2px_2px_0_#111111] flex items-center justify-center shrink-0 overflow-hidden bg-white"
         title={comment}
       >
         <svg
@@ -172,10 +172,10 @@ export default function WinRateMascot({ winRate, totalMatches, gender }: WinRate
               </g>
             )}
 
-            {/* 상반신 (어깨·가슴·상의 라인) */}
+            {/* 상반신 (테니스 복장: 폴로/저지 상의 + 스포티 배색 라인) */}
             {g === 'male' ? (
               <g>
-                {/* 남성 넓은 어깨 + 레트로 카라 셔츠 & 넥타이 */}
+                {/* 남성 스포티 테니스 반팔 폴로/저지 */}
                 <path
                   d="M14 120 C16 94, 30 82, 46 80 H74 C90 82, 104 94, 106 120 Z"
                   fill={shirtColor}
@@ -185,11 +185,13 @@ export default function WinRateMascot({ winRate, totalMatches, gender }: WinRate
                 />
                 {/* 우측 어깨 셀 쉐이딩 */}
                 <path d="M84 84 C96 90, 102 103, 104 118 H88 C88 104, 86 92, 84 84 Z" fill={shirtShade} opacity="0.7" />
-                {/* 셔츠 카라 (V넥 + 흰 카라) */}
-                <path d="M46 80 L60 95 L74 80 L79 92 L60 101 L41 92 Z" fill="#FFFFFF" stroke="#111111" strokeWidth="2.4" strokeLinejoin="round" />
-                {/* 레트로 넥타이 */}
-                <path d="M56 94 H64 L66 118 H54 Z" fill={accentColor} stroke="#111111" strokeWidth="2.2" strokeLinejoin="round" />
-                <polygon points="56,90 64,90 62,96 58,96" fill={accentColor} stroke="#111111" strokeWidth="2" />
+                {/* 테니스 폴로 칼라 & 지퍼/플래킷 */}
+                <path d="M46 80 L60 94 L74 80 L78 90 L60 98 L42 90 Z" fill="#FFFFFF" stroke="#111111" strokeWidth="2.4" strokeLinejoin="round" />
+                <line x1="60" y1="94" x2="60" y2="107" stroke="#111111" strokeWidth="2.4" strokeLinecap="round" />
+                <circle cx="60" cy="100" r="1.4" fill="#FFFFFF" />
+                {/* 테니스 웨어 가슴 배색 스트라이프 */}
+                <path d="M22 106 H98" stroke="#FFFFFF" strokeWidth="3.6" />
+                <path d="M20 111 H100" stroke={accentColor} strokeWidth="2.6" />
               </g>
             ) : g === 'female' ? (
               <g>
@@ -265,7 +267,7 @@ export default function WinRateMascot({ winRate, totalMatches, gender }: WinRate
             {/* 성별별 레트로 코믹스 헤어 */}
             {g === 'male' && (
               <g>
-                {/* 레트로 가르마/짧은 웨이브 헤어 */}
+                {/* 레트로 가르마/짧은 웨이브 헤어 + 테니스 헤드밴드 */}
                 <path
                   d="M33 44 C31 27, 38 14, 52 15 L57 10 L64 15 L73 12 L78 19 C86 21, 90 32, 87 44 C83 36, 78 31, 71 30 L67 35 L63 29 C55 28, 48 31, 43 36 L41 30 C36 32, 35 38, 33 44 Z"
                   fill="#1E293B"
@@ -274,6 +276,7 @@ export default function WinRateMascot({ winRate, totalMatches, gender }: WinRate
                   strokeLinejoin="round"
                 />
                 <path d="M44 21 Q58 15 73 21" fill="none" stroke="#38BDF8" strokeWidth="2.6" strokeLinecap="round" opacity="0.85" />
+                <path d="M35 33 Q60 26 85 33 L84 37.5 Q60 30.5 36 37.5 Z" fill={accentColor} stroke="#111111" strokeWidth="2" strokeLinejoin="round" />
               </g>
             )}
             {g === 'female' && (
