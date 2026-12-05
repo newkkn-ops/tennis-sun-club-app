@@ -743,11 +743,11 @@ export default function TournamentBracketManager({
     );
   };
 
-  // 예선 크로스 매치 완료 확정
+  // 예선 크로스 매치 완료 확정 (모든 예선 경기 완료 시 본선 브래킷 자동 반영)
   const handleMatrixMatchComplete = (groupId: string, matchId: string) => {
     if (!ensureAdminEditable()) return;
-    setQualifyingGroups((prev) =>
-      prev.map((g) => {
+    setQualifyingGroups((prev) => {
+      const nextGroups = prev.map((g) => {
         if (g.groupId !== groupId) return g;
         return {
           ...g,
@@ -755,8 +755,36 @@ export default function TournamentBracketManager({
             m.id === matchId ? { ...m, completed: true } : m
           ),
         };
-      })
-    );
+      });
+
+      const allQualDone =
+        nextGroups.length > 0 &&
+        nextGroups.every((g) => g.matches.length > 0 && g.matches.every((m) => m.completed));
+      const anyMainStarted = matches.some((m) => m.completed || m.scoreA > 0 || m.scoreB > 0);
+
+      if (allQualDone && !anyMainStarted) {
+        const firstPlaceTeams: BracketTeam[] = [];
+        const otherAdvancingTeams: BracketTeam[] = [];
+        nextGroups.forEach((g) => {
+          const rows = computeGroupStandings(g);
+          const count = qualifyingAdvanceCount === 'ALL' ? rows.length : qualifyingAdvanceCount;
+          rows.slice(0, count).forEach((row, idx) => {
+            const teamObj: BracketTeam = {
+              ...row.team,
+              seed: idx === 0 ? firstPlaceTeams.length + 1 : undefined,
+            };
+            if (idx === 0) firstPlaceTeams.push(teamObj);
+            else otherAdvancingTeams.push(teamObj);
+          });
+        });
+        const allAdvancing = [...firstPlaceTeams, ...otherAdvancingTeams];
+        if (allAdvancing.length >= 2) {
+          setMatches(buildMainBracketFromTeams(allAdvancing));
+        }
+      }
+
+      return nextGroups;
+    });
     setActiveMatrixEdit(null);
   };
 
@@ -1152,23 +1180,14 @@ export default function TournamentBracketManager({
                 )}
               </p>
             </div>
-            {isAdmin && !isLocked && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {qualifyingGroups.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowGroupEditPanel((prev) => !prev)}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-[11px] font-bold cursor-pointer whitespace-nowrap"
-                  >
-                    🖐️ {showGroupEditPanel ? '수동 조 편성 닫기' : '수동 조 변경'}
-                  </button>
-                )}
+            {isAdmin && !isLocked && qualifyingGroups.length > 1 && (
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={handleAdvanceQualifyingToMain}
-                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-[11px] font-black shadow-md cursor-pointer whitespace-nowrap"
+                  onClick={() => setShowGroupEditPanel((prev) => !prev)}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                 >
-                  🏆 예선 확정 · 본선 진출 배치
+                  🖐️ {showGroupEditPanel ? '수동 조 편성 닫기' : '수동 조 변경'}
                 </button>
               </div>
             )}
