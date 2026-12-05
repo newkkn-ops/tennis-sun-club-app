@@ -57,6 +57,8 @@ interface TournamentBracketManagerProps {
   qualifyingGroupCount?: number;
   qualifyingTeamsPerGroup?: number;
   participants?: BracketParticipant[];
+  clubMembers?: BracketParticipant[];
+  onSubstituteParticipant?: (newMember: BracketParticipant) => void;
   isAdmin: boolean;
   isLocked?: boolean;
 }
@@ -531,6 +533,8 @@ export default function TournamentBracketManager({
   qualifyingAssignMode = 'SNAKE_AUTO',
   qualifyingGroupCount,
   participants = [],
+  clubMembers = [],
+  onSubstituteParticipant,
   isAdmin,
   isLocked = false,
 }: TournamentBracketManagerProps) {
@@ -640,8 +644,9 @@ export default function TournamentBracketManager({
   const handleConfirmQualifyingPlayerReplace = () => {
     if (!ensureAdminEditable() || !replaceModal || !replaceNewPlayerId) return;
 
-    // 전체 후보 풀(participants + 현재 조에 배정된 선수들)에서 새 선수 조회
+    // 전체 후보 풀(가입 회원 전체 + 대회 참여선수 + 현재 조 배정 선수)에서 새 선수 조회
     const allKnownPlayers = new Map<string, BracketParticipant>();
+    clubMembers.forEach((p) => allKnownPlayers.set(p.id, p));
     participants.forEach((p) => allKnownPlayers.set(p.id, p));
     qualifyingGroups.forEach((g) =>
       g.teams.forEach((t) => (t.players || []).forEach((p) => allKnownPlayers.set(p.id, p)))
@@ -673,40 +678,33 @@ export default function TournamentBracketManager({
 
     const updatedTeamsById = new Map<string, BracketTeam>();
 
+    // 기존 경기 기록(matches: 스코어·승패·대진)은 100% 유지하고, 대상 팀/슬롯의 선수 정보만 대타로 교체
     setQualifyingGroups((prev) =>
-      prev.map((g) => ({
-        ...g,
-        teams: g.teams.map((t) => {
-          const basePlayers: BracketParticipant[] =
-            t.players && t.players.length > 0
-              ? [...t.players]
-              : t.label.split(' / ').map((name, idx) => ({
-                  id: `${t.id}_p${idx}`,
-                  name: name.trim(),
-                  grade: '은배',
-                  age: 40,
-                }));
+      prev.map((g) => {
+        if (g.groupId !== replaceModal.groupId) return g;
+        return {
+          ...g,
+          teams: g.teams.map((t) => {
+            if (t.id !== replaceModal.teamId) return t;
+            const basePlayers: BracketParticipant[] =
+              t.players && t.players.length > 0
+                ? [...t.players]
+                : t.label.split(' / ').map((name, idx) => ({
+                    id: `${t.id}_p${idx}`,
+                    name: name.trim(),
+                    grade: '은배',
+                    age: 40,
+                  }));
 
-          let changed = false;
-          const nextPlayers = basePlayers.map((p, idx) => {
-            if (g.groupId === replaceModal.groupId && t.id === replaceModal.teamId && idx === replaceSlotIndex) {
-              changed = true;
-              return newPlayer;
-            }
-            // 새 선수가 다른 조/팀/슬롯에 이미 배정되어 있으면 기존 선수와 1:1 맞교환(스왑)
-            if (p.id === newPlayer.id) {
-              changed = true;
-              return outgoingPlayer;
-            }
-            return p;
-          });
-
-          if (!changed) return t;
-          const rebuilt = rebuildTeam(t, nextPlayers);
-          updatedTeamsById.set(rebuilt.id, rebuilt);
-          return rebuilt;
-        }),
-      }))
+            const nextPlayers = basePlayers.map((p, idx) =>
+              idx === replaceSlotIndex ? newPlayer : p
+            );
+            const rebuilt = rebuildTeam(t, nextPlayers);
+            updatedTeamsById.set(rebuilt.id, rebuilt);
+            return rebuilt;
+          }),
+        };
+      })
     );
 
     // 본선 브래킷에 동일 팀 ID가 이미 반영되어 있다면 팀명/선수 정보도 실시간 동기화
@@ -717,6 +715,9 @@ export default function TournamentBracketManager({
         return nextA !== m.teamA || nextB !== m.teamB ? { ...m, teamA: nextA, teamB: nextB } : m;
       })
     );
+
+    // 대타 투입 선수가 대회 참여선수 목록에 없으면 자동 추가하여 개인 전적·승률 집계에 연계
+    onSubstituteParticipant?.(newPlayer);
 
     setReplaceModal(null);
   };
@@ -2123,12 +2124,17 @@ export default function TournamentBracketManager({
         });
 
         const candidateMap = new Map<string, BracketParticipant>();
+        clubMembers.forEach((p) => candidateMap.set(p.id, p));
         participants.forEach((p) => candidateMap.set(p.id, p));
         qualifyingGroups.forEach((g) =>
           g.teams.forEach((t) => (t.players || []).forEach((p) => candidateMap.set(p.id, p)))
         );
-        const candidates = Array.from(candidateMap.values());
         const currentTargetPlayer = replaceModal.players[replaceSlotIndex];
+        const allCandidates = Array.from(candidateMap.values())
+          .filter((c) => c.id !== currentTargetPlayer?.id)
+          .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+        const unassignedCandidates = allCandidates.filter((c) => !assignedInfoByPlayerId.has(c.id));
+        const assignedCandidates = allCandidates.filter((c) => assignedInfoByPlayerId.has(c.id));
         const selectedAssignedInfo = replaceNewPlayerId
           ? assignedInfoByPlayerId.get(replaceNewPlayerId)
           : undefined;
@@ -2200,26 +2206,40 @@ export default function TournamentBracketManager({
                   onChange={(e) => setReplaceNewPlayerId(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-amber-400"
                 >
-                  <option value="">-- 교체할 선수 선택 --</option>
-                  {candidates
-                    .filter((c) => c.id !== currentTargetPlayer?.id)
-                    .map((c) => {
-                      const loc = assignedInfoByPlayerId.get(c.id);
-                      const gradeLabel = c.grade === '고령자부' ? '시니어' : c.grade || '은배';
-                      return (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({gradeLabel}{c.age ? `·만 ${c.age}세` : ''}) — {loc ? `배정됨: ${loc} (1:1 스왑)` : '미배정 대기'}
-                        </option>
-                      );
-                    })}
+                  <option value="">-- 대타 투입할 가입 회원 선택 --</option>
+                  {unassignedCandidates.length > 0 && (
+                    <optgroup label={`✅ 미출전 / 대기 중 가입 회원 (${unassignedCandidates.length}명 · 대타 추천)`}>
+                      {unassignedCandidates.map((c) => {
+                        const gradeLabel = c.grade === '고령자부' ? '시니어' : c.grade || '은배';
+                        return (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({gradeLabel}{c.age ? `·만 ${c.age}세` : ''}) — 미출전 대기
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  )}
+                  {assignedCandidates.length > 0 && (
+                    <optgroup label={`📌 현재 타 조/팀 출전 중 (${assignedCandidates.length}명)`}>
+                      {assignedCandidates.map((c) => {
+                        const loc = assignedInfoByPlayerId.get(c.id);
+                        const gradeLabel = c.grade === '고령자부' ? '시니어' : c.grade || '은배';
+                        return (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({gradeLabel}{c.age ? `·만 ${c.age}세` : ''}) — 출전중: {loc}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  )}
                 </select>
                 {selectedAssignedInfo ? (
                   <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
-                    🔁 이미 <strong>{selectedAssignedInfo}</strong>에 배정된 선수입니다. 저장 시 두 선수의 자리가 <strong>1:1 맞교환(스왑)</strong>되어 중복 출전이 방지됩니다.
+                    📌 현재 <strong>{selectedAssignedInfo}</strong>에 출전 중인 회원입니다. 기존 경기 기록·스코어와 타 조 대진은 유지되며, 이 자리의 선수 정보만 대타로 교체됩니다.
                   </p>
                 ) : replaceNewPlayerId ? (
                   <p className="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-2.5 py-1.5">
-                    ✅ 미배정 대기 선수로 교체됩니다. 기존 선수는 대기 풀로 돌아갑니다.
+                    ✅ 기존 예선 경기 스코어·승패·대진은 그대로 유지되며, 해당 자리의 선수 이름과 전적만 대타 회원으로 교체됩니다.
                   </p>
                 ) : null}
               </div>

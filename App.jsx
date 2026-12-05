@@ -4578,6 +4578,52 @@ export default function TennisApp() {
                           age: p.age,
                         }))
                   }
+                  clubMembers={approvedPlayers.map((p) => ({
+                    id: p.id,
+                    name: p.name,
+                    grade: p.grade,
+                    age: p.age,
+                  }))}
+                  onSubstituteParticipant={(newMember) => {
+                    setTournamentHistory((prev) => {
+                      const next = prev.map((t) => {
+                        if (t.id !== currentTournament.id) return t;
+                        const existing = Array.isArray(t.participants) ? t.participants : [];
+                        if (existing.some((p) => p.id === newMember.id)) return t;
+                        return {
+                          ...t,
+                          participants: [
+                            ...existing,
+                            {
+                              id: newMember.id,
+                              name: newMember.name,
+                              grade: newMember.grade || '은배',
+                              age: newMember.age,
+                            },
+                          ],
+                        };
+                      });
+                      persistTournamentHistory(next);
+                      return next;
+                    });
+                    setCurrentTournament((prev) => {
+                      if (!prev || prev.id !== currentTournament.id) return prev;
+                      const existing = Array.isArray(prev.participants) ? prev.participants : [];
+                      if (existing.some((p) => p.id === newMember.id)) return prev;
+                      return {
+                        ...prev,
+                        participants: [
+                          ...existing,
+                          {
+                            id: newMember.id,
+                            name: newMember.name,
+                            grade: newMember.grade || '은배',
+                            age: newMember.age,
+                          },
+                        ],
+                      };
+                    });
+                  }}
                   isAdmin={isAdmin}
                   isLocked={isTournamentLocked}
                 />
