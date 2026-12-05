@@ -15,7 +15,7 @@ import {
   formatManAgeLabel,
 } from '../lib/age';
 
-const GRADE_OPTIONS = ['금배', '은배', '동배', '국화', '개나리', '테린이', '고령자부'];
+const GRADE_OPTIONS = ['금배', '은배', '동배', '국화', '개나리', '테린이', '시니어'];
 
 export interface ManagedMember {
   id: string;

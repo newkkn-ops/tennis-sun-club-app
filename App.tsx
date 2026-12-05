@@ -94,7 +94,7 @@ export interface RegisteredPlayer {
   requestedAt?: string;
 }
 
-const GRADE_OPTIONS = ['금배', '은배', '동배', '국화', '개나리', '테린이', '고령자부'];
+const GRADE_OPTIONS = ['금배', '은배', '동배', '국화', '개나리', '테린이', '시니어'];
 
 const DEFAULT_SAMPLE_BIRTHDATES: Record<string, string> = {
   p1: '1972-05-14',

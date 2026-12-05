@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase, toAuthEmail } from '../lib/supabase';
 import MyPage from './MyPage';
 
-const GRADE_OPTIONS = ['금배', '은배', '동배', '국화', '개나리', '테린이', '고령자부'];
+const GRADE_OPTIONS = ['금배', '은배', '동배', '국화', '개나리', '테린이', '시니어'];
 
 export default function App() {
   const [session, setSession] = useState(null);

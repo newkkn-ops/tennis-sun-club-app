@@ -4,7 +4,16 @@
 
 import { calculateKoreanManAge } from './age';
 
-export type UserGrade = '금배' | '은배' | '국화' | '동배' | '개나리' | '테린이' | '고령자부';
+export type UserGrade = '금배' | '은배' | '국화' | '동배' | '개나리' | '테린이' | '시니어' | '고령자부';
+
+/**
+ * 레거시 등급('고령자부')을 표준 등급('시니어')으로 정규화
+ */
+export function normalizeGradeLabel(grade?: string | null): string {
+  const g = (grade || '').trim();
+  if (g === '고령자부') return '시니어';
+  return g || '은배';
+}
 export type KdkAssignMode = 'AUTO' | 'SEED_AUTO' | 'MANUAL';
 
 export interface Player {
@@ -95,6 +104,7 @@ export const GRADE_WEIGHTS: Record<string, number> = {
   '국화': 7,
   '동배': 6,
   '개나리': 5,
+  '시니어': 5,
   '고령자부': 5,
   '테린이': 3,
 };
@@ -106,6 +116,7 @@ export const GRADE_COMPOSITE_BASE: Record<string, number> = {
   '국화': 76,
   '동배': 68,
   '개나리': 58,
+  '시니어': 54,
   '고령자부': 54,
   '테린이': 36,
 };
@@ -117,6 +128,7 @@ export const DEFAULT_EXPERIENCE_BY_GRADE: Record<string, number> = {
   '국화': 7,
   '동배': 5,
   '개나리': 3,
+  '시니어': 8,
   '고령자부': 8,
   '테린이': 1,
 };

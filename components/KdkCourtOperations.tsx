@@ -62,7 +62,7 @@ interface KdkCourtOperationsProps {
   onAddNewPlayerToClub?: (newPlayer: Player) => void;
 }
 
-const GRADE_OPTIONS = ['금배', '은배', '국화', '동배', '개나리', '고령자부', '테린이'];
+const GRADE_OPTIONS = ['금배', '은배', '국화', '동배', '개나리', '시니어', '테린이'];
 
 // 샘플 선수별 기본 나이 매핑 (나이가 없는 기존 회원 데이터 보완용)
 const DEFAULT_AGES: Record<string, number> = {

@@ -76,7 +76,7 @@ interface AdminTournamentManagerProps {
   isEditMode?: boolean;
 }
 
-const GRADE_OPTIONS = ['금배', '은배', '국화', '동배', '개나리', '고령자부', '테린이'];
+const GRADE_OPTIONS = ['금배', '은배', '국화', '동배', '개나리', '시니어', '테린이'];
 
 export default function AdminTournamentManager({
   registeredUsers,
