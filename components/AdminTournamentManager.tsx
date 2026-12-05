@@ -2357,15 +2357,18 @@ export default function AdminTournamentManager({
               </button>
             </div>
           </div>
-          <div className="grid grid-cols-6 gap-1.5">
-            {[1, 2, 3, 4, 5, 6].map((cNum) => {
+          <div className="flex flex-wrap gap-1.5">
+            {Array.from(
+              { length: Math.max(6, selectedCourts.length > 0 ? Math.max(...selectedCourts) : 6) },
+              (_, idx) => idx + 1
+            ).map((cNum) => {
               const active = selectedCourts.includes(cNum);
               return (
                 <button
                   key={cNum}
                   type="button"
                   onClick={() => toggleCourtNumber(cNum)}
-                  className={`py-2 rounded-xl text-xs font-black border transition cursor-pointer ${
+                  className={`min-w-[52px] px-2.5 py-2 rounded-xl text-xs font-black border transition cursor-pointer whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md'
                       : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
@@ -3475,7 +3478,10 @@ export default function AdminTournamentManager({
                               onChange={(e) => handleUpdateMatchCourt(m.id, Number(e.target.value))}
                               className="bg-amber-400 text-slate-950 font-black text-[11px] px-2 py-0.5 rounded-lg cursor-pointer"
                             >
-                              {[1, 2, 3, 4, 5, 6].map((c) => (
+                              {Array.from(
+                                { length: Math.max(6, selectedCourts.length > 0 ? Math.max(...selectedCourts) : 6) },
+                                (_, idx) => idx + 1
+                              ).map((c) => (
                                 <option key={c} value={c}>
                                   {c}번 코트
                                 </option>
