@@ -141,6 +141,13 @@ export default function AdminTournamentManager({
       ? activeTournament.selectedCourts
       : [1, 2, 3]
   );
+  const [totalCourtCount, setTotalCourtCount] = useState<number>(() => {
+    const initCourts =
+      activeTournament?.selectedCourts && activeTournament.selectedCourts.length > 0
+        ? activeTournament.selectedCourts
+        : [1, 2, 3];
+    return Math.max(1, initCourts.length, ...initCourts);
+  });
   // 인당 게임 수 (최소 2게임 ~ 최대 6게임, 기본 3~4게임)
   const [minGamesPerPlayer, setMinGamesPerPlayer] = useState<number>(
     activeTournament?.minGamesPerPlayer || 4
@@ -2379,32 +2386,41 @@ export default function AdminTournamentManager({
           <div className="space-y-4 pt-2.5 border-t border-slate-800">
         {/* 가용 코트 번호 선택 및 코트 수 조절 (+/-) */}
         <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2.5">
-          <div className="flex justify-between items-center">
+          <div className="flex justify-between items-center gap-2">
             <span className="text-xs font-bold text-slate-300">🎾 사용할 코트 지정</span>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-black text-amber-400 bg-slate-900 px-2 py-0.5 rounded-lg border border-slate-700">
-                총 {selectedCourts.length}개 코트
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-xs font-black text-amber-400 bg-slate-900 px-2 py-0.5 rounded-lg border border-slate-700 whitespace-nowrap">
+                총 {totalCourtCount}개 코트
               </span>
               <button
                 type="button"
                 onClick={() => {
-                  if (selectedCourts.length <= 1) return;
-                  setSelectedCourts((prev) => prev.slice(0, prev.length - 1));
+                  if (totalCourtCount <= 1) return;
+                  const nextTotal = totalCourtCount - 1;
+                  setTotalCourtCount(nextTotal);
+                  setSelectedCourts((prev) => {
+                    const filtered = prev.filter((c) => c <= nextTotal);
+                    return filtered.length > 0 ? filtered : [1];
+                  });
                 }}
-                disabled={selectedCourts.length <= 1}
+                disabled={totalCourtCount <= 1}
                 title="코트 1개 줄이기 (-)"
-                className="w-7 h-7 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-300 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center font-black text-sm cursor-pointer"
+                className="w-7 h-7 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-300 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center font-black text-sm cursor-pointer shrink-0"
               >
                 －
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  const nextNum = selectedCourts.length > 0 ? Math.max(...selectedCourts) + 1 : 1;
-                  setSelectedCourts((prev) => [...prev, nextNum].sort((a, b) => a - b));
+                  const nextTotal = Math.min(20, totalCourtCount + 1);
+                  setTotalCourtCount(nextTotal);
+                  setSelectedCourts((prev) =>
+                    prev.includes(nextTotal) ? prev : [...prev, nextTotal].sort((a, b) => a - b)
+                  );
                 }}
+                disabled={totalCourtCount >= 20}
                 title="코트 1개 늘리기 (+)"
-                className="w-7 h-7 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 flex items-center justify-center font-black text-sm cursor-pointer"
+                className="w-7 h-7 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center font-black text-sm cursor-pointer shrink-0"
               >
                 ＋
               </button>
@@ -2412,7 +2428,7 @@ export default function AdminTournamentManager({
           </div>
           <div className="flex flex-wrap gap-1.5">
             {Array.from(
-              { length: Math.max(6, selectedCourts.length > 0 ? Math.max(...selectedCourts) : 6) },
+              { length: Math.max(1, totalCourtCount, selectedCourts.length > 0 ? Math.max(...selectedCourts) : 1) },
               (_, idx) => idx + 1
             ).map((cNum) => {
               const active = selectedCourts.includes(cNum);
@@ -2421,7 +2437,7 @@ export default function AdminTournamentManager({
                   key={cNum}
                   type="button"
                   onClick={() => toggleCourtNumber(cNum)}
-                  className={`min-w-[52px] px-2.5 py-2 rounded-xl text-xs font-black border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`min-w-[54px] px-2.5 py-2 rounded-xl text-xs font-black border transition cursor-pointer whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md'
                       : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
