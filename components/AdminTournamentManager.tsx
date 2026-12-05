@@ -1349,20 +1349,62 @@ export default function AdminTournamentManager({
   ) => {
     const found = selectedParticipants.find((p) => p.id === playerId);
     if (!found) return;
-    setAssignedMatches((prev) =>
-      prev.map((m) => {
-        if (m.id !== matchId) return m;
-        const updatedTeam: [ParticipantPlayer, ParticipantPlayer] = [
-          m[team][0],
-          m[team][1],
-        ];
-        updatedTeam[slotIdx] = found;
-        const nextTeamA = team === 'teamA' ? updatedTeam : m.teamA;
-        const nextTeamB = team === 'teamB' ? updatedTeam : m.teamB;
-        const weights = calcMatchWeights(nextTeamA, nextTeamB);
-        return { ...m, [team]: updatedTeam, ...weights };
-      })
-    );
+    setAssignedMatches((prev) => {
+      const targetMatch = prev.find((m) => m.id === matchId);
+      if (!targetMatch) return prev;
+      const prevPlayer = targetMatch[team][slotIdx];
+      if (prevPlayer && prevPlayer.id === found.id) return prev;
+
+      // 1) 전체 매치업(동일 경기 내 다른 슬롯 포함 + 다른 코트/경기)에서 대상 선수 Y가 이미 배정되어 있는지 탐색
+      let existingLoc: { mId: string; tKey: 'teamA' | 'teamB'; sIdx: 0 | 1 } | null = null;
+      // 동일 경기 내 다른 슬롯 우선 탐색
+      (['teamA', 'teamB'] as const).forEach((tKey) => {
+        ([0, 1] as const).forEach((sIdx) => {
+          if (tKey === team && sIdx === slotIdx) return;
+          if (!existingLoc && targetMatch[tKey][sIdx]?.id === found.id) {
+            existingLoc = { mId: targetMatch.id, tKey, sIdx };
+          }
+        });
+      });
+      // 다른 경기/코트 슬롯 탐색
+      if (!existingLoc) {
+        for (const m of prev) {
+          if (m.id === matchId) continue;
+          for (const tKey of ['teamA', 'teamB'] as const) {
+            for (const sIdx of [0, 1] as const) {
+              if (m[tKey][sIdx]?.id === found.id) {
+                existingLoc = { mId: m.id, tKey, sIdx };
+                break;
+              }
+            }
+            if (existingLoc) break;
+          }
+          if (existingLoc) break;
+        }
+      }
+
+      // 2) 맞교환(스왑) 또는 미배정 선수 대체 적용 + 양쪽 경기 전력/실력차 즉시 재계산
+      return prev.map((m) => {
+        const isTarget = m.id === matchId;
+        const isSwapPartner = existingLoc !== null && m.id === existingLoc.mId;
+        if (!isTarget && !isSwapPartner) return m;
+
+        const nextA: [ParticipantPlayer, ParticipantPlayer] = [m.teamA[0], m.teamA[1]];
+        const nextB: [ParticipantPlayer, ParticipantPlayer] = [m.teamB[0], m.teamB[1]];
+
+        if (isSwapPartner && existingLoc && prevPlayer) {
+          if (existingLoc.tKey === 'teamA') nextA[existingLoc.sIdx] = prevPlayer;
+          else nextB[existingLoc.sIdx] = prevPlayer;
+        }
+        if (isTarget) {
+          if (team === 'teamA') nextA[slotIdx] = found;
+          else nextB[slotIdx] = found;
+        }
+
+        const weights = calcMatchWeights(nextA, nextB);
+        return { ...m, teamA: nextA, teamB: nextB, ...weights };
+      });
+    });
   };
 
   const handleRemoveMatch = (matchId: string) => {
@@ -3110,11 +3152,19 @@ export default function AdminTournamentManager({
                                 }
                                 className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-emerald-300 font-bold truncate"
                               >
-                                {selectedParticipants.map((p) => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.name} ({p.grade}·{getPlayerWeight(p)}점){p.isGuest ? ' [미가입]' : ''}
-                                  </option>
-                                ))}
+                                {selectedParticipants.map((p) => {
+                                  const assignedOther = assignedMatches.find(
+                                    (om) =>
+                                      om.id !== m.id &&
+                                      (om.teamA.some((a) => a?.id === p.id) || om.teamB.some((b) => b?.id === p.id))
+                                  );
+                                  const courtTag = assignedOther ? ` [${assignedOther.courtNumber}코트 배정중]` : '';
+                                  return (
+                                    <option key={p.id} value={p.id}>
+                                      {p.name} ({p.grade}·{getPlayerWeight(p)}점){p.isGuest ? ' [미가입]' : ''}{courtTag}
+                                    </option>
+                                  );
+                                })}
                               </select>
                             ))}
                           </div>
@@ -3133,11 +3183,19 @@ export default function AdminTournamentManager({
                                 }
                                 className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-amber-300 font-bold truncate"
                               >
-                                {selectedParticipants.map((p) => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.name} ({p.grade}·{getPlayerWeight(p)}점){p.isGuest ? ' [미가입]' : ''}
-                                  </option>
-                                ))}
+                                {selectedParticipants.map((p) => {
+                                  const assignedOther = assignedMatches.find(
+                                    (om) =>
+                                      om.id !== m.id &&
+                                      (om.teamA.some((a) => a?.id === p.id) || om.teamB.some((b) => b?.id === p.id))
+                                  );
+                                  const courtTag = assignedOther ? ` [${assignedOther.courtNumber}코트 배정중]` : '';
+                                  return (
+                                    <option key={p.id} value={p.id}>
+                                      {p.name} ({p.grade}·{getPlayerWeight(p)}점){p.isGuest ? ' [미가입]' : ''}{courtTag}
+                                    </option>
+                                  );
+                                })}
                               </select>
                             ))}
                           </div>
