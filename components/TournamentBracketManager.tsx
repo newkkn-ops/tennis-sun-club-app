@@ -567,8 +567,6 @@ export default function TournamentBracketManager({
     return buildMainBracketFromTeams(initialTeams);
   });
 
-  // 최상단 [전체 대진표 보기] 토글 (기본 접힘)
-  const [showFullBracket, setShowFullBracket] = useState<boolean>(false);
   const [selectedRoundFilter, setSelectedRoundFilter] = useState<number | 'all'>('all');
   // 예선 크로스 매치표에서 클릭해 점수 입력 중인 매치
   const [activeMatrixEdit, setActiveMatrixEdit] = useState<{
@@ -867,7 +865,7 @@ export default function TournamentBracketManager({
   return (
     <div className="space-y-4">
       {/* ============================================================== */}
-      {/* 1. 최상단 헤더 & [전체 대진표 보기] 토글 + 예선/본선 전환 탭 */}
+      {/* 1. 최상단 헤더 & 예선/본선 전환 탭 */}
       {/* ============================================================== */}
       <div className="bg-gradient-to-r from-slate-900 via-indigo-950/70 to-slate-900 border border-indigo-500/40 rounded-3xl p-4 shadow-xl space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -884,19 +882,6 @@ export default function TournamentBracketManager({
               {tournamentName || '토너먼트 대진표'}
             </h3>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setShowFullBracket((prev) => !prev)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black border transition cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shadow-md ${
-              showFullBracket
-                ? 'bg-amber-400 text-slate-950 border-amber-300'
-                : 'bg-slate-950 hover:bg-slate-800 text-amber-300 border-amber-400/50'
-            }`}
-          >
-            <span>🌳</span>
-            <span>{showFullBracket ? '전체 대진표 접기 ▲' : '전체 대진표 보기 ▼'}</span>
-          </button>
         </div>
 
         {useGroupQualifying && (
@@ -943,81 +928,7 @@ export default function TournamentBracketManager({
       </div>
 
       {/* ============================================================== */}
-      {/* 2. [전체 대진표 보기] 펼침 시: 4강~128강 가로 스크롤 브래킷 트리 */}
-      {/* ============================================================== */}
-      {showFullBracket && (
-        <div className="bg-slate-900 border border-amber-500/40 rounded-3xl p-4 shadow-2xl space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-              <span>🌳</span> 본선 전체 대진표 ({bracketSizeLabel} · 시드 이격 배치 적용)
-            </span>
-            <span className="text-[10px] text-slate-400">좌우 스크롤로 전체 흐름 확인</span>
-          </div>
-
-          <div className="overflow-x-auto pb-2">
-            <div className="flex items-stretch gap-6 min-w-max py-2">
-              {Array.from({ length: totalRounds }).map((_, rIdx) => {
-                const roundMatches = matchesByRound[rIdx] || [];
-                return (
-                  <div key={rIdx} className="w-56 flex flex-col justify-around gap-3">
-                    <div className="text-center text-[11px] font-black text-emerald-300 bg-slate-950 py-1.5 rounded-xl border border-slate-800">
-                      {getRoundLabel(rIdx, totalRounds)}
-                    </div>
-                    <div className="flex-1 flex flex-col justify-around gap-4">
-                      {roundMatches.map((m) => (
-                        <div
-                          key={m.id}
-                          className={`bg-slate-950 rounded-xl border p-2.5 space-y-1.5 ${
-                            m.completed ? 'border-emerald-500/50' : 'border-slate-800'
-                          }`}
-                        >
-                          <div
-                            className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg text-xs ${
-                              m.winnerSide === 'A'
-                                ? 'bg-amber-400/20 text-amber-300 font-black border border-amber-400/40'
-                                : 'bg-slate-900/90 text-slate-200 font-bold'
-                            }`}
-                          >
-                            <div className="flex items-center gap-1 min-w-0">
-                              {m.teamA?.seed && (
-                                <span className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[9px] font-black shrink-0">
-                                  S{m.teamA.seed}
-                                </span>
-                              )}
-                              <span className="truncate">{m.teamA?.label || '대기 중'}</span>
-                            </div>
-                            <span className="font-mono font-black shrink-0">{m.scoreA}</span>
-                          </div>
-                          <div
-                            className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg text-xs ${
-                              m.winnerSide === 'B'
-                                ? 'bg-amber-400/20 text-amber-300 font-black border border-amber-400/40'
-                                : 'bg-slate-900/90 text-slate-200 font-bold'
-                            }`}
-                          >
-                            <div className="flex items-center gap-1 min-w-0">
-                              {m.teamB?.seed && (
-                                <span className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[9px] font-black shrink-0">
-                                  S{m.teamB.seed}
-                                </span>
-                              )}
-                              <span className="truncate">{m.teamB?.label || '대기 중'}</span>
-                            </div>
-                            <span className="font-mono font-black shrink-0">{m.scoreB}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* 3-A. 조별 예선 크로스 매치표 박스 (매트릭스 + 실시간 결과/순위) */}
+      {/* 2-A. 조별 예선 크로스 매치표 박스 (매트릭스 + 실시간 결과/순위) */}
       {/* ============================================================== */}
       {stage === 'QUALIFYING' && useGroupQualifying && (
         <div className="bg-slate-900 border border-emerald-500/40 rounded-3xl p-4 shadow-xl space-y-4">
