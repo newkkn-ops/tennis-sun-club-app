@@ -15,7 +15,7 @@ interface TournamentCourtBoardProps {
   tournamentId: string;
   tournamentName: string;
   initialCourtCount: number;
-  qualifyingAdvanceCount?: 1 | 2 | 'ALL';
+  qualifyingAdvanceCount?: number | 'ALL';
   participants?: BracketParticipant[];
   isAdmin: boolean;
   isLocked?: boolean;

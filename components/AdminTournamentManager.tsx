@@ -49,8 +49,10 @@ export interface TournamentConfig {
   mode: 'TOURNAMENT' | 'KDK';
   matchDiscipline?: 'DOUBLES' | 'SINGLES';
   useGroupQualifying?: boolean;
-  qualifyingAdvanceCount?: 1 | 2 | 'ALL';
+  qualifyingAdvanceCount?: number | 'ALL';
   qualifyingAssignMode?: 'SNAKE_AUTO' | 'MANUAL_GROUP';
+  qualifyingGroupCount?: number;
+  qualifyingTeamsPerGroup?: number;
   assignmentType: 'AUTO' | 'MANUAL';
   courtsCount: number;
   selectedCourts: number[];
@@ -153,11 +155,17 @@ export default function AdminTournamentManager({
   const [useGroupQualifying, setUseGroupQualifying] = useState<boolean>(
     activeTournament?.useGroupQualifying !== undefined ? activeTournament.useGroupQualifying : true
   );
-  const [qualifyingAdvanceCount, setQualifyingAdvanceCount] = useState<1 | 2 | 'ALL'>(
+  const [qualifyingAdvanceCount, setQualifyingAdvanceCount] = useState<number | 'ALL'>(
     activeTournament?.qualifyingAdvanceCount || 2
   );
   const [qualifyingAssignMode, setQualifyingAssignMode] = useState<'SNAKE_AUTO' | 'MANUAL_GROUP'>(
     activeTournament?.qualifyingAssignMode || 'SNAKE_AUTO'
+  );
+  const [qualifyingGroupCount, setQualifyingGroupCount] = useState<number>(
+    activeTournament?.qualifyingGroupCount || 2
+  );
+  const [qualifyingTeamsPerGroup, setQualifyingTeamsPerGroup] = useState<number>(
+    activeTournament?.qualifyingTeamsPerGroup || 4
   );
   const [autoBalanceOption, setAutoBalanceOption] = useState<'BALANCE' | 'RANDOM'>('BALANCE');
 
@@ -1398,6 +1406,8 @@ export default function AdminTournamentManager({
       useGroupQualifying: tournamentMode === 'TOURNAMENT' ? useGroupQualifying : false,
       qualifyingAdvanceCount: tournamentMode === 'TOURNAMENT' ? qualifyingAdvanceCount : 2,
       qualifyingAssignMode: tournamentMode === 'TOURNAMENT' ? qualifyingAssignMode : 'SNAKE_AUTO',
+      qualifyingGroupCount: tournamentMode === 'TOURNAMENT' ? qualifyingGroupCount : undefined,
+      qualifyingTeamsPerGroup: tournamentMode === 'TOURNAMENT' ? qualifyingTeamsPerGroup : undefined,
       assignmentType,
       courtsCount: selectedCourts.length,
       selectedCourts,
@@ -1740,11 +1750,12 @@ export default function AdminTournamentManager({
                       <p className="text-[10px] text-slate-400">
                         그룹별 예선 크로스 매치표(① 다승 ➔ ② 승자승 ➔ ③ 득실차 ➔ ④ 연장자순) 후 본선 진출 팀 수를 선택하세요.
                       </p>
-                      <div className="grid grid-cols-3 gap-1.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                         {([
-                          { val: 1 as const, label: '조별 1위만 진출' },
-                          { val: 2 as const, label: '조별 1·2위 진출' },
-                          { val: 'ALL' as const, label: '전체 진출 (시드배정)' },
+                          { val: 1 as const, label: `조별 1위 (1${matchDiscipline === 'SINGLES' ? '명' : '팀'})` },
+                          { val: 2 as const, label: `조별 1·2위 (2${matchDiscipline === 'SINGLES' ? '명' : '팀'})` },
+                          { val: 3 as const, label: `조별 1~3위 (3${matchDiscipline === 'SINGLES' ? '명' : '팀'})` },
+                          { val: 'ALL' as const, label: '전체 진출 (시드)' },
                         ]).map((opt) => (
                           <button
                             key={String(opt.val)}
@@ -1761,6 +1772,111 @@ export default function AdminTournamentManager({
                         ))}
                       </div>
                     </div>
+
+                    {/* 예선 그룹(조) 수 & 그룹당 팀/선수 수 세부 구성 */}
+                    {(() => {
+                      const isSingles = matchDiscipline === 'SINGLES';
+                      const unit = isSingles ? '명' : '팀';
+                      const totalEntries = isSingles
+                        ? selectedParticipants.length
+                        : Math.floor(selectedParticipants.length / 2);
+                      const matchesPerGroup = Math.max(
+                        0,
+                        (qualifyingTeamsPerGroup * (qualifyingTeamsPerGroup - 1)) / 2
+                      );
+                      const totalAdvancing =
+                        qualifyingAdvanceCount === 'ALL'
+                          ? Math.max(totalEntries, qualifyingGroupCount * qualifyingTeamsPerGroup)
+                          : qualifyingGroupCount * qualifyingAdvanceCount;
+                      let autoBracketSize = 4;
+                      while (autoBracketSize < Math.max(4, totalAdvancing) && autoBracketSize < 128) {
+                        autoBracketSize *= 2;
+                      }
+
+                      return (
+                        <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
+                          {/* 예선 그룹(조) 수 선택 */}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold text-slate-300">
+                                예선 그룹(조) 수 선택
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const recommended = Math.max(
+                                    1,
+                                    Math.min(8, Math.round(Math.max(4, totalEntries) / qualifyingTeamsPerGroup))
+                                  );
+                                  setQualifyingGroupCount(recommended);
+                                }}
+                                className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold border border-amber-500/30 cursor-pointer"
+                              >
+                                ✨ 자동 추천
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+                              {[1, 2, 3, 4, 6, 8].map((gCnt) => (
+                                <button
+                                  key={gCnt}
+                                  type="button"
+                                  onClick={() => setQualifyingGroupCount(gCnt)}
+                                  className={`py-1.5 rounded-lg text-[11px] font-black border transition cursor-pointer ${
+                                    qualifyingGroupCount === gCnt
+                                      ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                      : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                                  }`}
+                                >
+                                  {gCnt}개 조
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* 그룹당 팀/선수 수 선택 */}
+                          <div className="space-y-1">
+                            <span className="text-[11px] font-bold text-slate-300 block">
+                              {isSingles
+                                ? '그룹당 선수 인원 수 선택 (단식)'
+                                : '그룹당 복식 팀 수 선택 (1팀 = 2명)'}
+                            </span>
+                            <div className="grid grid-cols-4 gap-1.5">
+                              {[3, 4, 5, 6].map((cnt) => (
+                                <button
+                                  key={cnt}
+                                  type="button"
+                                  onClick={() => setQualifyingTeamsPerGroup(cnt)}
+                                  className={`py-1.5 px-1 rounded-lg text-[11px] font-black border transition cursor-pointer ${
+                                    qualifyingTeamsPerGroup === cnt
+                                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                      : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                                  }`}
+                                >
+                                  {isSingles ? `${cnt}명` : `${cnt}팀 (${cnt * 2}명)`}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* 실시간 배분 & 본선 강수 자동 세팅 요약 */}
+                          <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 text-[11px] space-y-1">
+                            <div className="flex flex-wrap items-center justify-between gap-1 text-slate-300">
+                              <span>
+                                참여 현황: <strong className="text-white">{selectedParticipants.length}명</strong>{' '}
+                                ({totalEntries}{unit})
+                              </span>
+                              <span>
+                                조별 예선: <strong className="text-emerald-300">{matchesPerGroup}경기/조</strong>{' '}
+                                (총 {matchesPerGroup * qualifyingGroupCount}경기)
+                              </span>
+                            </div>
+                            <div className="text-amber-300 font-black">
+                              🏆 본선 진출 예상: 총 {totalAdvancing}{unit} ➔ 본선 {autoBracketSize}강 자동 세팅 (조 1위 시드 이격 배치)
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

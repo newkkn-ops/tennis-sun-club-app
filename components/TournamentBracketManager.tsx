@@ -52,8 +52,10 @@ interface TournamentBracketManagerProps {
   tournamentName: string;
   matchDiscipline?: 'DOUBLES' | 'SINGLES';
   useGroupQualifying?: boolean;
-  qualifyingAdvanceCount?: 1 | 2 | 'ALL';
+  qualifyingAdvanceCount?: number | 'ALL';
   qualifyingAssignMode?: 'SNAKE_AUTO' | 'MANUAL_GROUP';
+  qualifyingGroupCount?: number;
+  qualifyingTeamsPerGroup?: number;
   participants?: BracketParticipant[];
   isAdmin: boolean;
   isLocked?: boolean;
@@ -181,8 +183,16 @@ function buildGroupMatches(groupId: string, teams: BracketTeam[]): GroupMatrixMa
  * 시드별 실력균등 스네이크 방식 예선 조 편성
  * 시드 1 -> 1조, 시드 2 -> 2조, ..., 다음 라운드는 역순으로 분산 배치
  */
-function buildSnakeQualifyingGroups(teams: BracketTeam[]): QualifyingGroupBox[] {
-  const groupCount = teams.length <= 5 ? 1 : Math.max(2, Math.round(teams.length / 4));
+function buildSnakeQualifyingGroups(
+  teams: BracketTeam[],
+  requestedGroupCount?: number
+): QualifyingGroupBox[] {
+  const maxFeasibleGroups = Math.max(1, Math.floor(teams.length / 2));
+  const autoCount = teams.length <= 5 ? 1 : Math.max(2, Math.round(teams.length / 4));
+  const groupCount =
+    typeof requestedGroupCount === 'number' && requestedGroupCount >= 1
+      ? Math.min(requestedGroupCount, maxFeasibleGroups)
+      : autoCount;
   const buckets: BracketTeam[][] = Array.from({ length: groupCount }, () => []);
 
   const ordered = [...teams].sort((a, b) => (a.seed ?? 9999) - (b.seed ?? 9999));
@@ -388,7 +398,7 @@ export function applyTournamentMatchResultToStorage(
   scoreA: number,
   scoreB: number,
   completed: boolean,
-  qualifyingAdvanceCount: 1 | 2 | 'ALL' = 2
+  qualifyingAdvanceCount: number | 'ALL' = 2
 ): {
   stage: 'QUALIFYING' | 'MAIN';
   qualifyingGroups: QualifyingGroupBox[];
@@ -521,6 +531,7 @@ export default function TournamentBracketManager({
   useGroupQualifying = true,
   qualifyingAdvanceCount = 2,
   qualifyingAssignMode = 'SNAKE_AUTO',
+  qualifyingGroupCount,
   participants = [],
   isAdmin,
   isLocked = false,
@@ -553,7 +564,7 @@ export default function TournamentBracketManager({
         }
       }
     } catch {}
-    return buildSnakeQualifyingGroups(initialTeams);
+    return buildSnakeQualifyingGroups(initialTeams, qualifyingGroupCount);
   });
 
   const [matches, setMatches] = useState<BracketMatch[]>(() => {
