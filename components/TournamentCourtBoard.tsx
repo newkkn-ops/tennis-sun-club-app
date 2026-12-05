@@ -67,6 +67,42 @@ export default function TournamentCourtBoard({
   });
   // 빈 코트/완료 코트에서 관리자가 수동으로 고른 다음 경기 선택 임시 상태
   const [pendingSelections, setPendingSelections] = useState<Record<number, string>>({});
+  // 코트별 담당 조/리그 필터 (courtNumber -> 'ALL' | 'MAIN' | groupId)
+  const groupFilterStorageKey = `sun_tennis_tour_court_groups_v1_${tournamentId || 'default'}`;
+  const [courtGroupFilter, setCourtGroupFilter] = useState<Record<number, string>>(() => {
+    try {
+      const raw = localStorage.getItem(groupFilterStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(groupFilterStorageKey, JSON.stringify(courtGroupFilter));
+    } catch {}
+  }, [courtGroupFilter, groupFilterStorageKey]);
+
+  // 팀 라벨에서 개별 선수/팀명 토큰 추출 (동시 출전 충돌 검사용)
+  const extractPlayerTokens = (label: string): string[] => {
+    return (label || '')
+      .split(/[/,·]+/)
+      .map((s) => s.replace(/\(.*?\)/g, '').trim())
+      .filter((s) => s.length > 0 && s !== 'BYE' && s !== '대기');
+  };
+
+  // 특정 코트의 기본 담당 조/리그 반환 (수동 지정 없으면 1:1 / 라운드-로빈 매핑)
+  const getPreferredGroupForCourt = (courtNum: number): string => {
+    if (courtGroupFilter[courtNum]) return courtGroupFilter[courtNum];
+    if (stage === 'QUALIFYING' && qualifyingGroups.length > 0) {
+      const idx = (courtNum - 1) % qualifyingGroups.length;
+      return qualifyingGroups[idx]?.groupId || 'ALL';
+    }
+    return 'ALL';
+  };
 
   const loadBracketState = () => {
     try {
@@ -176,13 +212,49 @@ export default function TournamentCourtBoard({
       });
   }, [allReadyMatches, courtAssignments, courtCount, stage]);
 
-  // 빈 코트에 대기 경기 자동 배정 (중복 배정 방지 + 축소된 코트 잔여 배정 자동 해제)
+  // 특정 코트에 배정할 최적의 다음 경기 탐색 (1순위: 담당 조 + 선수 충돌 없음, 2순위: 타 조/본선 폴백 + 선수 충돌 없음)
+  const pickBestNextMatch = (
+    courtNum: number,
+    usedKeys: Set<string>,
+    busyPlayers: Set<string>,
+    excludeKey?: string
+  ): ReadyTournamentMatchItem | undefined => {
+    const preferred = getPreferredGroupForCourt(courtNum);
+    const candidates = allReadyMatches
+      .filter((item) => !item.completed && !usedKeys.has(item.key) && item.key !== excludeKey)
+      .sort((a, b) => (a.ref.stage === stage ? 0 : 1) - (b.ref.stage === stage ? 0 : 1));
+
+    const hasConflict = (m: ReadyTournamentMatchItem) => {
+      const tokens = [...extractPlayerTokens(m.teamALabel), ...extractPlayerTokens(m.teamBLabel)];
+      return tokens.some((t) => busyPlayers.has(t));
+    };
+
+    const matchesPreferred = (m: ReadyTournamentMatchItem) => {
+      if (preferred === 'ALL') return true;
+      if (preferred === 'MAIN') return m.ref.stage === 'MAIN';
+      return m.ref.stage === 'QUALIFYING' && m.ref.groupId === preferred;
+    };
+
+    // 1순위: 담당 조(또는 본선) 경기 중 선수 충돌이 없는 경기
+    const preferredNoConflict = candidates.find((m) => matchesPreferred(m) && !hasConflict(m));
+    if (preferredNoConflict) return preferredNoConflict;
+
+    // 2순위: 담당 조 경기가 모두 끝났거나 충돌 시 -> 다른 조/본선의 선수 충돌 없는 경기 자동 폴백
+    const anyNoConflict = candidates.find((m) => !hasConflict(m));
+    if (anyNoConflict) return anyNoConflict;
+
+    // 3순위: 모든 대기 경기가 충돌하더라도 담당 조 우선 1건
+    return candidates.find((m) => matchesPreferred(m)) || candidates[0];
+  };
+
+  // 빈 코트에 그룹(조) 중복 방지 + 선수 충돌 방지 자동 배정
   useEffect(() => {
     if (allReadyMatches.length === 0) return;
     setCourtAssignments((prev) => {
       const next: Record<number, string> = {};
       let changed = false;
       const used = new Set<string>();
+      const busyPlayers = new Set<string>();
 
       // 1) 현재 활성 코트(1~courtCount) 범위 내 유효하고 중복 없는 배정만 유지
       for (let c = 1; c <= courtCount; c++) {
@@ -190,32 +262,35 @@ export default function TournamentCourtBoard({
         if (key && matchByKey.has(key) && !used.has(key)) {
           next[c] = key;
           used.add(key);
+          const item = matchByKey.get(key);
+          if (item && !item.completed) {
+            extractPlayerTokens(item.teamALabel).forEach((t) => busyPlayers.add(t));
+            extractPlayerTokens(item.teamBLabel).forEach((t) => busyPlayers.add(t));
+          }
         } else if (key) {
           changed = true;
         }
       }
-      // 축소된 코트(> courtCount)에 남아있던 배정이 있었으면 변경 표시
       if (Object.keys(prev).some((k) => Number(k) > courtCount)) {
         changed = true;
       }
 
-      // 2) 미완료·미배정 대기 경기를 빈 코트에 순서대로 1경기씩 자동 배정
-      const pool = allReadyMatches
-        .filter((item) => !item.completed && !used.has(item.key))
-        .sort((a, b) => (a.ref.stage === stage ? 0 : 1) - (b.ref.stage === stage ? 0 : 1));
-
-      let poolIdx = 0;
+      // 2) 빈 코트에 담당 조 우선 + 타 조 폴백 + 선수 충돌 검사로 1경기씩 자동 배정
       for (let c = 1; c <= courtCount; c++) {
-        if (!next[c] && poolIdx < pool.length) {
-          next[c] = pool[poolIdx].key;
-          used.add(pool[poolIdx].key);
-          poolIdx++;
-          changed = true;
+        if (!next[c]) {
+          const picked = pickBestNextMatch(c, used, busyPlayers);
+          if (picked) {
+            next[c] = picked.key;
+            used.add(picked.key);
+            extractPlayerTokens(picked.teamALabel).forEach((t) => busyPlayers.add(t));
+            extractPlayerTokens(picked.teamBLabel).forEach((t) => busyPlayers.add(t));
+            changed = true;
+          }
         }
       }
       return changed ? next : prev;
     });
-  }, [allReadyMatches.length, courtCount, stage]);
+  }, [allReadyMatches.length, courtCount, stage, qualifyingGroups.length]);
 
   const ensureAdminEditable = (): boolean => {
     if (!isAdmin) {
@@ -271,10 +346,22 @@ export default function TournamentCourtBoard({
       setNotice(`✅ [${item.stageLabel}] 결과가 저장되어 예선 순위표에 즉시 반영되었습니다.`);
     }
 
-    // 다음 대기 경기를 해당 코트에 자동 배정 (남은 대기 경기가 없으면 코트 비우기)
-    const nextWaiting = waitingMatches.find((w) => w.key !== item.key);
+    // 다음 대기 경기를 해당 코트에 자동 배정 (담당 조 우선 -> 담당 조 종료 시 타 조/본선 자동 폴백 + 선수 충돌 방지)
     setCourtAssignments((prev) => {
       const next = { ...prev };
+      const used = new Set<string>();
+      const busyPlayers = new Set<string>();
+      for (let c = 1; c <= courtCount; c++) {
+        if (c !== courtNum && next[c]) {
+          used.add(next[c]);
+          const otherItem = matchByKey.get(next[c]);
+          if (otherItem && !otherItem.completed) {
+            extractPlayerTokens(otherItem.teamALabel).forEach((t) => busyPlayers.add(t));
+            extractPlayerTokens(otherItem.teamBLabel).forEach((t) => busyPlayers.add(t));
+          }
+        }
+      }
+      const nextWaiting = pickBestNextMatch(courtNum, used, busyPlayers, item.key);
       if (nextWaiting) {
         next[courtNum] = nextWaiting.key;
       } else {
@@ -387,11 +474,51 @@ export default function TournamentCourtBoard({
             >
               {/* 코트 헤더 2단 분리: 1행(코트 번호 단독) + 2행(단계·상태 배지 & 경기종료·해제 버튼) */}
               <div className="space-y-2 border-b border-slate-800 pb-2.5 min-w-0">
-                {/* 1행: N번 코트 배지 단독 배치 */}
-                <div className="flex items-center">
+                {/* 1행: N번 코트 배지 + 담당 조/리그 선택 셀렉트 */}
+                <div className="flex items-center justify-between gap-2 min-w-0">
                   <span className="h-7 px-2.5 rounded-lg text-xs font-black bg-amber-400 text-slate-950 whitespace-nowrap shrink-0 inline-flex items-center">
                     {courtNum}번 코트
                   </span>
+                  {(() => {
+                    const currentGroupVal = getPreferredGroupForCourt(courtNum);
+                    const currentGroupObj = qualifyingGroups.find((g) => g.groupId === currentGroupVal);
+                    const currentGroupLabel =
+                      currentGroupVal === 'ALL'
+                        ? '전체 조/본선'
+                        : currentGroupVal === 'MAIN'
+                        ? '본선 토너먼트'
+                        : currentGroupObj?.groupName || currentGroupVal;
+
+                    return isAdmin && !isLocked ? (
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap shrink-0">
+                          담당 조:
+                        </span>
+                        <select
+                          value={currentGroupVal}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setCourtGroupFilter((prev) => ({ ...prev, [courtNum]: nextVal }));
+                            setPendingSelections((prev) => ({ ...prev, [courtNum]: '' }));
+                          }}
+                          className="h-7 px-2 rounded-lg bg-slate-950 border border-slate-700 text-[11px] font-bold text-amber-300 focus:outline-none focus:border-amber-400 cursor-pointer"
+                          title="이 코트에서 우선 진행할 담당 조 또는 본선을 선택합니다"
+                        >
+                          <option value="ALL">전체 조/본선</option>
+                          {qualifyingGroups.map((g) => (
+                            <option key={g.groupId} value={g.groupId}>
+                              {g.groupName} 우선
+                            </option>
+                          ))}
+                          <option value="MAIN">본선 토너먼트</option>
+                        </select>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap shrink-0">
+                        담당: {currentGroupLabel}
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 {/* 2행: 단계/매치 + 상태 배지 (좌) / 경기종료 + 닫기 ✕ (우) */}
@@ -549,9 +676,19 @@ export default function TournamentCourtBoard({
                     }
                   }
                 }
-                const selectableMatches = allReadyMatches.filter(
-                  (m) => m.key === assignedKey || !m.completed
-                );
+                const preferredGroup = getPreferredGroupForCourt(courtNum);
+                const isPreferredMatch = (m: ReadyTournamentMatchItem) => {
+                  if (preferredGroup === 'ALL') return true;
+                  if (preferredGroup === 'MAIN') return m.ref.stage === 'MAIN';
+                  return m.ref.stage === 'QUALIFYING' && m.ref.groupId === preferredGroup;
+                };
+                const selectableMatches = allReadyMatches
+                  .filter((m) => m.key === assignedKey || !m.completed)
+                  .sort((a, b) => {
+                    const aPref = isPreferredMatch(a) ? 0 : 1;
+                    const bPref = isPreferredMatch(b) ? 0 : 1;
+                    return aPref - bPref;
+                  });
                 const selectedPendingKey = pendingSelections[courtNum] || '';
                 const isNeedsManualAssign = !item || item.completed;
 
@@ -571,19 +708,22 @@ export default function TournamentCourtBoard({
                     >
                       <option value="">
                         {selectableMatches.length > 0
-                          ? '-- 다음 진행할 예선/본선 경기 선택 --'
+                          ? '-- 다음 진행할 예선/본선 경기 선택 (담당 조 우선 · 타 조 포함) --'
                           : '-- 배정 가능한 대기 경기 없음 --'}
                       </option>
                       {selectableMatches.map((m) => {
                         const busyCourt = busyMatchToCourt[m.key];
                         const isBusy = Boolean(busyCourt);
+                        const isOtherGroup = preferredGroup !== 'ALL' && !isPreferredMatch(m);
                         return (
                           <option key={m.key} value={m.key} disabled={isBusy}>
                             {isBusy
                               ? `[${busyCourt}번 코트 진행중]`
                               : m.completed
                               ? '[완료]'
-                              : '[대기]'}{' '}
+                              : isOtherGroup
+                              ? '[타 조 대기]'
+                              : '[담당 조 대기]'}{' '}
                             {m.stageLabel} ({m.teamALabel} vs {m.teamBLabel})
                           </option>
                         );
