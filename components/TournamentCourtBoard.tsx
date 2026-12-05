@@ -157,7 +157,7 @@ export default function TournamentCourtBoard({
         list.push({
           key: `Q:${g.groupId}:${m.id}`,
           ref: { stage: 'QUALIFYING', groupId: g.groupId, matchId: m.id },
-          stageLabel: `예선리그 · ${g.groupName} · 경기 ${m.matchNumber}`,
+          stageLabel: `${g.groupName} · 경기 ${m.matchNumber}`,
           teamALabel: tA.label,
           teamBLabel: tB.label,
           scoreA: m.scoreA,
@@ -175,10 +175,11 @@ export default function TournamentCourtBoard({
         if (!m.teamA || !m.teamB) return;
         if (m.teamA.isBye || m.teamB.isBye) return;
         const roundName = getRoundLabel(m.roundIndex, totalRounds);
+        const isFinalRound = roundName.includes('결승') && !roundName.includes('준결승');
         list.push({
           key: `M:${m.id}`,
           ref: { stage: 'MAIN', matchId: m.id },
-          stageLabel: `본선 토너먼트 · ${roundName} · 경기 ${m.matchIndex + 1}`,
+          stageLabel: isFinalRound ? roundName : `${roundName} · 경기 ${m.matchIndex + 1}`,
           teamALabel: m.teamA.label,
           teamBLabel: m.teamB.label,
           scoreA: m.scoreA,
@@ -400,7 +401,7 @@ export default function TournamentCourtBoard({
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-xs font-black text-amber-300 whitespace-nowrap">
-              🏆 토너먼트 코트 현황 ({stage === 'QUALIFYING' ? '예선리그 진행중' : '본선 토너먼트 진행중'})
+              🏆 코트 현황 ({stage === 'QUALIFYING' ? '예선' : '본선'})
             </span>
             <span className="text-[10px] font-bold text-slate-300 bg-slate-800 px-2 py-0.5 rounded-md whitespace-nowrap">
               대기 {waitingMatches.length}경기
@@ -409,7 +410,7 @@ export default function TournamentCourtBoard({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {isAdmin && !isLocked && (
-              <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1">
+              <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-0.5">
                 <span className="text-[10px] font-bold text-slate-400">코트</span>
                 <button
                   type="button"
@@ -428,40 +429,18 @@ export default function TournamentCourtBoard({
                 </button>
               </div>
             )}
-            {onNavigateToTournamentTab && (
-              <button
-                type="button"
-                onClick={onNavigateToTournamentTab}
-                className="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition"
-              >
-                전체 대진표 보기
-              </button>
-            )}
           </div>
         </div>
 
-        {notice && (
-          <div className="bg-emerald-950/80 border border-emerald-500/40 rounded-xl px-3 py-2 text-[11px] font-bold text-emerald-200 flex items-center justify-between gap-2">
-            <span className="min-w-0">{notice}</span>
-            <button
-              type="button"
-              onClick={() => setNotice('')}
-              className="text-[10px] px-2 py-0.5 rounded bg-slate-900 text-slate-300 shrink-0 cursor-pointer"
-            >
-              닫기
-            </button>
-          </div>
-        )}
-
         {allReadyMatches.length === 0 && (
-          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center text-xs text-slate-400">
-            아직 생성된 토너먼트 대진이 없습니다. <strong className="text-amber-300">[토너먼트 진행]</strong> 탭에서 예선/본선 대진을 먼저 확인해 주세요.
+          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 text-center text-xs text-slate-400">
+            생성된 대진이 없습니다.
           </div>
         )}
       </div>
 
       {/* 코트별 토너먼트 와이드 가로형 스코어 카드 (1열 전체 너비) */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2.5">
         {courtNumbers.map((courtNum) => {
           const assignedKey = courtAssignments[courtNum];
           const item = assignedKey ? matchByKey.get(assignedKey) : undefined;
