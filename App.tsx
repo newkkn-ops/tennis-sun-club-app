@@ -56,6 +56,7 @@ export interface TournamentRecord {
   qualifyingAssignMode?: 'SNAKE_AUTO' | 'MANUAL_GROUP'; // 예선 조 편성 방식 (스네이크 자동 / 수동 조 선택)
   qualifyingGroupCount?: number; // 예선 그룹(조) 수
   qualifyingTeamsPerGroup?: number; // 그룹당 팀/선수 수
+  participants?: { id: string; name: string; grade?: string; age?: number }[]; // 대회 실제 참여선수 목록
   courtCount: number;
   minGamesPerPlayer?: number;
   status: 'in_progress' | 'completed';
@@ -4567,12 +4568,16 @@ export default function TennisApp() {
                   qualifyingAssignMode={currentTournament.qualifyingAssignMode || 'SNAKE_AUTO'}
                   qualifyingGroupCount={currentTournament.qualifyingGroupCount}
                   qualifyingTeamsPerGroup={currentTournament.qualifyingTeamsPerGroup}
-                  participants={approvedPlayers.map((p) => ({
-                    id: p.id,
-                    name: p.name,
-                    grade: p.grade,
-                    age: p.age,
-                  }))}
+                  participants={
+                    currentTournament.participants && currentTournament.participants.length > 0
+                      ? currentTournament.participants
+                      : approvedPlayers.map((p) => ({
+                          id: p.id,
+                          name: p.name,
+                          grade: p.grade,
+                          age: p.age,
+                        }))
+                  }
                   isAdmin={isAdmin}
                   isLocked={isTournamentLocked}
                 />
@@ -5758,6 +5763,20 @@ export default function TennisApp() {
                         ...editingTournamentRecord,
                         name: config.title,
                         format: config.mode === 'KDK' ? 'kdk' : 'tournament',
+                        matchDiscipline: config.matchDiscipline || editingTournamentRecord.matchDiscipline || 'DOUBLES',
+                        useGroupQualifying: config.useGroupQualifying !== undefined ? config.useGroupQualifying : editingTournamentRecord.useGroupQualifying,
+                        qualifyingAdvanceCount: config.qualifyingAdvanceCount || editingTournamentRecord.qualifyingAdvanceCount || 2,
+                        qualifyingAssignMode: config.qualifyingAssignMode || editingTournamentRecord.qualifyingAssignMode || 'SNAKE_AUTO',
+                        qualifyingGroupCount: config.qualifyingGroupCount,
+                        qualifyingTeamsPerGroup: config.qualifyingTeamsPerGroup,
+                        participants: Array.isArray(config.participants)
+                          ? config.participants.map((p) => ({
+                              id: p.id,
+                              name: p.name,
+                              grade: p.grade,
+                              age: p.age,
+                            }))
+                          : editingTournamentRecord.participants,
                         courtCount: config.selectedCourts.length || editingTournamentRecord.courtCount,
                         minGamesPerPlayer: config.minGamesPerPlayer || editingTournamentRecord.minGamesPerPlayer,
                         status: 'in_progress',
@@ -5943,6 +5962,20 @@ export default function TennisApp() {
                     name: config.title,
                     date: autoDate,
                     format: config.mode === 'KDK' ? 'kdk' : 'tournament',
+                    matchDiscipline: config.matchDiscipline || 'DOUBLES',
+                    useGroupQualifying: config.useGroupQualifying !== false,
+                    qualifyingAdvanceCount: config.qualifyingAdvanceCount || 2,
+                    qualifyingAssignMode: config.qualifyingAssignMode || 'SNAKE_AUTO',
+                    qualifyingGroupCount: config.qualifyingGroupCount,
+                    qualifyingTeamsPerGroup: config.qualifyingTeamsPerGroup,
+                    participants: Array.isArray(config.participants)
+                      ? config.participants.map((p) => ({
+                          id: p.id,
+                          name: p.name,
+                          grade: p.grade,
+                          age: p.age,
+                        }))
+                      : [],
                     courtCount: config.selectedCourts.length || 3,
                     minGamesPerPlayer: config.minGamesPerPlayer || 3,
                     status: 'in_progress',

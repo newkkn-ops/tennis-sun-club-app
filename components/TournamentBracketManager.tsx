@@ -157,24 +157,22 @@ function buildTeamsFromParticipants(
 }
 
 /**
- * 조 내 모든 팀 간 크로스 매치(풀리그) 생성
+ * 조 내 예선 매치 생성 (조 구성 팀/선수 수 N 기준 N - 1 경기: 5팀=4경기, 4팀=3경기, 3팀=2경기)
  */
 function buildGroupMatches(groupId: string, teams: BracketTeam[]): GroupMatrixMatch[] {
   const matches: GroupMatrixMatch[] = [];
-  let num = 0;
-  for (let i = 0; i < teams.length; i++) {
-    for (let j = i + 1; j < teams.length; j++) {
-      num += 1;
-      matches.push({
-        id: `${groupId}-M${num}`,
-        matchNumber: num,
-        teamAId: teams[i].id,
-        teamBId: teams[j].id,
-        scoreA: 0,
-        scoreB: 0,
-        completed: false,
-      });
-    }
+  if (teams.length < 2) return matches;
+  for (let i = 0; i < teams.length - 1; i++) {
+    const num = i + 1;
+    matches.push({
+      id: `${groupId}-M${num}`,
+      matchNumber: num,
+      teamAId: teams[i].id,
+      teamBId: teams[i + 1].id,
+      scoreA: 0,
+      scoreB: 0,
+      completed: false,
+    });
   }
   return matches;
 }
