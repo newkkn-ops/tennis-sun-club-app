@@ -577,11 +577,13 @@ export default function TournamentBracketManager({
   });
 
   const [selectedRoundFilter, setSelectedRoundFilter] = useState<number | 'all'>('all');
-  // 예선 크로스 매치표에서 클릭해 점수 입력 중인 매치
+  // 예선 크로스 매치표에서 클릭해 모달로 점수 수정 중인 매치 (관리자 전용)
   const [activeMatrixEdit, setActiveMatrixEdit] = useState<{
     groupId: string;
     matchId: string;
   } | null>(null);
+  const [modalDraftScoreA, setModalDraftScoreA] = useState<number>(0);
+  const [modalDraftScoreB, setModalDraftScoreB] = useState<number>(0);
   // 조별 예선 크로스 매치표 접기/펼치기 상태 (기본 접힘)
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const toggleGroupMatrix = (groupId: string) => {
@@ -678,6 +680,41 @@ export default function TournamentBracketManager({
       return false;
     }
     return true;
+  };
+
+  // 예선 크로스 매치 관리자 전용 수정 모달 열기
+  const openMatrixScoreModal = (groupId: string, match: QualifyingGroupMatch) => {
+    if (!isAdmin || isLocked) return;
+    setActiveMatrixEdit({ groupId, matchId: match.id });
+    setModalDraftScoreA(Number(match.scoreA || 0));
+    setModalDraftScoreB(Number(match.scoreB || 0));
+  };
+
+  // 예선 크로스 매치 수정 모달 저장 (양방향 셀·순위·코트현황 실시간 동기화)
+  const handleSaveMatrixScoreModal = () => {
+    if (!ensureAdminEditable() || !activeMatrixEdit) return;
+    const { groupId, matchId } = activeMatrixEdit;
+    const nextA = Math.max(0, Number(modalDraftScoreA || 0));
+    const nextB = Math.max(0, Number(modalDraftScoreB || 0));
+    setQualifyingGroups((prev) =>
+      prev.map((g) => {
+        if (g.groupId !== groupId) return g;
+        return {
+          ...g,
+          matches: g.matches.map((m) =>
+            m.id === matchId
+              ? {
+                  ...m,
+                  scoreA: nextA,
+                  scoreB: nextB,
+                  completed: nextA > 0 || nextB > 0,
+                }
+              : m
+          ),
+        };
+      })
+    );
+    setActiveMatrixEdit(null);
   };
 
   // 예선 크로스 매치 점수 조절 (- / +)
@@ -1033,7 +1070,14 @@ export default function TournamentBracketManager({
                 )
               </h4>
               <p className="text-[10px] text-slate-400 mt-0.5">
-                순위 기준: ① 다승 ➔ ② 승자승 ➔ ③ 득실차(다득점) ➔ ④ 연장자순 · 코트 현황 &amp; 선수 배정에서 입력된 스코어와 순위가 실시간 반영됩니다.
+                순위 기준: ① 다승 ➔ ② 승자승 ➔ ③ 득실차(다득점) ➔ ④ 연장자순
+                {isAdmin && !isLocked ? (
+                  <span className="text-amber-300 font-bold ml-1.5">
+                    · 관리자 모드: 스코어 칸을 클릭하면 점수를 수정할 수 있습니다
+                  </span>
+                ) : (
+                  <span> · 코트 현황 &amp; 선수 배정에서 입력된 스코어와 순위가 실시간 반영됩니다.</span>
+                )}
               </p>
             </div>
             {isAdmin && !isLocked && (
@@ -1282,29 +1326,64 @@ export default function TournamentBracketManager({
                                 return (
                                   <td
                                     key={colTeam.id}
-                                    className="py-1.5 px-1 border-r border-slate-800"
-                                    title={`경기 #${match.matchNumber}: ${rowTeam.label} vs ${colTeam.label}`}
+                                    className="py-1 px-1 border-r border-slate-800"
+                                    title={
+                                      isAdmin && !isLocked
+                                        ? `경기 #${match.matchNumber} 클릭하여 스코어 수정 (${rowTeam.label} vs ${colTeam.label})`
+                                        : `경기 #${match.matchNumber}: ${rowTeam.label} vs ${colTeam.label}`
+                                    }
                                   >
-                                    <div className="flex flex-col items-center justify-center leading-tight">
-                                      <span className="text-[9px] text-slate-500 font-mono">
-                                        #{match.matchNumber}
-                                      </span>
-                                      {hasScore ? (
-                                        <span
-                                          className={`font-mono font-black text-xs ${
-                                            isWin
-                                              ? 'text-emerald-300'
-                                              : isLoss
-                                              ? 'text-rose-300'
-                                              : 'text-amber-300'
-                                          }`}
-                                        >
-                                          {myScore}:{oppScore}
+                                    {isAdmin && !isLocked ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openMatrixScoreModal(group.groupId, match)}
+                                        className={`w-full py-1 px-1 rounded-lg flex flex-col items-center justify-center leading-tight cursor-pointer transition border ${
+                                          isSelected
+                                            ? 'bg-amber-400/20 border-amber-400/70'
+                                            : 'border-transparent hover:bg-amber-400/15 hover:border-amber-400/50'
+                                        }`}
+                                      >
+                                        <span className="text-[9px] text-slate-400 font-mono">
+                                          #{match.matchNumber}
                                         </span>
-                                      ) : (
-                                        <span className="text-[10px] text-slate-500">-</span>
-                                      )}
-                                    </div>
+                                        {hasScore ? (
+                                          <span
+                                            className={`font-mono font-black text-xs ${
+                                              isWin
+                                                ? 'text-emerald-300'
+                                                : isLoss
+                                                ? 'text-rose-300'
+                                                : 'text-amber-300'
+                                            }`}
+                                          >
+                                            {myScore}:{oppScore}
+                                          </span>
+                                        ) : (
+                                          <span className="text-[10px] text-amber-300/70 font-bold">-</span>
+                                        )}
+                                      </button>
+                                    ) : (
+                                      <div className="py-1 flex flex-col items-center justify-center leading-tight select-none">
+                                        <span className="text-[9px] text-slate-500 font-mono">
+                                          #{match.matchNumber}
+                                        </span>
+                                        {hasScore ? (
+                                          <span
+                                            className={`font-mono font-black text-xs ${
+                                              isWin
+                                                ? 'text-emerald-300'
+                                                : isLoss
+                                                ? 'text-rose-300'
+                                                : 'text-amber-300'
+                                            }`}
+                                          >
+                                            {myScore}:{oppScore}
+                                          </span>
+                                        ) : (
+                                          <span className="text-[10px] text-slate-500">-</span>
+                                        )}
+                                      </div>
+                                    )}
                                   </td>
                                 );
                               })}
@@ -1644,6 +1723,127 @@ export default function TournamentBracketManager({
           </div>
         </div>
       )}
+      {/* ============================================================== */}
+      {/* 관리자 전용 조별 예선 스코어 수정 모달 (팝업 창) */}
+      {/* ============================================================== */}
+      {isAdmin && !isLocked && activeMatrixEdit && (() => {
+        const targetGroup = qualifyingGroups.find((g) => g.groupId === activeMatrixEdit.groupId);
+        const targetMatch = targetGroup?.matches.find((m) => m.id === activeMatrixEdit.matchId);
+        if (!targetGroup || !targetMatch) return null;
+        const teamA = targetGroup.teams.find((t) => t.id === targetMatch.teamAId);
+        const teamB = targetGroup.teams.find((t) => t.id === targetMatch.teamBId);
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setActiveMatrixEdit(null)}
+          >
+            <div
+              className="bg-slate-900 border border-amber-400/50 max-w-sm w-full rounded-2xl p-4 shadow-2xl space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* 상단 헤더 */}
+              <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/40 text-xs sm:text-sm font-black">
+                  <span>✎</span>
+                  <span>
+                    {targetGroup.groupName} · 경기 #{targetMatch.matchNumber} 스코어 수정
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveMatrixEdit(null)}
+                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black flex items-center justify-center cursor-pointer shrink-0 transition"
+                  aria-label="닫기"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* 중단: 양쪽 팀/선수명 & [- 점수 +] 2열 정렬 그리드 */}
+              <div className="grid grid-cols-2 gap-2.5 items-stretch">
+                {/* 좌측 팀 A */}
+                <div className="bg-slate-950/90 border border-emerald-500/35 rounded-xl p-2.5 flex flex-col justify-between gap-2 min-w-0">
+                  <div className="min-h-[2.4rem] flex items-center justify-center text-center min-w-0">
+                    <span className="text-xs sm:text-sm font-bold text-white leading-snug line-clamp-2 break-keep">
+                      {teamA?.label || '팀 A'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setModalDraftScoreA((s) => Math.max(0, s - 1))}
+                      className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center border border-slate-600 cursor-pointer shrink-0 active:scale-95 transition"
+                      aria-label="좌측 팀 점수 감소"
+                    >
+                      -
+                    </button>
+                    <span className="h-8 flex-1 flex items-center justify-center font-mono text-base font-extrabold tabular-nums text-emerald-300 select-none">
+                      {modalDraftScoreA}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setModalDraftScoreA((s) => s + 1)}
+                      className="w-8 h-8 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base flex items-center justify-center border border-emerald-300 cursor-pointer shrink-0 active:scale-95 transition"
+                      aria-label="좌측 팀 점수 증가"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                {/* 우측 팀 B */}
+                <div className="bg-slate-950/90 border border-amber-500/35 rounded-xl p-2.5 flex flex-col justify-between gap-2 min-w-0">
+                  <div className="min-h-[2.4rem] flex items-center justify-center text-center min-w-0">
+                    <span className="text-xs sm:text-sm font-bold text-white leading-snug line-clamp-2 break-keep">
+                      {teamB?.label || '팀 B'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setModalDraftScoreB((s) => Math.max(0, s - 1))}
+                      className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center justify-center border border-slate-600 cursor-pointer shrink-0 active:scale-95 transition"
+                      aria-label="우측 팀 점수 감소"
+                    >
+                      -
+                    </button>
+                    <span className="h-8 flex-1 flex items-center justify-center font-mono text-base font-extrabold tabular-nums text-amber-300 select-none">
+                      {modalDraftScoreB}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setModalDraftScoreB((s) => s + 1)}
+                      className="w-8 h-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base flex items-center justify-center border border-amber-300 cursor-pointer shrink-0 active:scale-95 transition"
+                      aria-label="우측 팀 점수 증가"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 하단 액션 버튼 */}
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveMatrixEdit(null)}
+                  className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs sm:text-sm font-bold cursor-pointer transition"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveMatrixScoreModal}
+                  className="flex-[1.4] py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs sm:text-sm font-bold shadow-md cursor-pointer transition active:scale-98"
+                >
+                  ✓ 수정 내용 저장
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
