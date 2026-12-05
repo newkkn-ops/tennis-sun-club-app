@@ -1505,7 +1505,8 @@ export default function AdminTournamentManager({
         }
       }
     } else {
-      // TOURNAMENT 모드: 실력 차이 최소화 팀 구성 후 대진 배정
+      // TOURNAMENT 모드: 복식(2인 1팀 실력균등) / 단식(1인 1선수) 자동 편성 + 예선 그룹(조)별 박스 생성
+      const isSingles = matchDiscipline === 'SINGLES';
       const pool = [...selectedParticipants];
       if (autoBalanceOption === 'BALANCE') {
         pool.sort((a, b) => getPlayerWeight(b) - getPlayerWeight(a));
@@ -1513,42 +1514,94 @@ export default function AdminTournamentManager({
         pool.sort(() => Math.random() - 0.5);
       }
 
-      const teams: [ParticipantPlayer, ParticipantPlayer][] = [];
-      const usableCount = Math.floor(pool.length / 2) * 2;
-      const half = usableCount / 2;
-
-      if (autoBalanceOption === 'BALANCE' && usableCount >= 4) {
-        // 고-저 스네이크 매칭으로 모든 복식팀의 전력 합산을 균등화
-        for (let i = 0; i < half; i++) {
-          teams.push([pool[i], pool[usableCount - 1 - i]]);
-        }
-      } else {
-        for (let i = 0; i < usableCount; i += 2) {
-          teams.push([pool[i], pool[i + 1]]);
-        }
-      }
-
-      const roundLabel =
-        teams.length >= 8 ? '16강 토너먼트' : teams.length >= 4 ? '4강 준결승' : '결승전';
-
-      let matchOrder = 0;
-      for (let i = 0; i + 1 < teams.length; i += 2) {
-        const assignedCourt = courts[matchOrder % courts.length];
-        const weights = calcMatchWeights(teams[i], teams[i + 1]);
-        generated.push({
-          id: `match_tour_${Date.now()}_${matchOrder}`,
-          round: 1,
-          roundName: `${roundLabel} 제 ${matchOrder + 1}경기`,
-          courtNumber: assignedCourt,
-          teamA: teams[i],
-          teamB: teams[i + 1],
-          ...weights,
-          scoreA: 0,
-          scoreB: 0,
-          status: matchOrder < courts.length ? 'playing' : 'waiting',
+      const entries: { p1: ParticipantPlayer; p2?: ParticipantPlayer; combinedWeight: number }[] = [];
+      if (isSingles) {
+        pool.forEach((p) => {
+          entries.push({ p1: p, combinedWeight: getPlayerWeight(p) });
         });
-        matchOrder++;
+      } else {
+        const usableCount = Math.floor(pool.length / 2) * 2;
+        const half = usableCount / 2;
+        if (autoBalanceOption === 'BALANCE' && usableCount >= 4) {
+          // 고-저 스네이크 매칭으로 모든 복식팀의 전력 합산을 균등화
+          for (let i = 0; i < half; i++) {
+            const p1 = pool[i];
+            const p2 = pool[usableCount - 1 - i];
+            entries.push({ p1, p2, combinedWeight: getPlayerWeight(p1) + getPlayerWeight(p2) });
+          }
+        } else {
+          for (let i = 0; i < usableCount; i += 2) {
+            const p1 = pool[i];
+            const p2 = pool[i + 1];
+            entries.push({ p1, p2, combinedWeight: getPlayerWeight(p1) + getPlayerWeight(p2) });
+          }
+        }
       }
+
+      // 전력순 정렬 후 스네이크 방식으로 예선 조(1조, 2조, 3조...)에 균등 배치 + 상위 시드 자동 부여
+      const sortedEntries =
+        autoBalanceOption === 'BALANCE'
+          ? [...entries].sort((a, b) => b.combinedWeight - a.combinedWeight)
+          : entries;
+
+      const totalEntries = Math.max(2, sortedEntries.length);
+      const gCount = Math.max(
+        1,
+        qualifyingGroupCount || Math.max(1, Math.round(totalEntries / 4))
+      );
+
+      const boxes: ManualTourGroupBox[] = Array.from({ length: gCount }, (_, idx) => ({
+        groupId: `G${idx + 1}`,
+        groupName: `${idx + 1}조`,
+        slots: [],
+      }));
+
+      sortedEntries.forEach((entry, idx) => {
+        const roundIdx = Math.floor(idx / gCount);
+        const pos = idx % gCount;
+        const gIdx = roundIdx % 2 === 0 ? pos : gCount - 1 - pos;
+        boxes[gIdx].slots.push({
+          slotId: `auto_slot_${Date.now()}_${idx}`,
+          player1Id: entry.p1.id,
+          player2Id: entry.p2?.id,
+          seed: idx < gCount ? idx + 1 : undefined,
+        });
+      });
+
+      setManualTourGroups(boxes);
+
+      // 조별 예선 N-1 경기 생성 및 코트별 조 중복 방지 배정
+      let matchOrder = 0;
+      boxes.forEach((g, gIdx) => {
+        const assignedCourt = courts[gIdx % courts.length];
+        const validSlots = g.slots.filter((s) => s.player1Id);
+        const targetMatches = Math.max(0, validSlots.length - 1);
+        for (let mIdx = 0; mIdx < targetMatches; mIdx++) {
+          const sA = validSlots[mIdx];
+          const sB = validSlots[(mIdx + 1) % validSlots.length];
+          const pA1 = selectedParticipants.find((p) => p.id === sA.player1Id);
+          const pA2 = sA.player2Id ? selectedParticipants.find((p) => p.id === sA.player2Id) : pA1;
+          const pB1 = selectedParticipants.find((p) => p.id === sB.player1Id);
+          const pB2 = sB.player2Id ? selectedParticipants.find((p) => p.id === sB.player2Id) : pB1;
+          if (!pA1 || !pB1) continue;
+          const teamA: [ParticipantPlayer, ParticipantPlayer] = [pA1, pA2 || pA1];
+          const teamB: [ParticipantPlayer, ParticipantPlayer] = [pB1, pB2 || pB1];
+          const weights = calcMatchWeights(teamA, teamB);
+          generated.push({
+            id: `match_tour_${g.groupId}_${Date.now()}_${mIdx}`,
+            round: 1,
+            roundName: `예선 ${g.groupName} 제 ${mIdx + 1}경기`,
+            courtNumber: assignedCourt,
+            teamA,
+            teamB,
+            ...weights,
+            scoreA: 0,
+            scoreB: 0,
+            status: mIdx === 0 ? 'playing' : 'waiting',
+          });
+          matchOrder++;
+        }
+      });
     }
 
     setAssignedMatches(generated);
@@ -2913,29 +2966,206 @@ export default function AdminTournamentManager({
                 </div>
               </div>
             ) : (
-              /* 토너먼트 모드 전용 (복식 2인 1팀 기준 실력균등 자동배치) */
+              /* 토너먼트 모드 전용 (복식 2인 1팀 / 단식 1인 1선수 실력균등 자동배치 + 예선 조별 박스 미리보기) */
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
                   <div>
                     <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
                       <span>⚡</span>
-                      <span>복식(2인 1팀) 실력균등 팀구성 자동배치</span>
+                      <span>
+                        {matchDiscipline === 'SINGLES'
+                          ? '단식(1인 1선수) 실력균등 토너먼트 자동배치'
+                          : '복식(2인 1팀) 실력균등 팀구성 자동배치'}
+                      </span>
                     </span>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      참여선수({selectedParticipants.length}명)를 부수·실력 편차가 최소화되도록 2인 1팀 복식 페어로 자동 편성하고 토너먼트 대진에 배치합니다.
+                      {matchDiscipline === 'SINGLES'
+                        ? `참여선수(${selectedParticipants.length}명)를 실력순으로 예선 조별 스네이크 배치하고 상위 시드를 자동 부여합니다.`
+                        : `참여선수(${selectedParticipants.length}명)를 부수·실력 편차가 최소화되도록 2인 1팀 복식 페어로 자동 편성하고 예선 조별 박스에 배치합니다.`}
                     </p>
                   </div>
                   <span className="text-[10px] text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-400/30 font-bold whitespace-nowrap">
-                    복식 2vs2 기준
+                    {matchDiscipline === 'SINGLES' ? '단식 1vs1 기준' : '복식 2vs2 기준'}
                   </span>
                 </div>
+
                 <button
                   type="button"
                   onClick={handleAutoAssign}
                   className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black rounded-xl text-xs transition shadow-lg cursor-pointer"
                 >
-                  ⚡ 실력균등 복식 팀구성 · 토너먼트 자동 배정 실행
+                  {matchDiscipline === 'SINGLES'
+                    ? '⚡ 실력균등 단식 · 토너먼트 자동 배정 실행'
+                    : '⚡ 실력균등 복식 팀구성 · 토너먼트 자동 배정 실행'}
                 </button>
+
+                {/* 자동배치 실행 결과: 수동배치와 통일된 예선 그룹(조)별 박스 미리보기 및 즉시 조정 화면 */}
+                {manualTourGroups.length > 0 && (
+                  <div className="pt-2 border-t border-slate-800/80 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-black text-amber-300">
+                          📦 자동 편성된 예선 그룹(조)별 박스 미리보기
+                        </span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
+                          총 {manualTourGroups.length}개 조 · {manualTourGroups.reduce((acc, grp) => acc + grp.slots.length, 0)}
+                          {matchDiscipline === 'SINGLES' ? '명' : '팀'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleAutoAssign}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold cursor-pointer whitespace-nowrap transition"
+                        >
+                          🔄 다시 자동배치
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAssignmentType('MANUAL')}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 text-[11px] font-bold cursor-pointer whitespace-nowrap transition"
+                        >
+                          ✋ 수동배치에서 세부 조정
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {manualTourGroups.map((g, gIdx) => {
+                        const courtsList = selectedCourts.length > 0 ? selectedCourts : [1, 2];
+                        const linkedCourt = courtsList[gIdx % courtsList.length];
+                        const qualMatchCount = Math.max(0, g.slots.length - 1);
+                        const totalSlotsCount = Math.max(
+                          4,
+                          manualTourGroups.reduce((acc, grp) => acc + grp.slots.length, 0)
+                        );
+
+                        return (
+                          <div
+                            key={g.groupId}
+                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 space-y-2.5 shadow-md"
+                          >
+                            {/* 조 박스 헤더 */}
+                            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="px-2 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-black whitespace-nowrap">
+                                  {g.groupName}
+                                </span>
+                                <span className="text-[11px] font-bold text-slate-300 whitespace-nowrap">
+                                  {g.slots.length}{matchDiscipline === 'SINGLES' ? '명' : '팀'} · 예선 {qualMatchCount}경기
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-bold text-emerald-300 bg-emerald-950/70 px-2 py-0.5 rounded-md border border-emerald-500/30 whitespace-nowrap shrink-0">
+                                🏟️ {linkedCourt}번 코트 우선
+                              </span>
+                            </div>
+
+                            {/* 조 내부 팀/선수 카드 목록 */}
+                            <div className="space-y-2">
+                              {g.slots.map((slot, sIdx) => {
+                                const p1 = selectedParticipants.find((p) => p.id === slot.player1Id);
+                                const p2 = slot.player2Id
+                                  ? selectedParticipants.find((p) => p.id === slot.player2Id)
+                                  : undefined;
+                                const w1 = p1 ? getPlayerWeight(p1) : 0;
+                                const w2 = p2 ? getPlayerWeight(p2) : 0;
+                                const combinedScore = matchDiscipline === 'SINGLES' ? w1 : w1 + w2;
+
+                                return (
+                                  <div
+                                    key={slot.slotId}
+                                    className="bg-slate-950/90 border border-slate-800 rounded-xl p-2 space-y-1.5"
+                                  >
+                                    <div className="flex items-center justify-between gap-1.5">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-[10px] font-black text-slate-400">
+                                          {matchDiscipline === 'SINGLES' ? `선수 ${sIdx + 1}` : `팀 ${sIdx + 1}`}
+                                        </span>
+                                        <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/25">
+                                          전력 {combinedScore}점
+                                        </span>
+                                      </div>
+
+                                      {/* 시드 선택 (일반 / 1시드~N시드, 중복 자동 스왑) */}
+                                      <select
+                                        value={slot.seed ? String(slot.seed) : ''}
+                                        onChange={(e) => {
+                                          const v = Number(e.target.value);
+                                          handleChangeSlotSeed(
+                                            g.groupId,
+                                            slot.slotId,
+                                            v > 0 ? v : undefined
+                                          );
+                                        }}
+                                        className={`px-2 py-0.5 rounded-lg text-[10px] font-black border focus:outline-none cursor-pointer ${
+                                          slot.seed
+                                            ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                            : 'bg-slate-900 text-slate-300 border-slate-700'
+                                        }`}
+                                      >
+                                        <option value="">일반 (시드 없음)</option>
+                                        {Array.from({ length: totalSlotsCount }, (_, i) => i + 1).map((num) => (
+                                          <option key={num} value={String(num)}>
+                                            {num}시드
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+
+                                    {/* 선수 1 / 선수 2 선택 (중복 시 자동 맞교환) */}
+                                    <div className={`grid gap-1.5 ${matchDiscipline === 'SINGLES' ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                                      <select
+                                        value={slot.player1Id || ''}
+                                        onChange={(e) =>
+                                          handleSelectManualTourPlayer(
+                                            g.groupId,
+                                            slot.slotId,
+                                            'player1Id',
+                                            e.target.value
+                                          )
+                                        }
+                                        className="w-full min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-bold text-white focus:outline-none focus:border-emerald-400 truncate"
+                                      >
+                                        <option value="">선수 선택</option>
+                                        {selectedParticipants.map((p) => (
+                                          <option key={p.id} value={p.id}>
+                                            {p.name} ({p.grade}·{getPlayerWeight(p)}점)
+                                          </option>
+                                        ))}
+                                      </select>
+
+                                      {matchDiscipline !== 'SINGLES' && (
+                                        <select
+                                          value={slot.player2Id || ''}
+                                          onChange={(e) =>
+                                            handleSelectManualTourPlayer(
+                                              g.groupId,
+                                              slot.slotId,
+                                              'player2Id',
+                                              e.target.value
+                                            )
+                                          }
+                                          className="w-full min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-bold text-white focus:outline-none focus:border-emerald-400 truncate"
+                                        >
+                                          <option value="">파트너 선택</option>
+                                          {selectedParticipants.map((p) => (
+                                            <option key={p.id} value={p.id}>
+                                              {p.name} ({p.grade}·{getPlayerWeight(p)}점)
+                                            </option>
+                                          ))}
+                                        </select>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
