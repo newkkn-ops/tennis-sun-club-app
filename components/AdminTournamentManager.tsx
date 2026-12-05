@@ -581,7 +581,6 @@ export default function AdminTournamentManager({
   }
 
   const [manualTourGroups, setManualTourGroups] = useState<ManualTourGroupBox[]>([]);
-  const [activeSeedBrush, setActiveSeedBrush] = useState<number | 'CLEAR'>(1);
 
   // 참여선수 및 복식/단식 기준에 맞춰 예선 조별 박스 자동 초기화
   const initManualTourGroups = (overrideGroupCount?: number) => {
@@ -679,24 +678,27 @@ export default function AdminTournamentManager({
     });
   };
 
-  // 팀/선수 카드 클릭 시 현재 선택된 시드 브러시(1시드~8시드 또는 해제) 적용 (중복 시드 자동 정리)
-  const handleClickSlotSeed = (groupId: string, slotId: string) => {
+  // 팀/선수 카드 내 시드 직접 선택 ('일반' 또는 1시드~N시드, 중복 시드 자동 맞교환/정리)
+  const handleChangeSlotSeed = (
+    groupId: string,
+    slotId: string,
+    newSeed: number | undefined
+  ) => {
     setManualTourGroups((prev) => {
       const targetSlot = prev
         .find((g) => g.groupId === groupId)
         ?.slots.find((s) => s.slotId === slotId);
-      const isClearing =
-        activeSeedBrush === 'CLEAR' || (targetSlot && targetSlot.seed === activeSeedBrush);
+      const oldSeed = targetSlot?.seed;
 
       return prev.map((g) => ({
         ...g,
         slots: g.slots.map((s) => {
           if (g.groupId === groupId && s.slotId === slotId) {
-            return { ...s, seed: isClearing ? undefined : (activeSeedBrush as number) };
+            return { ...s, seed: newSeed };
           }
-          // 동일 시드 번호 중복 방지: 다른 슬롯에 같은 시드가 있으면 해제
-          if (!isClearing && s.seed === activeSeedBrush) {
-            return { ...s, seed: undefined };
+          // 다른 팀/선수에 이미 배정된 시드 번호라면 기존 시드와 맞교환(또는 일반으로 정리)
+          if (newSeed !== undefined && s.seed === newSeed) {
+            return { ...s, seed: oldSeed };
           }
           return s;
         }),
@@ -3160,7 +3162,7 @@ export default function AdminTournamentManager({
                       </span>
                     </span>
                     <p className="text-[10px] text-slate-400 mt-0.5">
-                      각 조 박스 안에서 참여선수를 선택(중복 선택 시 자동 맞교환)하고, 시드 번호를 고른 뒤 팀/선수를 눌러 시드를 부여하세요.
+                      각 조 박스 안에서 참여선수를 선택(중복 선택 시 자동 맞교환)하고, 팀/선수 카드의 시드 선택에서 1시드~일반을 바로 지정하세요.
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -3178,42 +3180,6 @@ export default function AdminTournamentManager({
                       className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[10px] font-black cursor-pointer whitespace-nowrap"
                     >
                       ＋ 조 추가
-                    </button>
-                  </div>
-                </div>
-
-                {/* 클릭 기반 시드 선택 바 (1시드~8시드 / 시드 해제) */}
-                <div className="bg-slate-900/90 border border-amber-500/30 rounded-xl p-2.5 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-black text-amber-300">
-                      ⭐ 시드 선택 바 (번호 선택 후 아래 팀/선수 카드의 [시드 지정] 클릭)
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map((seedNum) => (
-                      <button
-                        key={seedNum}
-                        type="button"
-                        onClick={() => setActiveSeedBrush(seedNum)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-black border transition cursor-pointer whitespace-nowrap ${
-                          activeSeedBrush === seedNum
-                            ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm'
-                            : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-amber-400/50'
-                        }`}
-                      >
-                        ⭐ {seedNum}시드
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setActiveSeedBrush('CLEAR')}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer whitespace-nowrap ${
-                        activeSeedBrush === 'CLEAR'
-                          ? 'bg-rose-500 text-white border-rose-400 shadow-sm'
-                          : 'bg-slate-950 text-rose-300 border-rose-500/40 hover:bg-rose-950/60'
-                      }`}
-                    >
-                      ✕ 시드 해제
                     </button>
                   </div>
                 </div>
@@ -3288,18 +3254,44 @@ export default function AdminTournamentManager({
                                   {matchDiscipline === 'SINGLES' ? `선수 ${sIdx + 1}` : `팀 ${sIdx + 1}`}
                                 </span>
                                 <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleClickSlotSeed(g.groupId, slot.slotId)}
-                                    className={`px-2 py-0.5 rounded-lg text-[10px] font-black border transition cursor-pointer whitespace-nowrap ${
+                                  <select
+                                    value={slot.seed ? String(slot.seed) : ''}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      handleChangeSlotSeed(
+                                        g.groupId,
+                                        slot.slotId,
+                                        val ? Number(val) : undefined
+                                      );
+                                    }}
+                                    className={`px-2 py-0.5 rounded-lg text-[10px] font-black border transition cursor-pointer focus:outline-none ${
                                       slot.seed
                                         ? 'bg-amber-400 text-slate-950 border-amber-300'
-                                        : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border-amber-500/40'
+                                        : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
                                     }`}
-                                    title="클릭하여 현재 선택된 시드 부여 또는 해제"
+                                    title="시드 지정 (1시드 ~ 일반)"
                                   >
-                                    {slot.seed ? `⭐ S${slot.seed} (클릭 변경)` : '시드 지정'}
-                                  </button>
+                                    <option value="" className="bg-slate-900 text-slate-200">
+                                      일반 (시드 없음)
+                                    </option>
+                                    {Array.from(
+                                      {
+                                        length: Math.max(
+                                          8,
+                                          manualTourGroups.reduce((acc, grp) => acc + grp.slots.length, 0)
+                                        ),
+                                      },
+                                      (_, idx) => idx + 1
+                                    ).map((seedNum) => (
+                                      <option
+                                        key={seedNum}
+                                        value={String(seedNum)}
+                                        className="bg-slate-900 text-amber-300"
+                                      >
+                                        ⭐ {seedNum}시드
+                                      </option>
+                                    ))}
+                                  </select>
                                   {g.slots.length > 2 && (
                                     <button
                                       type="button"
