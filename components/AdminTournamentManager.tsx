@@ -1681,205 +1681,9 @@ export default function AdminTournamentManager({
                   👤 단식 (1인 vs 1인)
                 </button>
               </div>
-
-              {/* 본선 전 그룹별 예선전 및 본선 진출 옵션 */}
-              <div className="pt-2.5 border-t border-slate-800 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
-                    <span>📋</span> 본선 전 그룹별 예선전 운영
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setUseGroupQualifying(true)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition cursor-pointer ${
-                        useGroupQualifying
-                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                          : 'bg-slate-900 text-slate-400 border-slate-700'
-                      }`}
-                    >
-                      예선전 진행
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setUseGroupQualifying(false)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition cursor-pointer ${
-                        !useGroupQualifying
-                          ? 'bg-amber-400 text-slate-950 border-amber-300'
-                          : 'bg-slate-900 text-slate-400 border-slate-700'
-                      }`}
-                    >
-                      바로 본선 시작
-                    </button>
-                  </div>
-                </div>
-
-                {useGroupQualifying && (
-                  <div className="space-y-2.5">
-                    <div className="space-y-1">
-                      <p className="text-[10px] text-slate-400">
-                        예선 조 편성 방식을 선택하세요 (시드 선수/팀 분산 스네이크 자동 배정 또는 수동 조 선택).
-                      </p>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setQualifyingAssignMode('SNAKE_AUTO')}
-                          className={`py-2 px-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
-                            qualifyingAssignMode === 'SNAKE_AUTO'
-                              ? 'bg-amber-400 text-slate-950 border-amber-300'
-                              : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
-                          }`}
-                        >
-                          ⚡ 시드별 실력균등 자동 조 배정 (스네이크)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setQualifyingAssignMode('MANUAL_GROUP')}
-                          className={`py-2 px-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
-                            qualifyingAssignMode === 'MANUAL_GROUP'
-                              ? 'bg-amber-400 text-slate-950 border-amber-300'
-                              : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
-                          }`}
-                        >
-                          🖐️ 수동 조 선택 배정
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <p className="text-[10px] text-slate-400">
-                        그룹별 예선 크로스 매치표(① 다승 ➔ ② 승자승 ➔ ③ 득실차 ➔ ④ 연장자순) 후 본선 진출 팀 수를 선택하세요.
-                      </p>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                        {([
-                          { val: 1 as const, label: `조별 1위 (1${matchDiscipline === 'SINGLES' ? '명' : '팀'})` },
-                          { val: 2 as const, label: `조별 1·2위 (2${matchDiscipline === 'SINGLES' ? '명' : '팀'})` },
-                          { val: 3 as const, label: `조별 1~3위 (3${matchDiscipline === 'SINGLES' ? '명' : '팀'})` },
-                          { val: 'ALL' as const, label: '전체 진출 (시드)' },
-                        ]).map((opt) => (
-                          <button
-                            key={String(opt.val)}
-                            type="button"
-                            onClick={() => setQualifyingAdvanceCount(opt.val)}
-                            className={`py-2 px-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
-                              qualifyingAdvanceCount === opt.val
-                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400'
-                                : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* 예선 그룹(조) 수 & 그룹당 팀/선수 수 세부 구성 */}
-                    {(() => {
-                      const isSingles = matchDiscipline === 'SINGLES';
-                      const unit = isSingles ? '명' : '팀';
-                      const totalEntries = isSingles
-                        ? selectedParticipants.length
-                        : Math.floor(selectedParticipants.length / 2);
-                      const matchesPerGroup = Math.max(
-                        0,
-                        (qualifyingTeamsPerGroup * (qualifyingTeamsPerGroup - 1)) / 2
-                      );
-                      const totalAdvancing =
-                        qualifyingAdvanceCount === 'ALL'
-                          ? Math.max(totalEntries, qualifyingGroupCount * qualifyingTeamsPerGroup)
-                          : qualifyingGroupCount * qualifyingAdvanceCount;
-                      let autoBracketSize = 4;
-                      while (autoBracketSize < Math.max(4, totalAdvancing) && autoBracketSize < 128) {
-                        autoBracketSize *= 2;
-                      }
-
-                      return (
-                        <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
-                          {/* 예선 그룹(조) 수 선택 */}
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-bold text-slate-300">
-                                예선 그룹(조) 수 선택
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const recommended = Math.max(
-                                    1,
-                                    Math.min(8, Math.round(Math.max(4, totalEntries) / qualifyingTeamsPerGroup))
-                                  );
-                                  setQualifyingGroupCount(recommended);
-                                }}
-                                className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold border border-amber-500/30 cursor-pointer"
-                              >
-                                ✨ 자동 추천
-                              </button>
-                            </div>
-                            <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
-                              {[1, 2, 3, 4, 6, 8].map((gCnt) => (
-                                <button
-                                  key={gCnt}
-                                  type="button"
-                                  onClick={() => setQualifyingGroupCount(gCnt)}
-                                  className={`py-1.5 rounded-lg text-[11px] font-black border transition cursor-pointer ${
-                                    qualifyingGroupCount === gCnt
-                                      ? 'bg-amber-400 text-slate-950 border-amber-300'
-                                      : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
-                                  }`}
-                                >
-                                  {gCnt}개 조
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          {/* 그룹당 팀/선수 수 선택 */}
-                          <div className="space-y-1">
-                            <span className="text-[11px] font-bold text-slate-300 block">
-                              {isSingles
-                                ? '그룹당 선수 인원 수 선택 (단식)'
-                                : '그룹당 복식 팀 수 선택 (1팀 = 2명)'}
-                            </span>
-                            <div className="grid grid-cols-4 gap-1.5">
-                              {[3, 4, 5, 6].map((cnt) => (
-                                <button
-                                  key={cnt}
-                                  type="button"
-                                  onClick={() => setQualifyingTeamsPerGroup(cnt)}
-                                  className={`py-1.5 px-1 rounded-lg text-[11px] font-black border transition cursor-pointer ${
-                                    qualifyingTeamsPerGroup === cnt
-                                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                                      : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
-                                  }`}
-                                >
-                                  {isSingles ? `${cnt}명` : `${cnt}팀 (${cnt * 2}명)`}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          {/* 실시간 배분 & 본선 강수 자동 세팅 요약 */}
-                          <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 text-[11px] space-y-1">
-                            <div className="flex flex-wrap items-center justify-between gap-1 text-slate-300">
-                              <span>
-                                참여 현황: <strong className="text-white">{selectedParticipants.length}명</strong>{' '}
-                                ({totalEntries}{unit})
-                              </span>
-                              <span>
-                                조별 예선: <strong className="text-emerald-300">{matchesPerGroup}경기/조</strong>{' '}
-                                (총 {matchesPerGroup * qualifyingGroupCount}경기)
-                              </span>
-                            </div>
-                            <div className="text-amber-300 font-black">
-                              🏆 본선 진출 예상: 총 {totalAdvancing}{unit} ➔ 본선 {autoBracketSize}강 자동 세팅 (조 1위 시드 이격 배치)
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
-              </div>
+              <p className="text-[11px] text-slate-400 pt-0.5">
+                💡 종목을 선택한 뒤 아래 <strong className="text-amber-300">3단계(참여선수 선택)</strong>에서 출전 선수를 선택하고, <strong className="text-emerald-300">4단계</strong>에서 예선전 운영방식 및 본선 진출 기준을 설정하세요.
+              </p>
             </div>
           )}
 
@@ -2271,6 +2075,138 @@ export default function AdminTournamentManager({
             })}
           </div>
         </div>
+
+        {/* [토너먼트 전용 4단계] 예선전 운영방식 & 본선 진출 기준 (참여선수 수 기반 자동 균등 조 배정) */}
+        {tournamentMode === 'TOURNAMENT' && (() => {
+          const isSingles = matchDiscipline === 'SINGLES';
+          const unit = isSingles ? '명' : '팀';
+          const totalEntries = isSingles
+            ? selectedParticipants.length
+            : Math.floor(selectedParticipants.length / 2);
+          const autoGroups = totalEntries <= 5 ? 1 : Math.max(2, Math.round(totalEntries / 4));
+          const minPerGroup = autoGroups > 0 ? Math.floor(totalEntries / autoGroups) : 0;
+          const maxPerGroup = autoGroups > 0 ? Math.ceil(totalEntries / autoGroups) : 0;
+          const perGroupText =
+            minPerGroup === maxPerGroup
+              ? `조당 ${minPerGroup}${unit}`
+              : `조당 ${minPerGroup}~${maxPerGroup}${unit}`;
+          const totalAdvancing =
+            !useGroupQualifying || qualifyingAdvanceCount === 'ALL'
+              ? Math.max(4, totalEntries)
+              : autoGroups * qualifyingAdvanceCount;
+          let autoBracketSize = 4;
+          while (autoBracketSize < Math.max(4, totalAdvancing) && autoBracketSize < 128) {
+            autoBracketSize *= 2;
+          }
+
+          return (
+            <div className="bg-slate-950/90 border border-emerald-500/30 rounded-2xl p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
+                  <span>📋</span> 예선전 운영방식 &amp; 본선 진출 기준
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setUseGroupQualifying(true)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition cursor-pointer ${
+                      useGroupQualifying
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                        : 'bg-slate-900 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    예선전 진행
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUseGroupQualifying(false)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition cursor-pointer ${
+                      !useGroupQualifying
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-slate-900 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    바로 본선 시작
+                  </button>
+                </div>
+              </div>
+
+              {/* 참여선수 수 기반 자동 균등 조 계산 요약 */}
+              <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 text-[11px] space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-slate-300">
+                  <span>
+                    선택 참여선수: <strong className="text-white">{selectedParticipants.length}명</strong>{' '}
+                    ({isSingles ? `단식 ${totalEntries}명` : `복식 ${totalEntries}팀`})
+                  </span>
+                  {useGroupQualifying && (
+                    <span className="text-emerald-300 font-bold">
+                      자동 균등 배정: {autoGroups}개 조 ({perGroupText})
+                    </span>
+                  )}
+                </div>
+                <div className="text-amber-300 font-black">
+                  🏆 본선 토너먼트: 총 {totalAdvancing}{unit} 진출 ➔ {autoBracketSize}강 자동 세팅 (시드 이격 배치)
+                </div>
+              </div>
+
+              {useGroupQualifying && (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setQualifyingAssignMode('SNAKE_AUTO')}
+                      className={`py-2 px-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
+                        qualifyingAssignMode === 'SNAKE_AUTO'
+                          ? 'bg-amber-400 text-slate-950 border-amber-300'
+                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      ⚡ 시드별 균등 자동 조 배정 (스네이크)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQualifyingAssignMode('MANUAL_GROUP')}
+                      className={`py-2 px-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
+                        qualifyingAssignMode === 'MANUAL_GROUP'
+                          ? 'bg-amber-400 text-slate-950 border-amber-300'
+                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      🖐️ 예선 화면에서 수동 조 교체
+                    </button>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-bold text-slate-300 block">
+                      본선 토너먼트 진출 기준 선택
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {([
+                        { val: 1 as const, label: `조별 1위 (1${unit})` },
+                        { val: 2 as const, label: `조별 1·2위 (2${unit})` },
+                        { val: 3 as const, label: `조별 1~3위 (3${unit})` },
+                        { val: 'ALL' as const, label: '전체 진출 (시드)' },
+                      ]).map((opt) => (
+                        <button
+                          key={String(opt.val)}
+                          type="button"
+                          onClick={() => setQualifyingAdvanceCount(opt.val)}
+                          className={`py-2 px-2 rounded-xl text-[11px] font-black border transition cursor-pointer ${
+                            qualifyingAdvanceCount === opt.val
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400'
+                              : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* 자동 방식 vs 수동 방식 전환 탭 버튼 (대회 방식에 따라 KDK 전용 / 토너먼트 복식 전용 분기) */}
         <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">

@@ -593,6 +593,12 @@ export default function TournamentBracketManager({
   const [showGroupEditPanel, setShowGroupEditPanel] = useState<boolean>(
     qualifyingAssignMode === 'MANUAL_GROUP'
   );
+  // 그룹 간 팀/선수 맞교환(스왑) 선택 상태
+  const [swapSource, setSwapSource] = useState<{
+    groupId: string;
+    teamId: string;
+    label: string;
+  } | null>(null);
   // 본선 수동 편집 상태
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
   const [editTeamALabel, setEditTeamALabel] = useState<string>('');
@@ -719,10 +725,24 @@ export default function TournamentBracketManager({
     setActiveMatrixEdit(null);
   };
 
-  // 수동 조 이동 (관리자 전용)
+  // 수동 조 이동 (관리자 전용 · 완료된 경기가 있는 조는 확인 후 재구성)
   const handleMoveTeamToGroup = (teamId: string, fromGroupId: string, toGroupId: string) => {
     if (!ensureAdminEditable()) return;
     if (fromGroupId === toGroupId) return;
+    const fromG = qualifyingGroups.find((g) => g.groupId === fromGroupId);
+    const toG = qualifyingGroups.find((g) => g.groupId === toGroupId);
+    const hasCompleted =
+      (fromG?.matches.some((m) => m.completed) || false) ||
+      (toG?.matches.some((m) => m.completed) || false);
+    if (
+      hasCompleted &&
+      !window.confirm(
+        '이미 완료된 예선 경기가 있는 조입니다. 이동 시 해당 조의 크로스 매치표가 새 멤버 기준으로 재구성됩니다. 계속하시겠습니까?'
+      )
+    ) {
+      return;
+    }
+    setSwapSource(null);
     setQualifyingGroups((prev) => {
       let movingTeam: BracketTeam | null = null;
       const removed = prev.map((g) => {
@@ -739,6 +759,66 @@ export default function TournamentBracketManager({
         return { ...g, teams: nextTeams, matches: buildGroupMatches(g.groupId, nextTeams) };
       });
     });
+  };
+
+  // 그룹 간 팀/선수 1:1 맞교환 (스왑 · 관리자 전용)
+  const handleSwapTeamsAcrossGroups = (targetGroupId: string, targetTeam: BracketTeam) => {
+    if (!ensureAdminEditable()) return;
+    if (!swapSource) {
+      setSwapSource({
+        groupId: targetGroupId,
+        teamId: targetTeam.id,
+        label: targetTeam.label,
+      });
+      return;
+    }
+    if (swapSource.teamId === targetTeam.id) {
+      setSwapSource(null);
+      return;
+    }
+    if (swapSource.groupId === targetGroupId) {
+      setSwapSource({
+        groupId: targetGroupId,
+        teamId: targetTeam.id,
+        label: targetTeam.label,
+      });
+      return;
+    }
+
+    const srcG = qualifyingGroups.find((g) => g.groupId === swapSource.groupId);
+    const dstG = qualifyingGroups.find((g) => g.groupId === targetGroupId);
+    const hasCompleted =
+      (srcG?.matches.some((m) => m.completed) || false) ||
+      (dstG?.matches.some((m) => m.completed) || false);
+    if (
+      hasCompleted &&
+      !window.confirm(
+        '이미 완료된 예선 경기가 있는 조입니다. 맞교환 시 두 조의 크로스 매치표가 새 멤버 기준으로 재구성됩니다. 계속하시겠습니까?'
+      )
+    ) {
+      return;
+    }
+
+    setQualifyingGroups((prev) => {
+      const srcGroup = prev.find((g) => g.groupId === swapSource.groupId);
+      const dstGroup = prev.find((g) => g.groupId === targetGroupId);
+      const srcTeam = srcGroup?.teams.find((t) => t.id === swapSource.teamId);
+      const dstTeam = dstGroup?.teams.find((t) => t.id === targetTeam.id);
+      if (!srcTeam || !dstTeam) return prev;
+
+      return prev.map((g) => {
+        if (g.groupId === swapSource.groupId) {
+          const nextTeams = g.teams.map((t) => (t.id === srcTeam.id ? dstTeam : t));
+          return { ...g, teams: nextTeams, matches: buildGroupMatches(g.groupId, nextTeams) };
+        }
+        if (g.groupId === targetGroupId) {
+          const nextTeams = g.teams.map((t) => (t.id === dstTeam.id ? srcTeam : t));
+          return { ...g, teams: nextTeams, matches: buildGroupMatches(g.groupId, nextTeams) };
+        }
+        return g;
+      });
+    });
+    setSwapSource(null);
   };
 
   // 예선 종료 -> 본선 토너먼트 진출 팀 자동 시드 배치 및 전환
@@ -982,35 +1062,90 @@ export default function TournamentBracketManager({
 
           {/* 수동 조 이동 패널 (관리자 전용) */}
           {showGroupEditPanel && isAdmin && !isLocked && qualifyingGroups.length > 1 && (
-            <div className="bg-slate-950 border border-amber-500/30 rounded-2xl p-3 space-y-2 text-xs">
-              <p className="text-[11px] font-black text-amber-300">
-                🖐️ 수동 조 배정 (각 팀의 소속 조를 변경하면 해당 조의 크로스 매치표가 즉시 갱신됩니다)
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {qualifyingGroups.flatMap((g) =>
-                  g.teams.map((t) => (
-                    <div
-                      key={t.id}
-                      className="flex items-center justify-between gap-2 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-800"
+            <div className="bg-slate-950 border border-amber-500/30 rounded-2xl p-3 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-black text-amber-300">
+                  🖐️ 그룹별 {matchDiscipline === 'SINGLES' ? '단식 선수' : '복식 팀'} 확인 및 그룹 간 교체 (이동 · 1:1 맞교환)
+                </p>
+                {swapSource && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/40 px-2 py-0.5 rounded-lg">
+                      🔄 [{swapSource.label}] 선택됨 ➔ 다른 조 팀 클릭 시 맞교환
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSwapSource(null)}
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 cursor-pointer"
                     >
-                      <span className="truncate font-bold text-slate-200">
-                        {t.seed ? `[S${t.seed}] ` : ''}
-                        {t.label}
-                      </span>
-                      <select
-                        value={g.groupId}
-                        onChange={(e) => handleMoveTeamToGroup(t.id, g.groupId, e.target.value)}
-                        className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-bold text-[11px]"
-                      >
-                        {qualifyingGroups.map((optG) => (
-                          <option key={optG.groupId} value={optG.groupId}>
-                            {optG.groupName}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))
+                      취소
+                    </button>
+                  </div>
                 )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {qualifyingGroups.map((g) => (
+                  <div
+                    key={g.groupId}
+                    className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-1">
+                      <span className="text-[11px] font-black text-emerald-300">
+                        {g.groupName} ({g.teams.length}{matchDiscipline === 'SINGLES' ? '명' : '팀'})
+                      </span>
+                      {g.matches.some((m) => m.completed) && (
+                        <span className="text-[9px] text-amber-300 font-bold">진행/완료 경기 있음</span>
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      {g.teams.map((t) => {
+                        const isSwapSelected = swapSource?.teamId === t.id;
+                        const isSwapTarget = Boolean(swapSource && swapSource.groupId !== g.groupId);
+                        return (
+                          <div
+                            key={t.id}
+                            className={`flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border transition ${
+                              isSwapSelected
+                                ? 'bg-amber-400/20 border-amber-400'
+                                : 'bg-slate-950/90 border-slate-800'
+                            }`}
+                          >
+                            <span className="truncate font-bold text-slate-200 text-[11px]">
+                              {t.seed ? `[S${t.seed}] ` : ''}
+                              {t.label}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleSwapTeamsAcrossGroups(g.groupId, t)}
+                                className={`px-2 py-1 rounded-md text-[10px] font-black border transition cursor-pointer whitespace-nowrap ${
+                                  isSwapSelected
+                                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                    : isSwapTarget
+                                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                                }`}
+                              >
+                                {isSwapSelected ? '선택됨' : isSwapTarget ? '🔄 맞교환' : '🔄 교체'}
+                              </button>
+                              <select
+                                value={g.groupId}
+                                onChange={(e) => handleMoveTeamToGroup(t.id, g.groupId, e.target.value)}
+                                className="px-1.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[10px]"
+                              >
+                                {qualifyingGroups.map((optG) => (
+                                  <option key={optG.groupId} value={optG.groupId}>
+                                    {optG.groupName}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
