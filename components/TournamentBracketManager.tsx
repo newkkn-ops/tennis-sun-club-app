@@ -957,34 +957,106 @@ export default function TournamentBracketManager({
 
   const saveManualEdit = (matchId: string) => {
     if (!ensureAdminEditable()) return;
-    setMatches((prev) =>
-      prev.map((m) => {
-        if (m.id !== matchId) return m;
-        const seedANum = Number(editSeedA) > 0 ? Number(editSeedA) : undefined;
-        const seedBNum = Number(editSeedB) > 0 ? Number(editSeedB) : undefined;
-        return {
-          ...m,
-          teamA: editTeamALabel.trim()
-            ? {
-                id: m.teamA?.id || `manual-a-${Date.now()}`,
-                label: editTeamALabel.trim(),
-                players: m.teamA?.players || [],
-                seed: seedANum,
-                ageMetric: m.teamA?.ageMetric || 40,
-              }
-            : null,
-          teamB: editTeamBLabel.trim()
-            ? {
-                id: m.teamB?.id || `manual-b-${Date.now()}`,
-                label: editTeamBLabel.trim(),
-                players: m.teamB?.players || [],
-                seed: seedBNum,
-                ageMetric: m.teamB?.ageMetric || 40,
-              }
-            : null,
-        };
-      })
-    );
+    setMatches((prev) => {
+      const targetMatch = prev.find((m) => m.id === matchId);
+      if (!targetMatch) return prev;
+
+      const parsedA = Number(editSeedA);
+      const parsedB = Number(editSeedB);
+      const seedANum = Number.isInteger(parsedA) && parsedA > 0 ? parsedA : undefined;
+      let seedBNum = Number.isInteger(parsedB) && parsedB > 0 ? parsedB : undefined;
+
+      // 같은 경기 내 A/B 팀 시드 중복 방지
+      if (seedANum !== undefined && seedBNum !== undefined && seedANum === seedBNum) {
+        seedBNum = undefined;
+      }
+
+      const oldSeedA = targetMatch.teamA?.seed;
+      const oldSeedB = targetMatch.teamB?.seed;
+      const teamAId = targetMatch.teamA?.id || `manual-a-${Date.now()}`;
+      const teamBId = targetMatch.teamB?.id || `manual-b-${Date.now()}`;
+
+      // 1단계: 편집 대상 경기 업데이트 + 다른 팀과 시드 충돌 시 스왑 또는 일반(해제) 처리
+      const updated = prev.map((m) => {
+        if (m.id === matchId) {
+          return {
+            ...m,
+            teamA: editTeamALabel.trim()
+              ? {
+                  id: teamAId,
+                  label: editTeamALabel.trim(),
+                  players: m.teamA?.players || [],
+                  seed: seedANum,
+                  ageMetric: m.teamA?.ageMetric || 40,
+                }
+              : null,
+            teamB: editTeamBLabel.trim()
+              ? {
+                  id: teamBId,
+                  label: editTeamBLabel.trim(),
+                  players: m.teamB?.players || [],
+                  seed: seedBNum,
+                  ageMetric: m.teamB?.ageMetric || 40,
+                }
+              : null,
+          };
+        }
+
+        // 다른 경기의 팀이 새로 지정한 시드(seedANum / seedBNum)를 이미 보유 중이면 스왑 또는 일반(undefined)으로 해제
+        let nextTeamA = m.teamA;
+        let nextTeamB = m.teamB;
+
+        if (nextTeamA?.seed !== undefined) {
+          if (seedANum !== undefined && nextTeamA.seed === seedANum && nextTeamA.id !== teamAId) {
+            const swapSeed = oldSeedA !== undefined && oldSeedA !== seedBNum ? oldSeedA : undefined;
+            nextTeamA = { ...nextTeamA, seed: swapSeed };
+          } else if (seedBNum !== undefined && nextTeamA.seed === seedBNum && nextTeamA.id !== teamBId) {
+            const swapSeed = oldSeedB !== undefined && oldSeedB !== seedANum ? oldSeedB : undefined;
+            nextTeamA = { ...nextTeamA, seed: swapSeed };
+          }
+        }
+
+        if (nextTeamB?.seed !== undefined) {
+          if (seedANum !== undefined && nextTeamB.seed === seedANum && nextTeamB.id !== teamAId) {
+            const swapSeed = oldSeedA !== undefined && oldSeedA !== seedBNum ? oldSeedA : undefined;
+            nextTeamB = { ...nextTeamB, seed: swapSeed };
+          } else if (seedBNum !== undefined && nextTeamB.seed === seedBNum && nextTeamB.id !== teamBId) {
+            const swapSeed = oldSeedB !== undefined && oldSeedB !== seedANum ? oldSeedB : undefined;
+            nextTeamB = { ...nextTeamB, seed: swapSeed };
+          }
+        }
+
+        return nextTeamA !== m.teamA || nextTeamB !== m.teamB
+          ? { ...m, teamA: nextTeamA, teamB: nextTeamB }
+          : m;
+      });
+
+      // 2단계: 동일 라운드 내 최종 중복 시드 정규화 (편집한 경기의 시드를 최우선 보존)
+      const usedSeeds = new Set<number>();
+      if (seedANum !== undefined) usedSeeds.add(seedANum);
+      if (seedBNum !== undefined) usedSeeds.add(seedBNum);
+
+      return updated.map((m) => {
+        if (m.id === matchId || m.roundIndex !== targetMatch.roundIndex) return m;
+        let tA = m.teamA;
+        let tB = m.teamB;
+        if (tA?.seed !== undefined) {
+          if (usedSeeds.has(tA.seed)) {
+            tA = { ...tA, seed: undefined };
+          } else {
+            usedSeeds.add(tA.seed);
+          }
+        }
+        if (tB?.seed !== undefined) {
+          if (usedSeeds.has(tB.seed)) {
+            tB = { ...tB, seed: undefined };
+          } else {
+            usedSeeds.add(tB.seed);
+          }
+        }
+        return tA !== m.teamA || tB !== m.teamB ? { ...m, teamA: tA, teamB: tB } : m;
+      });
+    });
     setEditingMatchId(null);
   };
 
@@ -1620,49 +1692,97 @@ export default function TournamentBracketManager({
 
                             {isEditing && isAdmin && !isLocked ? (
                               <div className="bg-slate-900 border border-amber-500/30 rounded-xl p-2.5 space-y-2 text-xs">
-                                <div className="grid grid-cols-12 gap-1.5">
-                                  <input
-                                    type="text"
-                                    value={editTeamALabel}
-                                    onChange={(e) => setEditTeamALabel(e.target.value)}
-                                    placeholder={matchDiscipline === 'SINGLES' ? '팀 A 선수명' : '팀 A (예: 홍길동 / 이순신)'}
-                                    className="col-span-9 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                                  />
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={128}
-                                    value={editSeedA}
-                                    onChange={(e) => setEditSeedA(e.target.value)}
-                                    placeholder="시드"
-                                    className="col-span-3 px-2 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-amber-300 text-center"
-                                  />
-                                </div>
-                                <div className="grid grid-cols-12 gap-1.5">
-                                  <input
-                                    type="text"
-                                    value={editTeamBLabel}
-                                    onChange={(e) => setEditTeamBLabel(e.target.value)}
-                                    placeholder={matchDiscipline === 'SINGLES' ? '팀 B 선수명' : '팀 B (예: 김철수 / 박영희)'}
-                                    className="col-span-9 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                                  />
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={128}
-                                    value={editSeedB}
-                                    onChange={(e) => setEditSeedB(e.target.value)}
-                                    placeholder="시드"
-                                    className="col-span-3 px-2 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-amber-300 text-center"
-                                  />
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => saveManualEdit(m.id)}
-                                  className="w-full py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black cursor-pointer"
-                                >
-                                  💾 대진/시드 저장
-                                </button>
+                                {(() => {
+                                  const maxSeedCount = Math.max(4, Math.pow(2, totalRounds));
+                                  const seedOptions = Array.from({ length: maxSeedCount }, (_, i) => i + 1);
+                                  const otherRoundSeeds = new Set<number>();
+                                  matches
+                                    .filter((om) => om.roundIndex === m.roundIndex && om.id !== m.id)
+                                    .forEach((om) => {
+                                      if (om.teamA?.seed) otherRoundSeeds.add(om.teamA.seed);
+                                      if (om.teamB?.seed) otherRoundSeeds.add(om.teamB.seed);
+                                    });
+
+                                  return (
+                                    <>
+                                      <div className="grid grid-cols-12 gap-1.5 items-center">
+                                        <input
+                                          type="text"
+                                          value={editTeamALabel}
+                                          onChange={(e) => setEditTeamALabel(e.target.value)}
+                                          placeholder={matchDiscipline === 'SINGLES' ? '팀 A 선수명' : '팀 A (예: 홍길동 / 이순신)'}
+                                          className="col-span-7 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                                        />
+                                        <select
+                                          value={editSeedA}
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            if (val && val === editSeedB) {
+                                              setEditSeedB(editSeedA);
+                                            }
+                                            setEditSeedA(val);
+                                          }}
+                                          className="col-span-5 px-2 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-amber-300 font-bold focus:outline-none focus:border-amber-400"
+                                        >
+                                          <option value="">일반 (시드 없음)</option>
+                                          {seedOptions.map((num) => (
+                                            <option key={num} value={String(num)}>
+                                              {num}시드{otherRoundSeeds.has(num) ? ' (교체)' : ''}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+
+                                      <div className="grid grid-cols-12 gap-1.5 items-center">
+                                        <input
+                                          type="text"
+                                          value={editTeamBLabel}
+                                          onChange={(e) => setEditTeamBLabel(e.target.value)}
+                                          placeholder={matchDiscipline === 'SINGLES' ? '팀 B 선수명' : '팀 B (예: 김철수 / 박영희)'}
+                                          className="col-span-7 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                                        />
+                                        <select
+                                          value={editSeedB}
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            if (val && val === editSeedA) {
+                                              setEditSeedA(editSeedB);
+                                            }
+                                            setEditSeedB(val);
+                                          }}
+                                          className="col-span-5 px-2 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-amber-300 font-bold focus:outline-none focus:border-amber-400"
+                                        >
+                                          <option value="">일반 (시드 없음)</option>
+                                          {seedOptions.map((num) => (
+                                            <option key={num} value={String(num)}>
+                                              {num}시드{otherRoundSeeds.has(num) ? ' (교체)' : ''}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+
+                                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditSeedA('');
+                                            setEditSeedB('');
+                                          }}
+                                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold border border-slate-700 whitespace-nowrap shrink-0 cursor-pointer transition"
+                                        >
+                                          시드 모두 해제(일반)
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => saveManualEdit(m.id)}
+                                          className="flex-1 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black cursor-pointer transition"
+                                        >
+                                          💾 대진/시드 저장
+                                        </button>
+                                      </div>
+                                    </>
+                                  );
+                                })()}
                               </div>
                             ) : (
                               <div className="space-y-1.5">
