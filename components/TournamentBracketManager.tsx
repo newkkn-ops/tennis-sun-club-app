@@ -606,6 +606,121 @@ export default function TournamentBracketManager({
   const [editSeedA, setEditSeedA] = useState<string>('');
   const [editSeedB, setEditSeedB] = useState<string>('');
 
+  // 예선 선수 교체 모달 상태 (관리자 전용)
+  const [replaceModal, setReplaceModal] = useState<{
+    groupId: string;
+    groupName: string;
+    teamId: string;
+    teamLabel: string;
+    players: BracketParticipant[];
+  } | null>(null);
+  const [replaceSlotIndex, setReplaceSlotIndex] = useState<0 | 1>(0);
+  const [replaceNewPlayerId, setReplaceNewPlayerId] = useState<string>('');
+
+  const openQualifyingReplaceModal = (group: QualifyingGroupBox, team: BracketTeam) => {
+    if (!ensureAdminEditable()) return;
+    setReplaceModal({
+      groupId: group.groupId,
+      groupName: group.groupName,
+      teamId: team.id,
+      teamLabel: team.label,
+      players: team.players && team.players.length > 0
+        ? team.players
+        : team.label.split(' / ').map((name, idx) => ({
+            id: `${team.id}_p${idx}`,
+            name: name.trim(),
+            grade: '은배',
+            age: 40,
+          })),
+    });
+    setReplaceSlotIndex(0);
+    setReplaceNewPlayerId('');
+  };
+
+  const handleConfirmQualifyingPlayerReplace = () => {
+    if (!ensureAdminEditable() || !replaceModal || !replaceNewPlayerId) return;
+
+    // 전체 후보 풀(participants + 현재 조에 배정된 선수들)에서 새 선수 조회
+    const allKnownPlayers = new Map<string, BracketParticipant>();
+    participants.forEach((p) => allKnownPlayers.set(p.id, p));
+    qualifyingGroups.forEach((g) =>
+      g.teams.forEach((t) => (t.players || []).forEach((p) => allKnownPlayers.set(p.id, p)))
+    );
+
+    const newPlayer = allKnownPlayers.get(replaceNewPlayerId);
+    if (!newPlayer) return;
+
+    const outgoingPlayer = replaceModal.players[replaceSlotIndex];
+    if (!outgoingPlayer || outgoingPlayer.id === newPlayer.id) {
+      setReplaceModal(null);
+      return;
+    }
+
+    const rebuildTeam = (team: BracketTeam, nextPlayers: BracketParticipant[]): BracketTeam => {
+      const cleanPlayers = nextPlayers.filter(Boolean);
+      const label =
+        matchDiscipline === 'SINGLES'
+          ? cleanPlayers[0]?.name || team.label
+          : cleanPlayers.map((p) => p.name).join(' / ');
+      const ageMetric = cleanPlayers.reduce((sum, p) => sum + (p.age || 40), 0);
+      return {
+        ...team,
+        players: cleanPlayers,
+        label,
+        ageMetric: ageMetric > 0 ? ageMetric : team.ageMetric || 40,
+      };
+    };
+
+    const updatedTeamsById = new Map<string, BracketTeam>();
+
+    setQualifyingGroups((prev) =>
+      prev.map((g) => ({
+        ...g,
+        teams: g.teams.map((t) => {
+          const basePlayers: BracketParticipant[] =
+            t.players && t.players.length > 0
+              ? [...t.players]
+              : t.label.split(' / ').map((name, idx) => ({
+                  id: `${t.id}_p${idx}`,
+                  name: name.trim(),
+                  grade: '은배',
+                  age: 40,
+                }));
+
+          let changed = false;
+          const nextPlayers = basePlayers.map((p, idx) => {
+            if (g.groupId === replaceModal.groupId && t.id === replaceModal.teamId && idx === replaceSlotIndex) {
+              changed = true;
+              return newPlayer;
+            }
+            // 새 선수가 다른 조/팀/슬롯에 이미 배정되어 있으면 기존 선수와 1:1 맞교환(스왑)
+            if (p.id === newPlayer.id) {
+              changed = true;
+              return outgoingPlayer;
+            }
+            return p;
+          });
+
+          if (!changed) return t;
+          const rebuilt = rebuildTeam(t, nextPlayers);
+          updatedTeamsById.set(rebuilt.id, rebuilt);
+          return rebuilt;
+        }),
+      }))
+    );
+
+    // 본선 브래킷에 동일 팀 ID가 이미 반영되어 있다면 팀명/선수 정보도 실시간 동기화
+    setMatches((prev) =>
+      prev.map((m) => {
+        const nextA = m.teamA && updatedTeamsById.has(m.teamA.id) ? updatedTeamsById.get(m.teamA.id)! : m.teamA;
+        const nextB = m.teamB && updatedTeamsById.has(m.teamB.id) ? updatedTeamsById.get(m.teamB.id)! : m.teamB;
+        return nextA !== m.teamA || nextB !== m.teamB ? { ...m, teamA: nextA, teamB: nextB } : m;
+      })
+    );
+
+    setReplaceModal(null);
+  };
+
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -1375,6 +1490,16 @@ export default function TournamentBracketManager({
                                   <span className="truncate max-w-[120px]" title={rowTeam.label}>
                                     {rowTeam.label}
                                   </span>
+                                  {isAdmin && !isLocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openQualifyingReplaceModal(group, rowTeam)}
+                                      className="ml-auto px-1.5 py-0.5 rounded bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-amber-300 border border-amber-500/30 text-[9px] font-bold cursor-pointer whitespace-nowrap shrink-0 transition"
+                                      title="이 팀/선수의 출전 선수를 교체합니다"
+                                    >
+                                      선수 교체
+                                    </button>
+                                  )}
                                 </div>
                               </td>
 
@@ -1977,6 +2102,143 @@ export default function TournamentBracketManager({
                   className="flex-[1.4] py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs sm:text-sm font-bold shadow-md cursor-pointer transition active:scale-98"
                 >
                   ✓ 수정 내용 저장
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ============================================================== */}
+      {/* 예선 선수 교체 모달 (관리자 전용 · 중복 방지 1:1 스왑 / 대기 선수 대체) */}
+      {/* ============================================================== */}
+      {replaceModal && isAdmin && !isLocked && (() => {
+        const assignedInfoByPlayerId = new Map<string, string>();
+        qualifyingGroups.forEach((g) => {
+          g.teams.forEach((t) => {
+            (t.players || []).forEach((p) => {
+              assignedInfoByPlayerId.set(p.id, `${g.groupName} · ${t.label}`);
+            });
+          });
+        });
+
+        const candidateMap = new Map<string, BracketParticipant>();
+        participants.forEach((p) => candidateMap.set(p.id, p));
+        qualifyingGroups.forEach((g) =>
+          g.teams.forEach((t) => (t.players || []).forEach((p) => candidateMap.set(p.id, p)))
+        );
+        const candidates = Array.from(candidateMap.values());
+        const currentTargetPlayer = replaceModal.players[replaceSlotIndex];
+        const selectedAssignedInfo = replaceNewPlayerId
+          ? assignedInfoByPlayerId.get(replaceNewPlayerId)
+          : undefined;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setReplaceModal(null)}
+          >
+            <div
+              className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-4 shadow-2xl space-y-3.5 text-xs"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                <div>
+                  <h4 className="text-sm font-black text-amber-300 flex items-center gap-1.5">
+                    <span>🔄</span> 예선 선수 교체 ({replaceModal.groupName})
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    대상: <strong className="text-white">{replaceModal.teamLabel}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReplaceModal(null)}
+                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-black cursor-pointer flex items-center justify-center"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* 복식일 경우 교체할 팀원(선수 1 / 선수 2) 선택 */}
+              {matchDiscipline !== 'SINGLES' && replaceModal.players.length >= 2 && (
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold text-slate-300">
+                    1. 교체할 팀원 선택
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[0, 1].map((idx) => {
+                      const pl = replaceModal.players[idx];
+                      const active = replaceSlotIndex === idx;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setReplaceSlotIndex(idx as 0 | 1)}
+                          className={`px-2.5 py-2 rounded-xl border text-left font-bold transition cursor-pointer ${
+                            active
+                              ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm'
+                              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="text-[10px] opacity-80">선수 {idx + 1}</div>
+                          <div className="truncate">{pl?.name || '-'}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 교체할 새 선수 선택 */}
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold text-slate-300">
+                  {matchDiscipline !== 'SINGLES' ? '2. 새로 투입할 선수 선택' : '새로 투입할 선수 선택'}
+                </label>
+                <select
+                  value={replaceNewPlayerId}
+                  onChange={(e) => setReplaceNewPlayerId(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-amber-400"
+                >
+                  <option value="">-- 교체할 선수 선택 --</option>
+                  {candidates
+                    .filter((c) => c.id !== currentTargetPlayer?.id)
+                    .map((c) => {
+                      const loc = assignedInfoByPlayerId.get(c.id);
+                      const gradeLabel = c.grade === '고령자부' ? '시니어' : c.grade || '은배';
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({gradeLabel}{c.age ? `·만 ${c.age}세` : ''}) — {loc ? `배정됨: ${loc} (1:1 스왑)` : '미배정 대기'}
+                        </option>
+                      );
+                    })}
+                </select>
+                {selectedAssignedInfo ? (
+                  <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+                    🔁 이미 <strong>{selectedAssignedInfo}</strong>에 배정된 선수입니다. 저장 시 두 선수의 자리가 <strong>1:1 맞교환(스왑)</strong>되어 중복 출전이 방지됩니다.
+                  </p>
+                ) : replaceNewPlayerId ? (
+                  <p className="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-2.5 py-1.5">
+                    ✅ 미배정 대기 선수로 교체됩니다. 기존 선수는 대기 풀로 돌아갑니다.
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setReplaceModal(null)}
+                  className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold cursor-pointer transition"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  disabled={!replaceNewPlayerId}
+                  onClick={handleConfirmQualifyingPlayerReplace}
+                  className="flex-[1.4] py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black shadow-md cursor-pointer transition"
+                >
+                  🔄 선수 교체 적용
                 </button>
               </div>
             </div>
