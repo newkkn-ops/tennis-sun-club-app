@@ -339,16 +339,14 @@ export default function AdminTournamentManager({
     });
   }, [selectedParticipants]);
 
-  // 그룹 추가 핸들러
+  // 그룹 추가 핸들러 (KDK 표준 알파벳 규칙: A그룹, B그룹, C그룹... 빈 틀 생성)
   const handleAddGroup = () => {
-    const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-    const currentCount = groups.length;
-    const nextLetter = currentCount < letters.length ? letters[currentCount] : `G${currentCount + 1}`;
-    const newGroupName = `${nextLetter}그룹`;
-    if (groups.includes(newGroupName)) {
-      alert(`이미 ${newGroupName}이 존재합니다.`);
+    const nextIdx = groups.length;
+    if (nextIdx >= 26) {
+      alert('최대 26개(Z그룹)까지 생성할 수 있습니다.');
       return;
     }
+    const newGroupName = `${String.fromCharCode(65 + nextIdx)}그룹`;
     setGroups((prev) => [...prev, newGroupName]);
     setGroupPlayerMap((prev) => ({ ...prev, [newGroupName]: [] }));
     setGroupCourtMap((prev) => ({ ...prev, [newGroupName]: [] }));
@@ -356,35 +354,44 @@ export default function AdminTournamentManager({
     setActiveGroupTab(newGroupName);
   };
 
-  // 그룹 삭제 핸들러
+  // 그룹 삭제 핸들러 (제거된 그룹 선수는 미배정 대기 풀로 복귀 + 잔여 그룹 A, B, C... 순차 재정렬)
   const handleRemoveGroup = (groupNameToRemove: string) => {
     if (groups.length <= 1) {
       alert('최소 1개 이상의 그룹이 필요합니다.');
       return;
     }
-    const confirmDelete = window.confirm(`[${groupNameToRemove}]을(를) 삭제하시겠습니까? 배정된 선수와 코트 정보가 해제됩니다.`);
+    const confirmDelete = window.confirm(`[${groupNameToRemove}]을(를) 삭제하시겠습니까? 배정된 선수와 코트 정보가 해제되어 미배정 대기 풀로 돌아갑니다.`);
     if (!confirmDelete) return;
 
-    const nextGroups = groups.filter((g) => g !== groupNameToRemove);
-    setGroups(nextGroups);
-    if (activeGroupTab === groupNameToRemove) {
-      setActiveGroupTab(nextGroups[0]);
-    }
+    const remainingOldNames = groups.filter((g) => g !== groupNameToRemove);
+    const reindexedNames = remainingOldNames.map((_, idx) => `${String.fromCharCode(65 + idx)}그룹`);
+
+    setGroups(reindexedNames);
     setGroupPlayerMap((prev) => {
-      const copy = { ...prev };
-      delete copy[groupNameToRemove];
-      return copy;
+      const next: Record<string, string[]> = {};
+      remainingOldNames.forEach((oldName, idx) => {
+        next[reindexedNames[idx]] = prev[oldName] || [];
+      });
+      return next;
     });
     setGroupCourtMap((prev) => {
-      const copy = { ...prev };
-      delete copy[groupNameToRemove];
-      return copy;
+      const next: Record<string, number[]> = {};
+      remainingOldNames.forEach((oldName, idx) => {
+        next[reindexedNames[idx]] = prev[oldName] || [];
+      });
+      return next;
     });
     setGroupSeedMap((prev) => {
-      const copy = { ...prev };
-      delete copy[groupNameToRemove];
-      return copy;
+      const next: Record<string, Record<string, string>> = {};
+      remainingOldNames.forEach((oldName, idx) => {
+        next[reindexedNames[idx]] = prev[oldName] || {};
+      });
+      return next;
     });
+
+    if (activeGroupTab === groupNameToRemove || !reindexedNames.includes(activeGroupTab)) {
+      setActiveGroupTab(reindexedNames[0]);
+    }
   };
 
   // 특정 그룹의 사용 코트 번호 토글
@@ -726,23 +733,21 @@ export default function AdminTournamentManager({
     });
   };
 
-  // 새 조 박스 추가
+  // 새 조 박스 추가 (토너먼트 표준 번호 규칙: 1조, 2조, 3조... 빈 틀 생성 + 조 수 동기화)
   const handleAddManualTourGroup = () => {
-    const nextNum = manualTourGroups.length + 1;
-    setManualTourGroups((prev) => [
-      ...prev,
-      {
-        groupId: `G${nextNum}`,
-        groupName: `${nextNum}조`,
-        slots: [
-          {
-            slotId: `slot_${nextNum}_1_${Date.now()}`,
-            player1Id: '',
-            player2Id: matchDiscipline === 'DOUBLES' ? '' : undefined,
-          },
-        ],
-      },
-    ]);
+    setManualTourGroups((prev) => {
+      const nextNum = prev.length + 1;
+      const next: ManualTourGroupBox[] = [
+        ...prev,
+        {
+          groupId: `G${nextNum}`,
+          groupName: `${nextNum}조`,
+          slots: [],
+        },
+      ];
+      setQualifyingGroupCount(next.length);
+      return next;
+    });
   };
 
   // 조 박스 내 빈 팀/선수 슬롯 추가
