@@ -4142,7 +4142,10 @@ export default function TennisApp() {
                           }
                         } catch {}
 
-                        const defaultOrdinalGroupName = `${String.fromCharCode(64 + Math.max(1, court.courtNumber))}그룹`;
+                        const hasExplicitGroupMapping = Object.keys(groupCourtMapping || {}).length > 0;
+                        const defaultOrdinalGroupName = hasExplicitGroupMapping
+                          ? '그룹 미지정'
+                          : `${String.fromCharCode(64 + Math.max(1, court.courtNumber))}그룹`;
                         const courtGroupName =
                           assignedGroups.length > 0
                             ? `${assignedGroups.join('·')}그룹`
