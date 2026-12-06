@@ -976,8 +976,35 @@ export default function TennisApp() {
                 scoreB: firstActive.scoreB || 0,
               };
             }
-            return null;
-          }).filter(Boolean) as CourtMatch[];
+            // 아직 경기가 없는 코트(예: 3번 코트 등 추가 코트)도 누락 없이 대기 코트 카드로 유지
+            return {
+              id: idx + 1,
+              courtNumber: kc.courtNumber || idx + 1,
+              status: 'waiting' as const,
+              teamA: ['선수 배정 필요', '선수 배정 필요'],
+              teamB: ['선수 배정 필요', '선수 배정 필요'],
+              scoreA: 0,
+              scoreB: 0,
+            };
+          });
+
+          // 설정된 대회 courtCount보다 적으면 대기 코트로 보완하여 3코트 이상 누락 방지
+          const targetCourtCount = Math.max(syncedCourts.length, currentTournament?.courtCount || 0);
+          while (syncedCourts.length < targetCourtCount) {
+            const nextNum =
+              syncedCourts.length > 0
+                ? Math.max(...syncedCourts.map((c) => c.courtNumber)) + 1
+                : 1;
+            syncedCourts.push({
+              id: Date.now() + nextNum,
+              courtNumber: nextNum,
+              status: 'waiting',
+              teamA: ['선수 배정 필요', '선수 배정 필요'],
+              teamB: ['선수 배정 필요', '선수 배정 필요'],
+              scoreA: 0,
+              scoreB: 0,
+            });
+          }
 
           if (syncedCourts.length > 0) {
             setCourts(syncedCourts);
@@ -1368,6 +1395,68 @@ export default function TennisApp() {
     });
   };
 
+  // 코트 수 변경 시 대회 기록(courtCount) 및 KDK 스토리지·그룹 코트 매핑 동기화 헬퍼
+  const syncCourtCountMetadata = (nextCourts: CourtMatch[], removedCourtNum?: number) => {
+    const nextCount = nextCourts.length;
+    setCurrentTournament((prev) => (prev ? { ...prev, courtCount: nextCount } : prev));
+    setTournamentHistory((prev) => {
+      const updated = prev.map((t) =>
+        t.id === currentTournament?.id ? { ...t, courtCount: nextCount } : t
+      );
+      persistTournamentHistory(updated);
+      return updated;
+    });
+
+    if (typeof removedCourtNum === 'number') {
+      // 줄어든 코트 번호를 그룹별 사용 코트 지정에서 즉시 제거
+      const cleanedMapping: Record<string, number[]> = {};
+      Object.entries(groupCourtMapping || {}).forEach(([gName, list]) => {
+        cleanedMapping[gName] = (list || []).filter((cn) => cn !== removedCourtNum);
+      });
+      saveGroupCourtMapping(cleanedMapping);
+
+      // 해당 코트의 수동 타 그룹 대기 상태도 정리
+      setManualCrossGroupNext((prev) => {
+        if (!prev[removedCourtNum]) return prev;
+        const copy = { ...prev };
+        delete copy[removedCourtNum];
+        return copy;
+      });
+    }
+
+    // KDK 스토리지에도 코트 증감 동기화 (새로고침/동기화 시 3코트 이상 누락 방지)
+    try {
+      const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+      if (rawKdk) {
+        const parsed: any[] = JSON.parse(rawKdk);
+        if (Array.isArray(parsed)) {
+          let nextKdk = [...parsed];
+          if (typeof removedCourtNum === 'number') {
+            nextKdk = nextKdk.filter((kc) => kc.courtNumber !== removedCourtNum);
+          } else {
+            nextCourts.forEach((c) => {
+              if (!nextKdk.some((kc) => kc.courtNumber === c.courtNumber)) {
+                nextKdk.push({
+                  courtNumber: c.courtNumber,
+                  targetPlayerCount: 0,
+                  minGamesPerPlayer: currentTournament?.minGamesPerPlayer || 3,
+                  gameCount: 0,
+                  assignMode: 'AUTO',
+                  seedPlayerIds: [],
+                  players: [],
+                  games: [],
+                  isFinished: false,
+                });
+              }
+            });
+          }
+          localStorage.setItem('sun_tennis_kdk_courts_v3', JSON.stringify(nextKdk));
+          setKdkStorageVersion((v) => v + 1);
+        }
+      }
+    } catch {}
+  };
+
   const handleAddCourt = () => {
     if (!isAdmin) {
       alert('관리자 모드에서만 수정할 수 있습니다.');
@@ -1377,19 +1466,19 @@ export default function TennisApp() {
       alert('🔒 종료된 대회입니다. 경기 및 코트 설정을 수정할 수 없습니다.');
       return;
     }
-    setCourts((prev) => {
-      const nextNumber = prev.length > 0 ? Math.max(...prev.map((c) => c.courtNumber)) + 1 : 1;
-      const newCourt: CourtMatch = {
-        id: Date.now(),
-        courtNumber: nextNumber,
-        status: 'waiting',
-        teamA: ['선수 배정 필요', '선수 배정 필요'],
-        teamB: ['선수 배정 필요', '선수 배정 필요'],
-        scoreA: 0,
-        scoreB: 0,
-      };
-      return [...prev, newCourt];
-    });
+    const nextNumber = courts.length > 0 ? Math.max(...courts.map((c) => c.courtNumber)) + 1 : 1;
+    const newCourt: CourtMatch = {
+      id: Date.now(),
+      courtNumber: nextNumber,
+      status: 'waiting',
+      teamA: ['선수 배정 필요', '선수 배정 필요'],
+      teamB: ['선수 배정 필요', '선수 배정 필요'],
+      scoreA: 0,
+      scoreB: 0,
+    };
+    const nextCourts = [...courts, newCourt];
+    setCourts(nextCourts);
+    syncCourtCountMetadata(nextCourts);
   };
 
   // 관리자가 코트 수를 1개 줄이는 함수 (-)
@@ -1406,7 +1495,10 @@ export default function TennisApp() {
       alert('최소 1개 이상의 코트가 유지되어야 합니다.');
       return;
     }
-    setCourts((prev) => prev.slice(0, prev.length - 1));
+    const removed = courts[courts.length - 1];
+    const nextCourts = courts.slice(0, courts.length - 1);
+    setCourts(nextCourts);
+    syncCourtCountMetadata(nextCourts, removed?.courtNumber);
   };
 
   // 특정 코트 개별 삭제 함수
@@ -1424,7 +1516,10 @@ export default function TennisApp() {
       return;
     }
     if (confirm('이 코트를 삭제하시겠습니까?')) {
-      setCourts((prev) => prev.filter((c) => c.id !== courtId));
+      const target = courts.find((c) => c.id === courtId);
+      const nextCourts = courts.filter((c) => c.id !== courtId);
+      setCourts(nextCourts);
+      syncCourtCountMetadata(nextCourts, target?.courtNumber);
     }
   };
 
