@@ -3816,20 +3816,20 @@ export default function TennisApp() {
                           <div className="grid grid-cols-2 gap-1.5">
                             {(() => {
                               const activeCourtNumberSet = new Set(courts.map((c) => c.courtNumber));
-                              // 현재 활성 대회의 코트/그룹만 단일 기준으로 필터링 (이전 대회 잔여 C그룹 및 초과 코트 제거)
-                              const registeredGroupNames = Object.keys(groupCourtMapping || {}).filter((gName) => {
-                                if (!gName) return false;
-                                const validAssigned = (groupCourtMapping[gName] || []).filter((cn) =>
-                                  activeCourtNumberSet.has(cn)
-                                );
-                                if (validAssigned.length > 0) return true;
-                                const gIdx = gName.charCodeAt(0) - 65;
-                                return gIdx >= 0 && gIdx < courts.length;
-                              });
+                              // 현재 대회에 생성된 모든 그룹(A그룹, B그룹, C그룹... 코트 미지정 포함)을 빠짐없이 표시
+                              const mapKeys = Object.keys(groupCourtMapping || {}).filter(Boolean);
+                              const targetGroupCount = Math.max(
+                                mapKeys.length,
+                                currentTournament?.qualifyingGroupCount || 0,
+                                courts.length
+                              );
                               const activeGroupNames =
-                                registeredGroupNames.length > 0
-                                  ? registeredGroupNames
-                                  : courts.map((_, idx) => `${String.fromCharCode(65 + idx)}그룹`);
+                                mapKeys.length > 0
+                                  ? mapKeys
+                                  : Array.from(
+                                      { length: Math.max(1, targetGroupCount) },
+                                      (_, idx) => `${String.fromCharCode(65 + idx)}그룹`
+                                    );
                               if (activeGroupNames.length === 0) {
                                 return (
                                   <div className="col-span-2 text-center py-2 text-[10px] text-slate-500">
@@ -6226,9 +6226,23 @@ export default function TennisApp() {
                   });
                   setCurrentTournament(newTour);
 
-                  // 새 대회 개설 시 전달된 그룹별 코트 매핑(groupCourtMap) 저장
-                  if (config.groupCourtMap && Object.keys(config.groupCourtMap).length > 0) {
-                    saveGroupCourtMapping(config.groupCourtMap);
+                  // 새 대회 개설 시 생성된 모든 그룹(A그룹, B그룹, C그룹... 빈 그룹 포함)과 코트 매핑 저장
+                  const builtGroupMap: Record<string, number[]> = {};
+                  if (Array.isArray(config.groups) && config.groups.length > 0) {
+                    config.groups.forEach((g) => {
+                      if (g?.groupName) {
+                        builtGroupMap[g.groupName] = Array.isArray(config.groupCourtMap?.[g.groupName])
+                          ? config.groupCourtMap[g.groupName]
+                          : Array.isArray(g.assignedCourts)
+                          ? g.assignedCourts
+                          : [];
+                      }
+                    });
+                  } else if (config.groupCourtMap && Object.keys(config.groupCourtMap).length > 0) {
+                    Object.assign(builtGroupMap, config.groupCourtMap);
+                  }
+                  if (Object.keys(builtGroupMap).length > 0) {
+                    saveGroupCourtMapping(builtGroupMap);
                   }
 
                   // KDK 대회일 경우 KdkCourtOperations 스토리지에 새 대회 매치와 참여자 자동 동기화
