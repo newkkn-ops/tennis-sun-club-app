@@ -54,6 +54,11 @@ export default function TournamentCourtBoard({
   const [matches, setMatches] = useState<BracketMatch[]>([]);
   const [notice, setNotice] = useState<string>('');
 
+  // 대회 생성/변경 시 지정된 코트 수(initialCourtCount)를 즉시 동기화
+  useEffect(() => {
+    setCourtCount(Math.max(1, initialCourtCount || 2));
+  }, [tournamentId, initialCourtCount]);
+
   // courtNumber -> assigned match key ('Q:groupId:matchId' | 'M:matchId')
   const [courtAssignments, setCourtAssignments] = useState<Record<number, string>>(() => {
     try {
