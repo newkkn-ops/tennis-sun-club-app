@@ -685,6 +685,21 @@ export default function TennisApp() {
   const [editingTournamentRecord, setEditingTournamentRecord] = useState<TournamentRecord | null>(null);
   // 전체 게임현황 및 KDK 기록표 전용 공용 모달 상태 (회원/관리자 공용)
   const [showKdkOverallBoard, setShowKdkOverallBoard] = useState<boolean>(false);
+  // 코트 경기종료 실수 방지 확인 모달 상태
+  const [pendingFinishCourt, setPendingFinishCourt] = useState<{
+    court: CourtMatch;
+    groupLabel: string;
+    gameNum: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!pendingFinishCourt) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingFinishCourt(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingFinishCourt]);
   const [newTourName, setNewTourName] = useState<string>('');
   const [newTourDate, setNewTourDate] = useState<string>(() => {
     const today = new Date();
@@ -4154,7 +4169,14 @@ export default function TennisApp() {
                                     disabled={isCourtLocked}
                                     onClick={() => {
                                       if (isCourtLocked) return;
-                                      handleFinishCourtMatch(court);
+                                      const resolvedLabel =
+                                        court.activeGroupName ||
+                                        (assignedGroups.length > 0 ? `${assignedGroups.join('·')}그룹` : courtGroupName);
+                                      setPendingFinishCourt({
+                                        court,
+                                        groupLabel: resolvedLabel,
+                                        gameNum: currentGameNum,
+                                      });
                                     }}
                                     className={`h-7 px-2.5 rounded-lg text-xs font-semibold leading-none shadow-sm transition inline-flex items-center justify-center whitespace-nowrap shrink-0 ${
                                       isCourtLocked
@@ -6883,6 +6905,83 @@ export default function TennisApp() {
                 onClose={() => setShowKdkOverallBoard(false)}
               />
             </SafeBoundary>
+          </div>
+        </div>
+      )}
+
+      {/* 코트 경기종료 확인 모달 (실수 방지 안전장치) */}
+      {pendingFinishCourt && (
+        <div
+          className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPendingFinishCourt(null)}
+        >
+          <div
+            className="bg-slate-900 border border-emerald-500/40 w-full max-w-sm rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-xs font-black whitespace-nowrap">
+                  {pendingFinishCourt.court.courtNumber}번 코트
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 text-xs font-bold truncate">
+                  {pendingFinishCourt.groupLabel} · 경기 {pendingFinishCourt.gameNum}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingFinishCourt(null)}
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black cursor-pointer shrink-0"
+                aria-label="닫기"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-sm font-black text-white">경기를 종료하고 결과를 확정할까요?</h3>
+              <p className="text-[11px] text-slate-400">
+                확정 시 현재 스코어가 집계되며 다음 대기 경기가 자동 인계됩니다.
+              </p>
+            </div>
+
+            <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+              <div className="flex-1 min-w-0 text-center">
+                <p className="text-xs font-bold text-slate-100 truncate">
+                  {(pendingFinishCourt.court.teamA || []).join(' · ') || 'A팀'}
+                </p>
+                <p className="text-xl font-black text-amber-300 mt-0.5">{pendingFinishCourt.court.scoreA}</p>
+              </div>
+              <span className="text-xs font-black text-slate-500 shrink-0">VS</span>
+              <div className="flex-1 min-w-0 text-center">
+                <p className="text-xs font-bold text-slate-100 truncate">
+                  {(pendingFinishCourt.court.teamB || []).join(' · ') || 'B팀'}
+                </p>
+                <p className="text-xl font-black text-emerald-300 mt-0.5">{pendingFinishCourt.court.scoreB}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setPendingFinishCourt(null)}
+                className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer transition"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => {
+                  const target = pendingFinishCourt.court;
+                  setPendingFinishCourt(null);
+                  handleFinishCourtMatch(target);
+                }}
+                className="py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black cursor-pointer shadow-lg shadow-emerald-900/30 transition"
+              >
+                종료 확정
+              </button>
+            </div>
           </div>
         </div>
       )}

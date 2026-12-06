@@ -74,6 +74,20 @@ export default function TournamentCourtBoard({
   const [pendingSelections, setPendingSelections] = useState<Record<number, string>>({});
   // 코트별 담당 조/리그 필터 (courtNumber -> 'ALL' | 'MAIN' | groupId)
   const groupFilterStorageKey = `sun_tennis_tour_court_groups_v1_${tournamentId || 'default'}`;
+  // 경기종료 실수 방지 확인 모달 상태
+  const [pendingFinishTarget, setPendingFinishTarget] = useState<{
+    courtNum: number;
+    item: ReadyTournamentMatchItem;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!pendingFinishTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingFinishTarget(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingFinishTarget]);
   const [courtGroupFilter, setCourtGroupFilter] = useState<Record<number, string>>(() => {
     try {
       const raw = localStorage.getItem(groupFilterStorageKey);
@@ -628,7 +642,7 @@ export default function TournamentCourtBoard({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleFinishMatch(courtNum, item)}
+                        onClick={() => setPendingFinishTarget({ courtNum, item })}
                         className="h-7 px-3 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition shadow-sm"
                       >
                         {item.completed ? '결과 재확정' : '경기종료'}
@@ -831,6 +845,87 @@ export default function TournamentCourtBoard({
           );
         })}
       </div>
+
+      {/* 토너먼트 코트 경기종료 확인 모달 (실수 방지 안전장치) */}
+      {pendingFinishTarget && (
+        <div
+          className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPendingFinishTarget(null)}
+        >
+          <div
+            className="bg-slate-900 border border-emerald-500/40 w-full max-w-sm rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-xs font-black whitespace-nowrap">
+                  {pendingFinishTarget.courtNum}번 코트
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-bold truncate">
+                  {pendingFinishTarget.item.stageLabel}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingFinishTarget(null)}
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black cursor-pointer shrink-0"
+                aria-label="닫기"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-sm font-black text-white">
+                {pendingFinishTarget.item.completed
+                  ? '경기 결과를 다시 확정할까요?'
+                  : '경기를 종료하고 결과를 확정할까요?'}
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                확정 시 대진표에 즉시 반영되며 다음 대기 경기가 자동 인계됩니다.
+              </p>
+            </div>
+
+            <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+              <div className="flex-1 min-w-0 text-center">
+                <p className="text-xs font-bold text-slate-100 truncate">
+                  {pendingFinishTarget.item.teamALabel}
+                </p>
+                <p className="text-xl font-black text-amber-300 mt-0.5">{pendingFinishTarget.item.scoreA}</p>
+              </div>
+              <span className="text-xs font-black text-slate-500 shrink-0">VS</span>
+              <div className="flex-1 min-w-0 text-center">
+                <p className="text-xs font-bold text-slate-100 truncate">
+                  {pendingFinishTarget.item.teamBLabel}
+                </p>
+                <p className="text-xl font-black text-emerald-300 mt-0.5">{pendingFinishTarget.item.scoreB}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setPendingFinishTarget(null)}
+                className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer transition"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => {
+                  const { courtNum, item } = pendingFinishTarget;
+                  setPendingFinishTarget(null);
+                  handleFinishMatch(courtNum, item);
+                }}
+                className="py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black cursor-pointer shadow-lg shadow-emerald-900/30 transition"
+              >
+                종료 확정
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
