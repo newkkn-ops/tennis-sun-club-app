@@ -4169,16 +4169,6 @@ export default function TennisApp() {
                                   >
                                     경기종료
                                   </button>
-                                  {courts.length > 1 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteCourt(court.id)}
-                                      className="w-7 h-7 rounded-lg bg-rose-950/90 hover:bg-rose-800 text-rose-200 text-xs font-semibold leading-none border border-rose-500/50 transition cursor-pointer inline-flex items-center justify-center shrink-0 active:scale-95"
-                                      title="코트 삭제"
-                                    >
-                                      ✕
-                                    </button>
-                                  )}
                                 </div>
                               )}
                             </div>
