@@ -3772,6 +3772,32 @@ export default function TennisApp() {
                   />
                 ) : isTournamentInProgress ? (
                   <div className="space-y-3">
+                    {/* 한 줄 얇은 코트 운영 요약 배지 바 */}
+                    {(() => {
+                      const playingCnt = courts.filter((c) => c.status === 'playing').length;
+                      const waitingCnt = courts.filter((c) => c.status !== 'playing' && c.status !== 'completed').length;
+                      const completedCnt = courts.filter((c) => c.status === 'completed').length;
+                      return (
+                        <div className="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
+                          <span className="font-black text-amber-300 whitespace-nowrap shrink-0 flex items-center gap-1.5">
+                            <span>🏟️</span>
+                            <span>총 {courts.length}개 코트 운영 중</span>
+                          </span>
+                          <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[11px] font-bold">
+                            <span className="text-emerald-400">진행중 {playingCnt}</span>
+                            <span className="text-slate-600">·</span>
+                            <span className="text-slate-300">대기 {waitingCnt}</span>
+                            {completedCnt > 0 && (
+                              <>
+                                <span className="text-slate-600">·</span>
+                                <span className="text-amber-300">완료 {completedCnt}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     {!isAdmin && (
                       <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 shadow-md flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
