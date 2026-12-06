@@ -16,6 +16,7 @@ export interface BracketTeam {
   seed?: number; // 1, 2, 3, 4...
   ageMetric?: number; // 연장자 판정용 만 나이(단식: 본인 나이, 복식: 팀 합산 나이)
   isBye?: boolean;
+  isPendingQualifying?: boolean; // 아직 예선전이 끝나지 않은 조의 진출 대기 슬롯
 }
 
 export interface GroupMatrixMatch {
@@ -309,8 +310,8 @@ export function computeGroupStandings(group: QualifyingGroupBox): GroupTeamStand
  */
 export function buildMainBracketFromTeams(teams: BracketTeam[]): BracketMatch[] {
   const validTeams = teams.filter((t) => t && !t.isBye);
-  const count = Math.max(4, validTeams.length);
-  let bracketSize = 4;
+  const count = Math.max(2, validTeams.length);
+  let bracketSize = 2;
   while (bracketSize < count && bracketSize < 128) {
     bracketSize *= 2;
   }
@@ -350,36 +351,88 @@ export function buildMainBracketFromTeams(teams: BracketTeam[]): BracketMatch[] 
     }
   }
 
-  // 1라운드 BYE(부전승) 자동 진출 처리
-  matches
-    .filter((m) => m.roundIndex === 0)
-    .forEach((m) => {
-      if (m.teamA && m.teamB) {
-        if (m.teamB.isBye && !m.teamA.isBye) {
-          m.completed = true;
-          m.winnerSide = 'A';
-          const nextM = matches.find(
-            (nm) => nm.roundIndex === 1 && nm.matchIndex === Math.floor(m.matchIndex / 2)
-          );
-          if (nextM) {
-            if (m.matchIndex % 2 === 0) nextM.teamA = m.teamA;
-            else nextM.teamB = m.teamA;
-          }
-        } else if (m.teamA.isBye && !m.teamB.isBye) {
-          m.completed = true;
-          m.winnerSide = 'B';
-          const nextM = matches.find(
-            (nm) => nm.roundIndex === 1 && nm.matchIndex === Math.floor(m.matchIndex / 2)
-          );
-          if (nextM) {
-            if (m.matchIndex % 2 === 0) nextM.teamA = m.teamB;
-            else nextM.teamB = m.teamB;
+  // 1라운드 BYE(부전승) 자동 진출 처리 (예선 대기중 플레이스홀더는 자동 진출 보류)
+  if (totalRounds > 1) {
+    matches
+      .filter((m) => m.roundIndex === 0)
+      .forEach((m) => {
+        if (m.teamA && m.teamB) {
+          if (m.teamB.isBye && !m.teamA.isBye && !m.teamA.isPendingQualifying) {
+            m.completed = true;
+            m.winnerSide = 'A';
+            const nextM = matches.find(
+              (nm) => nm.roundIndex === 1 && nm.matchIndex === Math.floor(m.matchIndex / 2)
+            );
+            if (nextM) {
+              if (m.matchIndex % 2 === 0) nextM.teamA = m.teamA;
+              else nextM.teamB = m.teamA;
+            }
+          } else if (m.teamA.isBye && !m.teamB.isBye && !m.teamB.isPendingQualifying) {
+            m.completed = true;
+            m.winnerSide = 'B';
+            const nextM = matches.find(
+              (nm) => nm.roundIndex === 1 && nm.matchIndex === Math.floor(m.matchIndex / 2)
+            );
+            if (nextM) {
+              if (m.matchIndex % 2 === 0) nextM.teamA = m.teamB;
+              else nextM.teamB = m.teamB;
+            }
           }
         }
-      }
-    });
+      });
+  }
 
   return matches;
+}
+
+/**
+ * 조별 예선 진행 상태를 반영해 본선 브래킷(결승/4강/8강/16강...)을 동적 생성:
+ * - 예선이 완료된 조: 확정 순위(승수 -> 승자승 -> 득실 -> 연장자) 기준 진출 팀 우선 배치
+ * - 예선 진행 중인 조: 특정 팀 이름을 미리 노출하지 않고 'N조 예선전 진행중 (X위 대기)' 슬롯으로 표시
+ */
+export function buildMainBracketFromQualifyingGroups(
+  qualifyingGroups: QualifyingGroupBox[],
+  qualifyingAdvanceCount: 1 | 2 | 'ALL' = 2
+): BracketMatch[] {
+  const firstPlaceSlots: BracketTeam[] = [];
+  const otherSlots: BracketTeam[] = [];
+
+  qualifyingGroups.forEach((g, gIdx) => {
+    const advCount =
+      qualifyingAdvanceCount === 'ALL'
+        ? g.teams.length
+        : Math.min(g.teams.length, qualifyingAdvanceCount);
+    const isGroupDone = g.matches.length > 0 && g.matches.every((m) => m.completed);
+
+    if (isGroupDone) {
+      const rows = computeGroupStandings(g);
+      rows.slice(0, advCount).forEach((row, rIdx) => {
+        const teamObj: BracketTeam = {
+          ...row.team,
+          seed: rIdx === 0 ? gIdx + 1 : undefined,
+          isPendingQualifying: false,
+        };
+        if (rIdx === 0) firstPlaceSlots.push(teamObj);
+        else otherSlots.push(teamObj);
+      });
+    } else {
+      for (let rIdx = 0; rIdx < advCount; rIdx++) {
+        const pendingObj: BracketTeam = {
+          id: `pending-${g.groupId}-rank-${rIdx + 1}`,
+          label: `${g.groupName} 예선전 진행중 (${rIdx + 1}위 대기)`,
+          players: [],
+          seed: rIdx === 0 ? gIdx + 1 : undefined,
+          isPendingQualifying: true,
+        };
+        if (rIdx === 0) firstPlaceSlots.push(pendingObj);
+        else otherSlots.push(pendingObj);
+      }
+    }
+  });
+
+  const allSlots = [...firstPlaceSlots, ...otherSlots];
+  if (allSlots.length < 2) return [];
+  return buildMainBracketFromTeams(allSlots);
 }
 
 export interface TournamentMatchSyncRef {
@@ -432,30 +485,21 @@ export function applyTournamentMatchResultToStorage(
         };
       });
 
-      // 모든 예선 경기가 완료되었으면 본선 토너먼트 진출 팀 자동 확정 및 브래킷 생성
+      // 예선 진행/완료 상태를 본선 브래킷에 즉시 반영 (완료된 조는 확정 팀 배치, 미완료 조는 대기 슬롯 유지)
       const allQualDone =
         qualifyingGroups.length > 0 &&
         qualifyingGroups.every((g) => g.matches.length > 0 && g.matches.every((m) => m.completed));
       const anyMainStarted = matches.some((m) => m.completed || m.scoreA > 0 || m.scoreB > 0);
 
-      if (allQualDone && !anyMainStarted) {
-        const firstPlaceTeams: BracketTeam[] = [];
-        const otherAdvancingTeams: BracketTeam[] = [];
-        qualifyingGroups.forEach((g) => {
-          const rows = computeGroupStandings(g);
-          const count = qualifyingAdvanceCount === 'ALL' ? rows.length : qualifyingAdvanceCount;
-          rows.slice(0, count).forEach((row, idx) => {
-            const teamObj: BracketTeam = {
-              ...row.team,
-              seed: idx === 0 ? firstPlaceTeams.length + 1 : undefined,
-            };
-            if (idx === 0) firstPlaceTeams.push(teamObj);
-            else otherAdvancingTeams.push(teamObj);
-          });
-        });
-        const allAdvancing = [...firstPlaceTeams, ...otherAdvancingTeams];
-        if (allAdvancing.length >= 2) {
-          matches = buildMainBracketFromTeams(allAdvancing);
+      if (!anyMainStarted && qualifyingGroups.length > 0) {
+        const rebuilt = buildMainBracketFromQualifyingGroups(
+          qualifyingGroups,
+          qualifyingAdvanceCount
+        );
+        if (rebuilt.length > 0) {
+          matches = rebuilt;
+        }
+        if (allQualDone) {
           stage = 'MAIN';
           advancedToMain = true;
         }
@@ -577,6 +621,9 @@ export default function TournamentBracketManager({
         if (Array.isArray(parsed?.matches) && parsed.matches.length > 0) return parsed.matches;
       }
     } catch {}
+    if (useGroupQualifying && qualifyingGroups.length > 0) {
+      return buildMainBracketFromQualifyingGroups(qualifyingGroups, qualifyingAdvanceCount);
+    }
     return buildMainBracketFromTeams(initialTeams);
   });
 
@@ -873,29 +920,12 @@ export default function TournamentBracketManager({
         };
       });
 
-      const allQualDone =
-        nextGroups.length > 0 &&
-        nextGroups.every((g) => g.matches.length > 0 && g.matches.every((m) => m.completed));
       const anyMainStarted = matches.some((m) => m.completed || m.scoreA > 0 || m.scoreB > 0);
 
-      if (allQualDone && !anyMainStarted) {
-        const firstPlaceTeams: BracketTeam[] = [];
-        const otherAdvancingTeams: BracketTeam[] = [];
-        nextGroups.forEach((g) => {
-          const rows = computeGroupStandings(g);
-          const count = qualifyingAdvanceCount === 'ALL' ? rows.length : qualifyingAdvanceCount;
-          rows.slice(0, count).forEach((row, idx) => {
-            const teamObj: BracketTeam = {
-              ...row.team,
-              seed: idx === 0 ? firstPlaceTeams.length + 1 : undefined,
-            };
-            if (idx === 0) firstPlaceTeams.push(teamObj);
-            else otherAdvancingTeams.push(teamObj);
-          });
-        });
-        const allAdvancing = [...firstPlaceTeams, ...otherAdvancingTeams];
-        if (allAdvancing.length >= 2) {
-          setMatches(buildMainBracketFromTeams(allAdvancing));
+      if (!anyMainStarted && nextGroups.length > 0) {
+        const rebuilt = buildMainBracketFromQualifyingGroups(nextGroups, qualifyingAdvanceCount);
+        if (rebuilt.length > 0) {
+          setMatches(rebuilt);
         }
       }
 

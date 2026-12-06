@@ -174,6 +174,7 @@ export default function TournamentCourtBoard({
       .forEach((m) => {
         if (!m.teamA || !m.teamB) return;
         if (m.teamA.isBye || m.teamB.isBye) return;
+        if (m.teamA.isPendingQualifying || m.teamB.isPendingQualifying) return;
         const roundName = getRoundLabel(m.roundIndex, totalRounds);
         const isFinalRound = roundName.includes('결승') && !roundName.includes('준결승');
         list.push({
@@ -382,7 +383,7 @@ export default function TournamentCourtBoard({
       .slice()
       .sort((a, b) => a.roundIndex - b.roundIndex || a.matchIndex - b.matchIndex)
       .forEach((m) => {
-        if (!m.teamA || !m.teamB || m.teamA.isBye || m.teamB.isBye) return;
+        if (!m.teamA || !m.teamB || m.teamA.isBye || m.teamB.isBye || m.teamA.isPendingQualifying || m.teamB.isPendingQualifying) return;
         const roundName = getRoundLabel(m.roundIndex, freshTotalRounds);
         const isFinalRound = m.roundIndex === freshTotalRounds - 1;
         freshReadyList.push({
