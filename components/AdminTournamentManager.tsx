@@ -626,16 +626,29 @@ export default function AdminTournamentManager({
       });
     });
 
+    // 참여선수가 0명이더라도 각 조 박스에 빈 대기 슬롯 틀을 먼저 생성해 둠
+    boxes.forEach((b, gIdx) => {
+      if (b.slots.length === 0) {
+        const defaultSlots = Math.max(2, Math.min(4, qualifyingTeamsPerGroup || 2));
+        for (let s = 0; s < defaultSlots; s++) {
+          b.slots.push({
+            slotId: `slot_${gIdx + 1}_empty_${s + 1}_${Date.now()}`,
+            player1Id: '',
+            player2Id: isSingles ? undefined : '',
+          });
+        }
+      }
+    });
+
     setManualTourGroups(boxes);
   };
 
-  // 토너먼트 + 수동배치 모드 진입 시 조별 박스가 비어 있으면 자동 구성
+  // 토너먼트 + 수동배치 모드 진입 시 조별 박스가 비어 있으면 자동 구성 (0명이어도 빈 조 틀 선 생성)
   useEffect(() => {
     if (
       tournamentMode === 'TOURNAMENT' &&
       assignmentType === 'MANUAL' &&
-      manualTourGroups.length === 0 &&
-      selectedParticipants.length >= 2
+      manualTourGroups.length === 0
     ) {
       initManualTourGroups();
     }
@@ -1773,14 +1786,10 @@ export default function AdminTournamentManager({
     setAssignedMatches((prev) => prev.filter((m) => m.id !== matchId));
   };
 
-  // 최종 대회 생성 / 수정 내용 저장 & 실시간 코트/대진표 앱 자동 연동
+  // 최종 대회 생성 / 수정 내용 저장 & 실시간 코트/대진표 앱 자동 연동 (빈 그룹/조 틀 선 생성 지원)
   const handleLaunchTournament = () => {
     if (!tournamentTitle.trim()) {
       alert('대회명을 입력해 주세요.');
-      return;
-    }
-    if (assignedMatches.length === 0) {
-      alert('배정된 경기가 없습니다. [자동 배정 실행] 또는 [수동 대진 추가]를 먼저 눌러주세요.');
       return;
     }
 
@@ -1790,17 +1799,54 @@ export default function AdminTournamentManager({
       if (!window.confirm(confirmMsg)) {
         return;
       }
+    } else if (assignedMatches.length === 0) {
+      const confirmEmpty = window.confirm(
+        '아직 배정된 경기가 없습니다.\n지정한 그룹/조 수만큼 빈 그룹 틀(0명/대기 상태)을 먼저 생성하고, 나중에 인원·팀을 채워 넣으시겠습니까?'
+      );
+      if (!confirmEmpty) {
+        return;
+      }
     }
 
-    // 실제 인원 또는 코트가 지정된 활성 그룹만 저장 (빈 미지정 그룹 제외)
-    const activeGroupsToSave = groups.filter(
-      (g) => (groupPlayerMap[g] || []).length > 0 || (groupCourtMap[g] || []).some((c) => selectedCourts.includes(c))
-    );
-    const finalGroups = activeGroupsToSave.length > 0 ? activeGroupsToSave : groups;
-    const filteredGroupCourtMap: Record<string, number[]> = {};
-    finalGroups.forEach((g) => {
-      filteredGroupCourtMap[g] = (groupCourtMap[g] || []).filter((c) => selectedCourts.includes(c));
+    // 대회 유형별 초기 빈 그룹/조 명명 규칙 적용:
+    // - KDK 방식: A그룹, B그룹, C그룹... (String.fromCharCode(65 + i) + '그룹')
+    // - 토너먼트 방식: 1조, 2조, 3조... (`${i + 1}조`)
+    const finalGroups: string[] =
+      tournamentMode === 'TOURNAMENT'
+        ? Array.from(
+            { length: Math.max(1, qualifyingGroupCount || 2) },
+            (_, idx) => `${idx + 1}조`
+          )
+        : Array.from(
+            { length: Math.max(1, groups.length || selectedCourts.length || 2) },
+            (_, idx) => `${String.fromCharCode(65 + idx)}그룹`
+          );
+
+    const preservedGroupCourtMap: Record<string, number[]> = {};
+    finalGroups.forEach((g, idx) => {
+      const legacyKey = groups[idx];
+      const rawAssigned = groupCourtMap[g] || (legacyKey ? groupCourtMap[legacyKey] : []) || [];
+      const validCourts = rawAssigned.filter((c) => selectedCourts.includes(c));
+      preservedGroupCourtMap[g] =
+        validCourts.length > 0
+          ? validCourts
+          : selectedCourts[idx] !== undefined
+          ? [selectedCourts[idx]]
+          : [];
     });
+
+    // 토너먼트 모드에서 경기가 아직 0건일 때 지정한 조 수만큼 '1조, 2조, 3조...' 빈 조 틀 선 생성 저장
+    if (tournamentMode === 'TOURNAMENT' && useGroupQualifying && assignedMatches.length === 0) {
+      const emptyBoxCount = Math.max(1, qualifyingGroupCount || 2);
+      const emptyTourGroups = Array.from({ length: emptyBoxCount }, (_, idx) => ({
+        groupId: `G${idx + 1}`,
+        groupName: `${idx + 1}조`,
+        teams: [],
+      }));
+      try {
+        localStorage.setItem('sun_tennis_manual_tour_groups_v1', JSON.stringify(emptyTourGroups));
+      } catch {}
+    }
 
     const config: TournamentConfig = {
       id: activeTournament?.id || `tour_${Date.now()}`,
@@ -1818,13 +1864,16 @@ export default function AdminTournamentManager({
       minGamesPerPlayer,
       participants: selectedParticipants,
       matches: assignedMatches,
-      groups: finalGroups.map((g) => ({
-        groupId: g,
-        groupName: g,
-        playerIds: groupPlayerMap[g] || [],
-        assignedCourts: filteredGroupCourtMap[g] || [],
-      })),
-      groupCourtMap: filteredGroupCourtMap,
+      groups: finalGroups.map((g, idx) => {
+        const legacyKey = groups[idx];
+        return {
+          groupId: tournamentMode === 'TOURNAMENT' ? `G${idx + 1}` : g,
+          groupName: g,
+          playerIds: groupPlayerMap[g] || (legacyKey ? groupPlayerMap[legacyKey] : []) || [],
+          assignedCourts: preservedGroupCourtMap[g] || [],
+        };
+      }),
+      groupCourtMap: preservedGroupCourtMap,
       status: activeTournament?.status || 'ongoing',
       createdAt: activeTournament?.createdAt || new Date().toISOString(),
     };
