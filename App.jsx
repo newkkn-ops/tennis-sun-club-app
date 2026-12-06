@@ -73,6 +73,9 @@ export interface CourtMatch {
   skillDiff?: number;
   scoreA: number;
   scoreB: number;
+  activeGroupName?: string; // 타 그룹 대기 반영 시 원본 그룹명 보존 (예: B그룹, C그룹)
+  sourceCourtNumber?: number; // 타 그룹 대기 원본 코트 번호
+  activeGameNumber?: number; // 타 그룹 대기 원본 경기 번호
 }
 
 export interface RegisteredPlayer {
@@ -1301,6 +1304,70 @@ export default function TennisApp() {
     } catch {}
   };
 
+  // 관리자가 '+ 타 그룹 대기 가져오기'로 불러온 경기를 '반영하기' 버튼으로 현재 코트에 즉시 적용
+  const handleApplyCrossGroupMatch = (targetCourtNum: number) => {
+    if (!isAdmin) {
+      alert('관리자 모드에서만 수정할 수 있습니다.');
+      return;
+    }
+    if (isTournamentLocked) {
+      alert('🔒 종료된 대회입니다. 경기를 반영할 수 없습니다.');
+      return;
+    }
+    const pulled = manualCrossGroupNext[targetCourtNum];
+    if (!pulled) {
+      alert('반영할 타 그룹 대기 경기가 없습니다. 먼저 [+ 타 그룹 대기 가져오기]를 눌러 주세요.');
+      return;
+    }
+
+    // 중복 선수 충돌 방지: 다른 활성(playing) 코트에서 뛰고 있는 선수 확인
+    const otherBusyNames = new Set<string>();
+    courts.forEach((c) => {
+      if (c.courtNumber !== targetCourtNum && c.status === 'playing') {
+        [...(c.teamA || []), ...(c.teamB || [])].forEach((pStr) => {
+          const clean = pStr.split('(')[0].trim();
+          if (clean && clean !== '선수 배정 필요') otherBusyNames.add(clean);
+        });
+      }
+    });
+
+    const pulledNames = [...(pulled.teamA || []), ...(pulled.teamB || [])]
+      .map((s) => s.split('(')[0].trim())
+      .filter(Boolean);
+    const conflictPlayer = pulledNames.find((n) => otherBusyNames.has(n));
+    if (conflictPlayer) {
+      alert(`⚠️ [${conflictPlayer}] 선수가 현재 다른 코트에서 경기 중입니다. 해당 경기 종료 후 반영해 주세요.`);
+      return;
+    }
+
+    // 현재 코트에 타 그룹 원본 그룹명·선수·경기 번호를 즉시 반영
+    setCourts((prev) =>
+      prev.map((c) => {
+        if (c.courtNumber !== targetCourtNum) return c;
+        return {
+          ...c,
+          status: 'playing',
+          scoreA: 0,
+          scoreB: 0,
+          teamA: pulled.teamA,
+          teamB: pulled.teamB,
+          teamAWeight: pulled.teamAWeight,
+          teamBWeight: pulled.teamBWeight,
+          skillDiff: pulled.skillDiff,
+          activeGroupName: pulled.sourceGroup,
+          sourceCourtNumber: pulled.courtNumber,
+          activeGameNumber: pulled.gameNumber,
+        };
+      })
+    );
+
+    setManualCrossGroupNext((prev) => {
+      const next = { ...prev };
+      delete next[targetCourtNum];
+      return next;
+    });
+  };
+
   const handleAddCourt = () => {
     if (!isAdmin) {
       alert('관리자 모드에서만 수정할 수 있습니다.');
@@ -1764,23 +1831,7 @@ export default function TennisApp() {
             }
           }
 
-          // 0순위: 관리자가 수동으로 가져온 타 그룹 NEXT 대기 경기가 있으면 최우선 투입
-          const manualOverride = manualCrossGroupNext[courtNum];
-          if (manualOverride) {
-            nextGameNumber = manualOverride.gameNumber;
-            nextMatchData = {
-              teamA: manualOverride.teamA,
-              teamB: manualOverride.teamB,
-              teamAWeight: manualOverride.teamAWeight,
-              teamBWeight: manualOverride.teamBWeight,
-              skillDiff: manualOverride.skillDiff,
-            };
-            setManualCrossGroupNext((prev) => {
-              const next = { ...prev };
-              delete next[courtNum];
-              return next;
-            });
-          }
+          // (타 그룹 수동 대기 경기는 '경기종료' 자동 연동이 아닌 별도의 [반영하기] 버튼으로만 투입)
 
           // 2순위 탐색: 타 그룹 자동 연계가 켜져 있을 때만 다른 그룹 대기 경기 탐색
           let activeGroupCourtMap: Record<string, number[]> = groupCourtMapping;
@@ -4002,9 +4053,11 @@ export default function TennisApp() {
                                   {court.courtNumber}번 코트
                                 </span>
 
-                                {/* 현재 코트 배정/진행 그룹 배지 */}
+                                {/* 현재 코트 배정/진행 그룹 배지 (타 그룹 반영 시 원본 그룹명 표시) */}
                                 {(() => {
-                                  const groupTitle = assignedGroups.length > 0 ? `${assignedGroups.join('·')}그룹` : courtGroupName;
+                                  const groupTitle =
+                                    court.activeGroupName ||
+                                    (assignedGroups.length > 0 ? `${assignedGroups.join('·')}그룹` : courtGroupName);
                                   const badgeText = court.status === 'playing' ? `${groupTitle} 경기중` : groupTitle;
 
                                   return (
@@ -4080,7 +4133,7 @@ export default function TennisApp() {
                               {/* 상단 경기 정보 및 선수 수정 버튼 */}
                               <div className="flex items-center justify-between gap-2 min-w-0">
                                 <span className="text-[11px] font-black text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-md border border-amber-400/20 truncate">
-                                  {courtGroupName} · {court.courtNumber}코트 · 경기 {currentGameNum}
+                                  {court.activeGroupName || courtGroupName} · {court.courtNumber}코트 · 경기 {court.activeGameNumber || currentGameNum}
                                 </span>
                                 {isAdmin && (
                                   <button
@@ -4290,7 +4343,11 @@ export default function TennisApp() {
                                       )}
                                     </span>
                                     <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap shrink-0">
-                                      {nextMatch ? '경기종료 시 즉시 자동 투입' : '대기 없음'}
+                                      {hasManualPull
+                                        ? '반영하기 버튼으로 즉시 투입'
+                                        : nextMatch
+                                        ? '경기종료 시 즉시 자동 투입'
+                                        : '대기 없음'}
                                     </span>
                                   </div>
                                   {nextMatch ? (
@@ -4352,21 +4409,30 @@ export default function TennisApp() {
                                       >
                                         타 그룹 대기 자동 연계: {allowCrossGroupNext ? '켜짐' : '꺼짐'}
                                       </button>
-                                      <div className="flex items-center gap-1.5">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
                                         {hasManualPull && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setManualCrossGroupNext((prev) => {
-                                                const next = { ...prev };
-                                                delete next[court.courtNumber];
-                                                return next;
-                                              })
-                                            }
-                                            className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer whitespace-nowrap"
-                                          >
-                                            가져오기 취소
-                                          </button>
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleApplyCrossGroupMatch(court.courtNumber)}
+                                              className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 border border-emerald-300 shadow-xs transition cursor-pointer whitespace-nowrap active:scale-95"
+                                            >
+                                              ✓ 반영하기
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setManualCrossGroupNext((prev) => {
+                                                  const next = { ...prev };
+                                                  delete next[court.courtNumber];
+                                                  return next;
+                                                })
+                                              }
+                                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer whitespace-nowrap"
+                                            >
+                                              가져오기 취소
+                                            </button>
+                                          </>
                                         )}
                                         <button
                                           type="button"
