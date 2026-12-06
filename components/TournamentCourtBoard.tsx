@@ -213,17 +213,26 @@ export default function TournamentCourtBoard({
       });
   }, [allReadyMatches, courtAssignments, courtCount, stage]);
 
-  // 특정 코트에 배정할 최적의 다음 경기 탐색 (1순위: 담당 조 + 선수 충돌 없음, 2순위: 타 조/본선 폴백 + 선수 충돌 없음)
+  // 특정 코트에 배정할 최적의 다음 경기 탐색
+  // 1순위: 담당 조 예선(선수 충돌 없음) -> 2순위: 타 조 예선 잔여 경기(선수 충돌 없음) -> 3순위: 본선 경기(선수 충돌 없음)
   const pickBestNextMatch = (
     courtNum: number,
     usedKeys: Set<string>,
     busyPlayers: Set<string>,
-    excludeKey?: string
+    excludeKey?: string,
+    overrideReadyList?: ReadyTournamentMatchItem[]
   ): ReadyTournamentMatchItem | undefined => {
+    const sourceList = overrideReadyList || allReadyMatches;
     const preferred = getPreferredGroupForCourt(courtNum);
-    const candidates = allReadyMatches
+    const candidates = sourceList
       .filter((item) => !item.completed && !usedKeys.has(item.key) && item.key !== excludeKey)
-      .sort((a, b) => (a.ref.stage === stage ? 0 : 1) - (b.ref.stage === stage ? 0 : 1));
+      .sort((a, b) => {
+        // 예선 잔여 경기 우선 소화
+        const aQual = a.ref.stage === 'QUALIFYING' ? 0 : 1;
+        const bQual = b.ref.stage === 'QUALIFYING' ? 0 : 1;
+        if (aQual !== bQual) return aQual - bQual;
+        return (a.ref.stage === stage ? 0 : 1) - (b.ref.stage === stage ? 0 : 1);
+      });
 
     const hasConflict = (m: ReadyTournamentMatchItem) => {
       const tokens = [...extractPlayerTokens(m.teamALabel), ...extractPlayerTokens(m.teamBLabel)];
@@ -236,16 +245,22 @@ export default function TournamentCourtBoard({
       return m.ref.stage === 'QUALIFYING' && m.ref.groupId === preferred;
     };
 
-    // 1순위: 담당 조(또는 본선) 경기 중 선수 충돌이 없는 경기
+    // 1순위: 담당 조(또는 본선) 경기 중 현재 다른 코트 출전 선수와 충돌이 없는 경기
     const preferredNoConflict = candidates.find((m) => matchesPreferred(m) && !hasConflict(m));
     if (preferredNoConflict) return preferredNoConflict;
 
-    // 2순위: 담당 조 경기가 모두 끝났거나 충돌 시 -> 다른 조/본선의 선수 충돌 없는 경기 자동 폴백
+    // 2순위: 타 조에 남은 미진행 예선 잔여 경기 중 선수 충돌이 없는 경기 자동 인계
+    const otherQualNoConflict = candidates.find(
+      (m) => m.ref.stage === 'QUALIFYING' && !hasConflict(m)
+    );
+    if (otherQualNoConflict) return otherQualNoConflict;
+
+    // 3순위: 본선 토너먼트 대기 경기 중 선수 충돌이 없는 경기 자동 인계
     const anyNoConflict = candidates.find((m) => !hasConflict(m));
     if (anyNoConflict) return anyNoConflict;
 
-    // 3순위: 모든 대기 경기가 충돌하더라도 담당 조 우선 1건
-    return candidates.find((m) => matchesPreferred(m)) || candidates[0];
+    // 모든 잔여 경기가 다른 코트 진행 중 선수와 겹칠 때는 중복 투입 방지를 위해 자동 배정 보류
+    return undefined;
   };
 
   // 빈 코트에 그룹(조) 중복 방지 + 선수 충돌 방지 자동 배정
@@ -339,15 +354,54 @@ export default function TournamentCourtBoard({
     setQualifyingGroups(res.qualifyingGroups);
     setMatches(res.matches);
 
-    if (res.advancedToMain) {
-      setNotice('🎉 모든 예선리그 경기가 종료되어 본선 토너먼트 대진표가 자동 확정되었습니다!');
-    } else if (item.ref.stage === 'MAIN' && res.winnerLabel) {
-      setNotice(`🏆 [${item.stageLabel}] 종료! 승자 '${res.winnerLabel}' 팀이 다음 라운드에 자동 진출했습니다.`);
-    } else {
-      setNotice(`✅ [${item.stageLabel}] 결과가 저장되어 예선 순위표에 즉시 반영되었습니다.`);
-    }
+    // 최신 저장 결과(res.qualifyingGroups, res.matches) 기준으로 즉시 잔여 경기 목록 재구성
+    const freshReadyList: ReadyTournamentMatchItem[] = [];
+    const freshTotalRounds =
+      res.matches.length > 0 ? Math.max(...res.matches.map((m) => m.roundIndex)) + 1 : 2;
 
-    // 다음 대기 경기를 해당 코트에 자동 배정 (담당 조 우선 -> 담당 조 종료 시 타 조/본선 자동 폴백 + 선수 충돌 방지)
+    res.qualifyingGroups.forEach((g) => {
+      const teamMap = new Map(g.teams.map((t) => [t.id, t]));
+      g.matches.forEach((m) => {
+        const tA = teamMap.get(m.teamAId);
+        const tB = teamMap.get(m.teamBId);
+        if (!tA || !tB) return;
+        freshReadyList.push({
+          key: `Q:${g.groupId}:${m.id}`,
+          ref: { stage: 'QUALIFYING', groupId: g.groupId, matchId: m.id },
+          stageLabel: `예선리그 · ${g.groupName} · 경기 ${m.matchNumber}`,
+          teamALabel: tA.label,
+          teamBLabel: tB.label,
+          scoreA: m.scoreA,
+          scoreB: m.scoreB,
+          completed: m.completed,
+        });
+      });
+    });
+
+    res.matches
+      .slice()
+      .sort((a, b) => a.roundIndex - b.roundIndex || a.matchIndex - b.matchIndex)
+      .forEach((m) => {
+        if (!m.teamA || !m.teamB || m.teamA.isBye || m.teamB.isBye) return;
+        const roundName = getRoundLabel(m.roundIndex, freshTotalRounds);
+        const isFinalRound = m.roundIndex === freshTotalRounds - 1;
+        freshReadyList.push({
+          key: `M:${m.id}`,
+          ref: { stage: 'MAIN', matchId: m.id },
+          stageLabel: isFinalRound ? roundName : `${roundName} · 경기 ${m.matchIndex + 1}`,
+          teamALabel: m.teamA.label,
+          teamBLabel: m.teamB.label,
+          scoreA: m.scoreA,
+          scoreB: m.scoreB,
+          completed: m.completed,
+          winnerSide: m.winnerSide,
+        });
+      });
+
+    const freshMap = new Map(freshReadyList.map((entry) => [entry.key, entry]));
+
+    // 다음 대기 경기를 해당 코트에 자동 인계·배정 (담당 조 예선 -> 타 조 잔여 예선 -> 본선 + 선수 충돌 방지)
+    let autoAssignedLabel = '';
     setCourtAssignments((prev) => {
       const next = { ...prev };
       const used = new Set<string>();
@@ -355,21 +409,44 @@ export default function TournamentCourtBoard({
       for (let c = 1; c <= courtCount; c++) {
         if (c !== courtNum && next[c]) {
           used.add(next[c]);
-          const otherItem = matchByKey.get(next[c]);
+          const otherItem = freshMap.get(next[c]) || matchByKey.get(next[c]);
           if (otherItem && !otherItem.completed) {
             extractPlayerTokens(otherItem.teamALabel).forEach((t) => busyPlayers.add(t));
             extractPlayerTokens(otherItem.teamBLabel).forEach((t) => busyPlayers.add(t));
           }
         }
       }
-      const nextWaiting = pickBestNextMatch(courtNum, used, busyPlayers, item.key);
+      const nextWaiting = pickBestNextMatch(courtNum, used, busyPlayers, item.key, freshReadyList);
       if (nextWaiting) {
         next[courtNum] = nextWaiting.key;
+        autoAssignedLabel = nextWaiting.stageLabel;
       } else {
         delete next[courtNum];
       }
       return next;
     });
+
+    if (res.advancedToMain) {
+      setNotice(
+        `🎉 모든 예선리그 경기가 종료되어 본선 토너먼트가 자동 확정되었습니다!${
+          autoAssignedLabel ? ` (${courtNum}번 코트에 [${autoAssignedLabel}] 자동 배정)` : ''
+        }`
+      );
+    } else if (item.ref.stage === 'MAIN' && res.winnerLabel) {
+      setNotice(
+        `🏆 [${item.stageLabel}] 종료! 승자 '${res.winnerLabel}' 팀이 다음 라운드에 자동 진출했습니다.${
+          autoAssignedLabel ? ` ➔ ${courtNum}번 코트 [${autoAssignedLabel}] 자동 배정` : ''
+        }`
+      );
+    } else {
+      setNotice(
+        `✅ [${item.stageLabel}] 결과 반영 완료!${
+          autoAssignedLabel
+            ? ` ➔ 잔여 경기 [${autoAssignedLabel}]가 ${courtNum}번 코트로 자동 인계·배정되었습니다.`
+            : ''
+        }`
+      );
+    }
   };
 
   const handleAssignMatchToCourt = (courtNum: number, matchKey: string) => {
