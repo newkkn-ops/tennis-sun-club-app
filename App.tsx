@@ -4112,25 +4112,44 @@ export default function TennisApp() {
                           (court.teamA.some((m) => m.includes(currentUser.name)) ||
                             court.teamB.some((m) => m.includes(currentUser.name)));
 
-                        // 해당 코트가 속한 그룹명 확인 (예: A그룹)
+                        // 해당 코트가 속한 실제 그룹명 확인 (groupCourtMapping -> KDK 코트 메타/순번 -> 코트 번호 기준 A/B/C...그룹)
                         const assignedGroups = Object.entries(groupCourtMapping)
                           .filter(([_, cNums]) => Array.isArray(cNums) && cNums.includes(court.courtNumber))
                           .map(([gName]) => gName.replace('그룹', ''));
-                        const courtGroupName = assignedGroups.length > 0 ? `${assignedGroups.join('·')}그룹` : 'A그룹';
 
-                        // 해당 코트의 KDK 진행 순서 번호 (완료된 경기 수 + 1)
+                        // 해당 코트의 KDK 진행 순서 번호 및 저장된 그룹명 확인
                         let currentGameNum = 1;
+                        let kdkResolvedGroupName = '';
                         try {
                           const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
                           if (rawKdk) {
                             const parsed = JSON.parse(rawKdk);
-                            const targetCourt = parsed.find((c: any) => c.courtNumber === court.courtNumber);
-                            if (targetCourt && Array.isArray(targetCourt.games)) {
-                              const completedCount = targetCourt.games.filter((g: any) => g.completed).length;
-                              currentGameNum = completedCount + 1;
+                            if (Array.isArray(parsed)) {
+                              const targetIdx = parsed.findIndex((c: any) => c.courtNumber === court.courtNumber);
+                              const targetCourt = targetIdx >= 0 ? parsed[targetIdx] : null;
+                              if (targetCourt) {
+                                if (targetCourt.groupName) {
+                                  kdkResolvedGroupName = targetCourt.groupName;
+                                } else {
+                                  kdkResolvedGroupName = `${String.fromCharCode(65 + targetIdx)}그룹`;
+                                }
+                                if (Array.isArray(targetCourt.games)) {
+                                  const completedCount = targetCourt.games.filter((g: any) => g.completed).length;
+                                  currentGameNum = completedCount + 1;
+                                }
+                              }
                             }
                           }
                         } catch {}
+
+                        const hasExplicitGroupMapping = Object.keys(groupCourtMapping || {}).length > 0;
+                        const defaultOrdinalGroupName = hasExplicitGroupMapping
+                          ? '그룹 미지정'
+                          : `${String.fromCharCode(64 + Math.max(1, court.courtNumber))}그룹`;
+                        const courtGroupName =
+                          assignedGroups.length > 0
+                            ? `${assignedGroups.join('·')}그룹`
+                            : kdkResolvedGroupName || defaultOrdinalGroupName;
 
                         const nextMatch = getNextWaitingMatchForCourt(court.courtNumber);
                         const nextGameNum = nextMatch?.gameNumber || (currentGameNum + 1);
