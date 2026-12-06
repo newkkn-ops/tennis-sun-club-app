@@ -1479,6 +1479,19 @@ export default function TennisApp() {
     const nextCourts = [...courts, newCourt];
     setCourts(nextCourts);
     syncCourtCountMetadata(nextCourts);
+
+    // 새로 열린 코트 번호(예: 3코트)에 대응하는 순번의 그룹(예: C그룹)이 미지정 상태라면 기본 코트로 자동 연결
+    const matchingGroupName = `${String.fromCharCode(65 + nextNumber - 1)}그룹`;
+    if (
+      groupCourtMapping &&
+      Object.prototype.hasOwnProperty.call(groupCourtMapping, matchingGroupName) &&
+      (!groupCourtMapping[matchingGroupName] || groupCourtMapping[matchingGroupName].length === 0)
+    ) {
+      saveGroupCourtMapping({
+        ...groupCourtMapping,
+        [matchingGroupName]: [nextNumber],
+      });
+    }
   };
 
   // 관리자가 코트 수를 1개 줄이는 함수 (-)
@@ -6226,20 +6239,37 @@ export default function TennisApp() {
                   });
                   setCurrentTournament(newTour);
 
-                  // 새 대회 개설 시 생성된 모든 그룹(A그룹, B그룹, C그룹... 빈 그룹 포함)과 코트 매핑 저장
+                  // 새 대회 개설 시 생성된 모든 그룹(A그룹, B그룹, C그룹...)에 기본 사용 코트(1->1코트, 2->2코트, 3->3코트) 자동 연결
+                  const activeCourtNums =
+                    config.selectedCourts && config.selectedCourts.length > 0
+                      ? [...config.selectedCourts].sort((a, b) => a - b)
+                      : [1, 2];
                   const builtGroupMap: Record<string, number[]> = {};
                   if (Array.isArray(config.groups) && config.groups.length > 0) {
-                    config.groups.forEach((g) => {
-                      if (g?.groupName) {
-                        builtGroupMap[g.groupName] = Array.isArray(config.groupCourtMap?.[g.groupName])
-                          ? config.groupCourtMap[g.groupName]
-                          : Array.isArray(g.assignedCourts)
-                          ? g.assignedCourts
-                          : [];
+                    config.groups.forEach((g, idx) => {
+                      if (!g?.groupName) return;
+                      const explicit = Array.isArray(config.groupCourtMap?.[g.groupName])
+                        ? config.groupCourtMap[g.groupName].filter((cn) => activeCourtNums.includes(cn))
+                        : Array.isArray(g.assignedCourts)
+                        ? g.assignedCourts.filter((cn) => activeCourtNums.includes(cn))
+                        : [];
+                      if (explicit.length > 0) {
+                        builtGroupMap[g.groupName] = explicit;
+                      } else if (idx < activeCourtNums.length) {
+                        // 명시적 지정이 없고 현재 운영 코트 범위 내라면 순번 대응 기본 코트 자동 연결
+                        builtGroupMap[g.groupName] = [activeCourtNums[idx]];
+                      } else {
+                        builtGroupMap[g.groupName] = [];
                       }
                     });
                   } else if (config.groupCourtMap && Object.keys(config.groupCourtMap).length > 0) {
-                    Object.assign(builtGroupMap, config.groupCourtMap);
+                    Object.entries(config.groupCourtMap).forEach(([gName, cList], idx) => {
+                      const valid = Array.isArray(cList)
+                        ? cList.filter((cn) => activeCourtNums.includes(cn))
+                        : [];
+                      builtGroupMap[gName] =
+                        valid.length > 0 ? valid : idx < activeCourtNums.length ? [activeCourtNums[idx]] : [];
+                    });
                   }
                   if (Object.keys(builtGroupMap).length > 0) {
                     saveGroupCourtMapping(builtGroupMap);
