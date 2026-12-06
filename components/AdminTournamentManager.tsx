@@ -2637,7 +2637,7 @@ export default function AdminTournamentManager({
                 }`}
               >
                 <span>🖐️</span>
-                <span>코트별 선수 직접배치 & 토너먼트 매칭</span>
+                <span>코트별 선수 직접배치 &amp; KDK 순환 매칭</span>
               </button>
             </>
           )}
@@ -2797,7 +2797,7 @@ export default function AdminTournamentManager({
                             <div className="min-w-0 flex items-center gap-1.5">
                               <span className="font-bold text-white truncate">{player.name}</span>
                               <span className="text-[10px] text-slate-400 shrink-0">
-                                ({player.grade}·{getPlayerWeight(player)}점)
+                                ({player.grade === '고령자부' ? '시니어' : player.grade}·{getPlayerWeight(player)}점)
                               </span>
                               {player.isGuest && (
                                 <span className="text-[9px] bg-slate-800 text-slate-400 px-1 rounded shrink-0">
@@ -3268,7 +3268,7 @@ export default function AdminTournamentManager({
                             <div className="min-w-0 flex items-center gap-1.5">
                               <span className="font-bold text-white truncate">{player.name}</span>
                               <span className="text-[10px] text-slate-400 shrink-0">
-                                ({player.grade}·{getPlayerWeight(player)}점)
+                                ({player.grade === '고령자부' ? '시니어' : player.grade}·{getPlayerWeight(player)}점)
                               </span>
                               {player.isGuest && (
                                 <span className="text-[9px] bg-slate-800 text-slate-400 px-1 rounded shrink-0">
