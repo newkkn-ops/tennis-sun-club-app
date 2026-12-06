@@ -1,12 +1,12 @@
 {
-  "name": "썬 테니스 클럽 (SUN TENNIS CLUB)",
-  "short_name": "썬테니스",
+  "name": "썬 테니스 클럽 (SUN CLUB)",
+  "short_name": "SUN CLUB",
   "description": "썬 테니스 클럽 공식 운영 앱 - 실시간 코트 현황, KDK 대진표, 토너먼트 및 전적 관리",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0f172a",
-  "theme_color": "#059669",
+  "background_color": "#140912",
+  "theme_color": "#991b1b",
   "icons": [
     {
       "src": "/icon-192.png",
@@ -19,6 +19,11 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
     }
   ]
 }

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   icons: {
     icon: '/icon-192.png',
     shortcut: '/icon-192.png',
-    apple: '/icon-192.png',
+    apple: '/apple-touch-icon.png',
   },
   openGraph: {
     title: '☀️ 썬 테니스 클럽 (SUN TENNIS CLUB)',
@@ -36,12 +36,12 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: '썬테니스클럽',
+    title: 'SUN CLUB',
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#059669',
+  themeColor: '#991b1b',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -54,8 +54,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <link rel="manifest" href="/manifest.json" />
         <link rel="icon" href="/icon-192.png" />
-        <link rel="apple-touch-icon" href="/icon-192.png" />
-        <meta name="theme-color" content="#059669" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <meta name="theme-color" content="#991b1b" />
         <meta property="og:title" content="☀️ 썬 테니스 클럽 (SUN TENNIS CLUB)" />
         <meta property="og:description" content="🎾 실시간 코트 현황판 · KDK 복식 대진표 · 토너먼트 브래킷 · 마이페이지 랭킹" />
         <meta property="og:image" content="/og-image.png" />
