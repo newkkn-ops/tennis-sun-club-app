@@ -1335,51 +1335,60 @@ export default function TournamentBracketManager({
                       )}
                     </div>
                     <div className="space-y-1.5">
-                      {g.teams.map((t) => (
-                        <div
-                          key={t.id}
-                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-950/90 min-w-0"
-                        >
-                          {/* 좌측: 시드 배지 + 선수/팀 이름 전체 (가변 폭 min-w-0 flex-1) */}
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            {t.seed && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black whitespace-nowrap shrink-0">
-                                S{t.seed}
-                              </span>
-                            )}
-                            <span
-                              className="text-xs font-bold text-slate-100 leading-snug line-clamp-2 break-keep min-w-0"
-                              title={t.label}
-                            >
-                              {t.label}
-                            </span>
-                          </div>
+                      {g.teams.map((t) => {
+                        const displayTeamName =
+                          (t.label && t.label.trim()) ||
+                          (Array.isArray(t.players) && t.players.length > 0
+                            ? t.players.map((p) => p?.name || '').filter(Boolean).join(' / ')
+                            : '') ||
+                          '미지정';
 
-                          {/* 우측: 고정 폭/높이(h-8) 선수 교체 버튼 + 대상 조 선택 셀렉트 */}
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => openQualifyingReplaceModal(g, t)}
-                              className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-amber-300 border border-amber-500/35 text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center"
-                              title="기존 경기·스코어는 유지하고 출전 선수를 교체합니다"
-                            >
-                              선수 교체
-                            </button>
-                            <select
-                              value={g.groupId}
-                              onChange={(e) => handleMoveTeamToGroup(t.id, g.groupId, e.target.value)}
-                              className="h-8 px-2 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[11px] focus:outline-none focus:border-amber-400 shrink-0 cursor-pointer"
-                              title="이동할 조 선택"
-                            >
-                              {qualifyingGroups.map((optG) => (
-                                <option key={optG.groupId} value={optG.groupId}>
-                                  {optG.groupName}
-                                </option>
-                              ))}
-                            </select>
+                        return (
+                          <div
+                            key={t.id}
+                            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-950/90 min-w-0"
+                          >
+                            {/* 좌측/상단: 시드 배지 + 기존 선수/팀 이름 전체 (가변 폭 flex-1 min-w-0) */}
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              {t.seed && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black whitespace-nowrap shrink-0">
+                                  S{t.seed}
+                                </span>
+                              )}
+                              <span
+                                className="text-xs sm:text-sm font-semibold text-white break-keep leading-snug min-w-0"
+                                title={displayTeamName}
+                              >
+                                {displayTeamName}
+                              </span>
+                            </div>
+
+                            {/* 우측/하단: 컴팩트 선수 교체 버튼 + 대상 조 선택 셀렉트 */}
+                            <div className="flex items-center justify-end gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openQualifyingReplaceModal(g, t)}
+                                className="px-2 py-1 rounded-md bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-amber-300 border border-amber-500/35 text-[11px] sm:text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center"
+                                title="기존 경기·스코어는 유지하고 출전 선수를 교체합니다"
+                              >
+                                선수 교체
+                              </button>
+                              <select
+                                value={g.groupId}
+                                onChange={(e) => handleMoveTeamToGroup(t.id, g.groupId, e.target.value)}
+                                className="w-auto px-2 py-1 rounded-md bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[11px] sm:text-xs focus:outline-none focus:border-amber-400 shrink-0 cursor-pointer"
+                                title="이동할 조 선택"
+                              >
+                                {qualifyingGroups.map((optG) => (
+                                  <option key={optG.groupId} value={optG.groupId}>
+                                    {optG.groupName}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
