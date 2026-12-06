@@ -1661,6 +1661,48 @@ export default function AdminTournamentManager({
     );
   };
 
+  // 동일 코트 내 경기 순서 변경 (팀 구성·전력 점수·실력차 100% 보존, 게임 1..N 재정렬)
+  const handleMoveAssignedMatchOrder = (matchId: string, direction: 'up' | 'down') => {
+    setAssignedMatches((prev) => {
+      const targetIdx = prev.findIndex((m) => m.id === matchId);
+      if (targetIdx === -1) return prev;
+      const targetCourt = prev[targetIdx].courtNumber;
+
+      // 동일 코트에 속한 경기들의 원본 배열 인덱스 목록 추출
+      const sameCourtIndices: number[] = [];
+      prev.forEach((m, idx) => {
+        if (m.courtNumber === targetCourt) sameCourtIndices.push(idx);
+      });
+
+      const posInCourt = sameCourtIndices.indexOf(targetIdx);
+      const swapPosInCourt = direction === 'up' ? posInCourt - 1 : posInCourt + 1;
+      if (swapPosInCourt < 0 || swapPosInCourt >= sameCourtIndices.length) return prev;
+
+      const swapIdx = sameCourtIndices[swapPosInCourt];
+      const next = [...prev];
+      // 매치업 객체 통째로 자리 교환 (팀 구성/선수/전력 점수 불변)
+      const temp = next[targetIdx];
+      next[targetIdx] = next[swapIdx];
+      next[swapIdx] = temp;
+
+      // 해당 코트의 게임 번호(round: 1..N) 및 상태 재정렬
+      let seq = 1;
+      return next.map((m) => {
+        if (m.courtNumber !== targetCourt) return m;
+        const gameNum = seq++;
+        const updatedRoundName = m.roundName
+          ? m.roundName.replace(/제\s*\d+\s*경기/, `제 ${gameNum}경기`)
+          : `제 ${gameNum}경기`;
+        return {
+          ...m,
+          round: gameNum,
+          roundName: updatedRoundName,
+          status: m.status === 'completed' ? 'completed' : gameNum === 1 ? 'playing' : 'waiting',
+        };
+      });
+    });
+  };
+
   const handleUpdateMatchPlayer = (
     matchId: string,
     team: 'teamA' | 'teamB',
@@ -3687,20 +3729,26 @@ export default function AdminTournamentManager({
                 const wB = m.teamBWeight ?? getPlayerWeight(m.teamB[0]) + getPlayerWeight(m.teamB[1]);
                 const diff = Math.abs(wA - wB);
                 const isMatchExpanded = Boolean(expandedMatchIds[m.id]);
+                const sameCourtList = assignedMatches.filter((item) => item.courtNumber === m.courtNumber);
+                const courtOrderIdx = sameCourtList.findIndex((item) => item.id === m.id);
+                const displayGameNum = courtOrderIdx >= 0 ? courtOrderIdx + 1 : m.round || mIdx + 1;
+                const canMoveUp = courtOrderIdx > 0;
+                const canMoveDown = courtOrderIdx >= 0 && courtOrderIdx < sameCourtList.length - 1;
+
                 return (
                   <div
                     key={m.id}
                     className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 space-y-2 text-xs"
                   >
-                    {/* 접힌 요약 헤더: 항목을 누르면 펴져서 코트/선수 수정 가능 */}
-                    <button
-                      type="button"
-                      onClick={() => toggleMatchItem(m.id)}
-                      className="w-full flex justify-between items-center gap-2 text-left cursor-pointer"
-                    >
-                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                        <span className="bg-amber-400 text-slate-950 font-black text-[10px] px-2 py-0.5 rounded-lg shrink-0">
-                          {m.courtNumber}코트 [게임 {m.round || mIdx + 1}]
+                    {/* 접힌 요약 헤더: 게임 순서 변경(▲/▼) + 항목 클릭 시 코트/선수 수정 */}
+                    <div className="w-full flex justify-between items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleMatchItem(m.id)}
+                        className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap text-left cursor-pointer"
+                      >
+                        <span className="bg-amber-400 text-slate-950 font-black text-[10px] px-2 py-0.5 rounded-lg shrink-0 whitespace-nowrap">
+                          {m.courtNumber}코트 [게임 {displayGameNum}]
                         </span>
                         <span className="font-bold text-emerald-300 truncate">
                           {m.teamA[0]?.name}/{m.teamA[1]?.name}
@@ -3709,11 +3757,42 @@ export default function AdminTournamentManager({
                         <span className="font-bold text-amber-300 truncate">
                           {m.teamB[0]?.name}/{m.teamB[1]?.name}
                         </span>
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={!canMoveUp}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleMoveAssignedMatchOrder(m.id, 'up');
+                          }}
+                          title="게임 순서 위로 이동 (팀 구성 유지)"
+                          className="w-6 h-6 rounded bg-slate-900 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 text-slate-200 font-black text-[10px] flex items-center justify-center cursor-pointer transition"
+                        >
+                          ▲
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canMoveDown}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleMoveAssignedMatchOrder(m.id, 'down');
+                          }}
+                          title="게임 순서 아래로 이동 (팀 구성 유지)"
+                          className="w-6 h-6 rounded bg-slate-900 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 text-slate-200 font-black text-[10px] flex items-center justify-center cursor-pointer transition"
+                        >
+                          ▼
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleMatchItem(m.id)}
+                          className="text-[10px] font-black px-2 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300 shrink-0 cursor-pointer whitespace-nowrap"
+                        >
+                          {isMatchExpanded ? '접기 ▲' : '수정 ▼'}
+                        </button>
                       </div>
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 shrink-0">
-                        {isMatchExpanded ? '접기 ▲' : '수정 ▼'}
-                      </span>
-                    </button>
+                    </div>
 
                     {isMatchExpanded && (
                       <div className="space-y-2 pt-2 border-t border-slate-800">
