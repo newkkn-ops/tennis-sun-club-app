@@ -1318,7 +1318,7 @@ export default function TournamentBracketManager({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-3">
                 {qualifyingGroups.map((g) => (
                   <div
                     key={g.groupId}
@@ -1346,9 +1346,9 @@ export default function TournamentBracketManager({
                         return (
                           <div
                             key={t.id}
-                            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-950/90 min-w-0"
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-950/90 min-w-0"
                           >
-                            {/* 좌측/상단: 시드 배지 + 기존 선수/팀 이름 전체 (가변 폭 flex-1 min-w-0) */}
+                            {/* 좌측: 시드 배지 + 팀/선수 이름 (넓은 1열 폭으로 가로 한 줄 선명 표기) */}
                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
                               {t.seed && (
                                 <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black whitespace-nowrap shrink-0">
@@ -1356,15 +1356,15 @@ export default function TournamentBracketManager({
                                 </span>
                               )}
                               <span
-                                className="text-xs sm:text-sm font-semibold text-white break-keep leading-snug min-w-0"
+                                className="text-xs sm:text-sm font-semibold text-white whitespace-nowrap truncate min-w-0"
                                 title={displayTeamName}
                               >
                                 {displayTeamName}
                               </span>
                             </div>
 
-                            {/* 우측/하단: 컴팩트 선수 교체 버튼 + 대상 조 선택 셀렉트 */}
-                            <div className="flex items-center justify-end gap-1.5 shrink-0">
+                            {/* 우측: 컴팩트 선수 교체 버튼 + 대상 조 선택 셀렉트 */}
+                            <div className="flex items-center gap-1.5 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => openQualifyingReplaceModal(g, t)}
