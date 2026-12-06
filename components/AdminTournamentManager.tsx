@@ -3570,9 +3570,17 @@ export default function AdminTournamentManager({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setManualTourGroups((prev) =>
-                                    prev.filter((item) => item.groupId !== g.groupId)
-                                  )
+                                  setManualTourGroups((prev) => {
+                                    const remaining = prev
+                                      .filter((item) => item.groupId !== g.groupId)
+                                      .map((item, idx) => ({
+                                        ...item,
+                                        groupId: `G${idx + 1}`,
+                                        groupName: `${idx + 1}조`,
+                                      }));
+                                    setQualifyingGroupCount(remaining.length);
+                                    return remaining;
+                                  })
                                 }
                                 className="w-6 h-6 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 text-[10px] font-black border border-rose-500/40 flex items-center justify-center cursor-pointer"
                                 title={`${g.groupName} 삭제`}
