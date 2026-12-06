@@ -1261,13 +1261,13 @@ export default function TournamentBracketManager({
             <button
               type="button"
               onClick={() => setStage('QUALIFYING')}
-              className={`py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`py-2 px-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap truncate ${
                 stage === 'QUALIFYING'
                   ? 'bg-emerald-500 text-slate-950 shadow-sm'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              📋 조별 예선 크로스 매치표 ({qualifyingGroups.length}개 조)
+              📋 조별 예선 ({qualifyingGroups.length}개 조)
             </button>
             <button
               type="button"
@@ -1307,7 +1307,7 @@ export default function TournamentBracketManager({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
             <div>
               <h4 className="text-xs sm:text-sm font-black text-emerald-300 flex items-center gap-1.5">
-                <span>📋</span> 조별 예선 크로스 매치표 (본선 진출:{' '}
+                <span>📋</span> 조별 예선 (본선 진출:{' '}
                 {qualifyingAdvanceCount === 'ALL'
                   ? '전체 진출'
                   : qualifyingAdvanceCount === 1
@@ -1454,7 +1454,7 @@ export default function TournamentBracketManager({
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
                       <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-black whitespace-nowrap">
-                        {group.groupName} 예선 크로스 매치표 ({group.teams.length}팀)
+                        {group.groupName} 예선 ({group.teams.length}팀)
                       </span>
                       <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap">
                         완료 {completedCnt}/{group.matches.length}경기
