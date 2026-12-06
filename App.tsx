@@ -3772,28 +3772,77 @@ export default function TennisApp() {
                   />
                 ) : isTournamentInProgress ? (
                   <div className="space-y-3">
-                    {/* 한 줄 얇은 코트 운영 요약 배지 바 */}
+                    {/* 한 줄 얇은 코트 운영 요약 배지 바 (코트 수 + 진행/대기 + 진행 중 그룹 요약) */}
                     {(() => {
-                      const playingCnt = courts.filter((c) => c.status === 'playing').length;
+                      const playingCourts = courts.filter((c) => c.status === 'playing');
+                      const playingCnt = playingCourts.length;
                       const waitingCnt = courts.filter((c) => c.status !== 'playing' && c.status !== 'completed').length;
                       const completedCnt = courts.filter((c) => c.status === 'completed').length;
+
+                      let kdkCourtsRaw: any[] = [];
+                      try {
+                        const raw = localStorage.getItem('sun_tennis_kdk_courts_v3');
+                        if (raw) {
+                          const parsed = JSON.parse(raw);
+                          if (Array.isArray(parsed)) kdkCourtsRaw = parsed;
+                        }
+                      } catch {}
+
+                      const activeGroupLabels: string[] = [];
+                      playingCourts.forEach((c) => {
+                        let label = c.activeGroupName || '';
+                        if (!label) {
+                          const mapped = Object.entries(groupCourtMapping || {})
+                            .filter(([, nums]) => Array.isArray(nums) && nums.includes(c.courtNumber))
+                            .map(([gKey]) => gKey);
+                          if (mapped.length > 0) {
+                            label = `${mapped.join('·')}그룹`;
+                          }
+                        }
+                        if (!label) {
+                          const foundIdx = kdkCourtsRaw.findIndex((kc: any) => kc.courtNumber === c.courtNumber);
+                          if (foundIdx >= 0) {
+                            label = kdkCourtsRaw[foundIdx].groupName || `${String.fromCharCode(65 + foundIdx)}그룹`;
+                          }
+                        }
+                        if (!label) {
+                          label = `${String.fromCharCode(64 + Math.max(1, c.courtNumber))}그룹`;
+                        }
+                        if (label && !activeGroupLabels.includes(label)) {
+                          activeGroupLabels.push(label);
+                        }
+                      });
+
+                      let activeSummaryText = '대기중';
+                      if (activeGroupLabels.length > 0) {
+                        const allEndWithGroup = activeGroupLabels.every((l) => l.endsWith('그룹'));
+                        if (allEndWithGroup) {
+                          const prefixes = activeGroupLabels.map((l) => l.replace(/그룹$/, ''));
+                          activeSummaryText = `${prefixes.join('·')}그룹 진행중`;
+                        } else {
+                          activeSummaryText = `${activeGroupLabels.join('·')} 진행중`;
+                        }
+                      } else if (completedCnt > 0 && completedCnt === courts.length) {
+                        activeSummaryText = '전체 종료';
+                      }
+
                       return (
                         <div className="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
-                          <span className="font-black text-amber-300 whitespace-nowrap shrink-0 flex items-center gap-1.5">
-                            <span>🏟️</span>
-                            <span>총 {courts.length}개 코트 운영 중</span>
-                          </span>
-                          <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[11px] font-bold">
-                            <span className="text-emerald-400">진행중 {playingCnt}</span>
+                          <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                            <span className="font-black text-amber-300">🏟️ {courts.length}코트</span>
                             <span className="text-slate-600">·</span>
-                            <span className="text-slate-300">대기 {waitingCnt}</span>
-                            {completedCnt > 0 && (
-                              <>
-                                <span className="text-slate-600">·</span>
-                                <span className="text-amber-300">완료 {completedCnt}</span>
-                              </>
-                            )}
+                            <span className="font-bold text-emerald-400">진행 {playingCnt}</span>
+                            <span className="text-slate-600">/</span>
+                            <span className="font-bold text-slate-300">대기 {waitingCnt}</span>
                           </div>
+                          <span
+                            className={`text-[11px] font-bold truncate min-w-0 text-right ${
+                              playingCnt > 0 ? 'text-emerald-300' : 'text-slate-400'
+                            }`}
+                            title={activeSummaryText}
+                          >
+                            {activeSummaryText}
+                          </span>
                         </div>
                       );
                     })()}

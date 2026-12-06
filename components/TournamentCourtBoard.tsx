@@ -479,48 +479,63 @@ export default function TournamentCourtBoard({
 
   return (
     <div className="space-y-3.5">
-      {/* 상단 토너먼트 코트 연동 제어 바 */}
-      <div className="bg-slate-900 border border-amber-500/35 rounded-2xl p-3 shadow-xl space-y-2.5">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-xs font-black text-amber-300 whitespace-nowrap">
-              🏆 코트 현황 ({stage === 'QUALIFYING' ? '예선' : '본선'})
-            </span>
-            <span className="text-[10px] font-bold text-slate-300 bg-slate-800 px-2 py-0.5 rounded-md whitespace-nowrap">
-              대기 {waitingMatches.length}경기
-            </span>
-          </div>
+      {/* 한 줄 얇은 토너먼트 코트 운영 요약 배지 바 */}
+      {(() => {
+        const playingItems = courtNumbers
+          .map((n) => (courtAssignments[n] ? matchByKey.get(courtAssignments[n]) : undefined))
+          .filter((it): it is ReadyTournamentMatchItem => Boolean(it && !it.completed));
+        const playingCnt = playingItems.length;
+        const waitingCourtCnt = Math.max(0, courtNumbers.length - playingCnt);
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {isAdmin && !isLocked && (
-              <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-0.5">
-                <span className="text-[10px] font-bold text-slate-400">코트</span>
-                <button
-                  type="button"
-                  onClick={() => setCourtCount((c) => Math.max(1, c - 1))}
-                  className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-black text-xs cursor-pointer"
-                >
-                  -
-                </button>
-                <span className="text-xs font-black text-amber-300 w-5 text-center">{courtCount}</span>
-                <button
-                  type="button"
-                  onClick={() => setCourtCount((c) => Math.min(12, c + 1))}
-                  className="w-6 h-6 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
-                >
-                  +
-                </button>
+        const qualLabels: string[] = [];
+        const mainLabels: string[] = [];
+        playingItems.forEach((it) => {
+          const baseLabel = (it.stageLabel || '').split(' · ')[0].trim();
+          if (it.ref.stage === 'QUALIFYING') {
+            if (baseLabel && !qualLabels.includes(baseLabel)) qualLabels.push(baseLabel);
+          } else {
+            const shortRound = baseLabel.replace(/\s*\(.*?\)\s*/g, '').trim() || baseLabel;
+            if (shortRound && !mainLabels.includes(shortRound)) mainLabels.push(shortRound);
+          }
+        });
+
+        let activeSummaryText = stage === 'QUALIFYING' ? '예선 대기중' : '본선 대기중';
+        if (qualLabels.length > 0 && mainLabels.length === 0) {
+          activeSummaryText = `${qualLabels.join('·')} 예선 진행중`;
+        } else if (mainLabels.length > 0 && qualLabels.length === 0) {
+          activeSummaryText = `${mainLabels.join('·')} 진행중`;
+        } else if (qualLabels.length > 0 && mainLabels.length > 0) {
+          activeSummaryText = `${[...qualLabels, ...mainLabels].join('·')} 진행중`;
+        }
+
+        return (
+          <div className="space-y-2">
+            <div className="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                <span className="font-black text-amber-300">🏟️ {courtCount}코트</span>
+                <span className="text-slate-600">·</span>
+                <span className="font-bold text-emerald-400">진행 {playingCnt}</span>
+                <span className="text-slate-600">/</span>
+                <span className="font-bold text-slate-300">대기 {waitingCourtCnt}</span>
+              </div>
+              <span
+                className={`text-[11px] font-bold truncate min-w-0 text-right ${
+                  playingCnt > 0 ? 'text-emerald-300' : 'text-slate-400'
+                }`}
+                title={activeSummaryText}
+              >
+                {activeSummaryText}
+              </span>
+            </div>
+
+            {allReadyMatches.length === 0 && (
+              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 text-center text-xs text-slate-400">
+                생성된 대진이 없습니다.
               </div>
             )}
           </div>
-        </div>
-
-        {allReadyMatches.length === 0 && (
-          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 text-center text-xs text-slate-400">
-            생성된 대진이 없습니다.
-          </div>
-        )}
-      </div>
+        );
+      })()}
 
       {/* 코트별 토너먼트 와이드 가로형 스코어 카드 (1열 전체 너비) */}
       <div className="flex flex-col gap-2.5">
