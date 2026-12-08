@@ -4633,35 +4633,139 @@ export default function TennisApp() {
                                     }
 
                                     const activeOther =
-                                      otherGroups.find((g: any) => g.courtNumber === crossGroupPickerSourceCourt) ||
-                                      otherGroups[0];
+                                      crossGroupPickerSourceCourt !== null
+                                        ? otherGroups.find((g: any) => g.courtNumber === crossGroupPickerSourceCourt) || null
+                                        : null;
 
-                                    // 현재 다른 코트에서 경기 중인 선수 이름 집합 (중복 투입 방지)
+                                    // 현재 코트가 비어 있는지('미배정 (대기)' 상태인지) 판별
+                                    const isTargetCourtEmpty =
+                                      court.status !== 'playing' ||
+                                      (court.teamA || []).every(
+                                        (m) => !m || m.includes('배정 필요') || m.includes('배정 대기')
+                                      );
+
+                                    // 현재 다른 코트에서 실제로 경기 중인 선수 이름 집합 (중복 투입 방지)
                                     const liveBusyNames = new Set<string>();
                                     courts.forEach((c) => {
                                       if (c.status === 'playing') {
                                         [...(c.teamA || []), ...(c.teamB || [])].forEach((s) => {
                                           const clean = s.split('(')[0].trim();
-                                          if (clean) liveBusyNames.add(clean);
+                                          if (clean && !clean.includes('배정')) liveBusyNames.add(clean);
                                         });
                                       }
                                     });
 
-                                    const waitingGames: any[] = (activeOther.games || []).filter(
-                                      (g: any) => !g.completed && Array.isArray(g.teamA) && Array.isArray(g.teamB)
-                                    );
-                                    const groupPlayers: any[] = (activeOther.players || []).filter(
+                                    // 전체 보기(null) 또는 선택한 타 그룹의 미완료 대기 매치 전체 수집
+                                    const targetGroupsForList = activeOther ? [activeOther] : otherGroups;
+                                    const waitingGamesWithGroup: any[] = [];
+                                    targetGroupsForList.forEach((og: any) => {
+                                      (og.games || [])
+                                        .filter(
+                                          (g: any) => !g.completed && Array.isArray(g.teamA) && Array.isArray(g.teamB)
+                                        )
+                                        .forEach((g: any) => {
+                                          const names = [
+                                            g.teamA[0]?.name,
+                                            g.teamA[1]?.name,
+                                            g.teamB[0]?.name,
+                                            g.teamB[1]?.name,
+                                          ].filter(Boolean);
+                                          const hasBusy = names.some((n) => liveBusyNames.has(n));
+                                          waitingGamesWithGroup.push({
+                                            ...g,
+                                            sourceCourtNumber: og.courtNumber,
+                                            sourceGroupName: og.resolvedGroupName,
+                                            hasBusy,
+                                          });
+                                        });
+                                    });
+
+                                    // 출전 가능한 매치를 상단에, 경기중 포함 매치를 하단에 정렬
+                                    waitingGamesWithGroup.sort((a, b) => {
+                                      if (a.hasBusy !== b.hasBusy) return a.hasBusy ? 1 : -1;
+                                      if (a.sourceCourtNumber !== b.sourceCourtNumber) {
+                                        return a.sourceCourtNumber - b.sourceCourtNumber;
+                                      }
+                                      return (a.gameNumber || 0) - (b.gameNumber || 0);
+                                    });
+
+                                    const customTargetGroup = activeOther || otherGroups[0];
+                                    const groupPlayers: any[] = (customTargetGroup?.players || []).filter(
                                       (p: any) => !p.isWithdrawn
                                     );
 
+                                    // 빈 코트면 메인 경기 슬롯 즉시 투입, 진행 중 코트면 NEXT 대기에 예약
+                                    const applyOrQueueCrossGroupMatch = (payload: {
+                                      gameId: string;
+                                      gameNumber: number;
+                                      courtNumber: number;
+                                      sourceGroup: string;
+                                      teamA: string[];
+                                      teamB: string[];
+                                      teamAWeight?: number;
+                                      teamBWeight?: number;
+                                      skillDiff?: number;
+                                    }) => {
+                                      if (isTargetCourtEmpty) {
+                                        setCourts((prev) =>
+                                          prev.map((c) => {
+                                            if (c.courtNumber !== court.courtNumber) return c;
+                                            return {
+                                              ...c,
+                                              status: 'playing',
+                                              scoreA: 0,
+                                              scoreB: 0,
+                                              teamA: payload.teamA,
+                                              teamB: payload.teamB,
+                                              teamAWeight: payload.teamAWeight,
+                                              teamBWeight: payload.teamBWeight,
+                                              skillDiff: payload.skillDiff,
+                                              activeGroupName: payload.sourceGroup,
+                                              sourceCourtNumber: payload.courtNumber,
+                                              activeGameNumber: payload.gameNumber,
+                                            };
+                                          })
+                                        );
+                                        setManualCrossGroupNext((prev) => {
+                                          if (!prev[court.courtNumber]) return prev;
+                                          const next = { ...prev };
+                                          delete next[court.courtNumber];
+                                          return next;
+                                        });
+                                      } else {
+                                        setManualCrossGroupNext((prev) => ({
+                                          ...prev,
+                                          [court.courtNumber]: {
+                                            ...payload,
+                                            isCrossGroup: true,
+                                          },
+                                        }));
+                                      }
+                                      setCrossGroupPickerCourtNum(null);
+                                    };
+
                                     return (
                                       <div className="mt-2 p-2.5 rounded-xl bg-slate-900/95 border border-amber-500/40 space-y-2.5 shadow-lg">
-                                        {/* 타 그룹 선택 탭 */}
+                                        {/* 타 그룹 선택 탭 (전체 보기 + 각 그룹 탭) */}
                                         <div className="flex items-center justify-between gap-2 flex-wrap">
                                           <span className="text-[11px] font-black text-amber-300">
                                             🔄 타 그룹 대기 팀·선수 선택
                                           </span>
                                           <div className="flex flex-wrap gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setCrossGroupPickerSourceCourt(null);
+                                                setCrossGroupCustomSlots(['', '', '', '']);
+                                              }}
+                                              className={`px-2 py-0.5 rounded-lg text-[10px] font-black border cursor-pointer transition ${
+                                                activeOther === null
+                                                  ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                                                  : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-emerald-400/50'
+                                              }`}
+                                            >
+                                              전체 보기 ({otherGroups.reduce((sum: number, og: any) => sum + (og.games || []).filter((g: any) => !g.completed).length, 0)})
+                                            </button>
                                             {otherGroups.map((og: any) => (
                                               <button
                                                 key={og.courtNumber}
@@ -4671,7 +4775,7 @@ export default function TennisApp() {
                                                   setCrossGroupCustomSlots(['', '', '', '']);
                                                 }}
                                                 className={`px-2 py-0.5 rounded-lg text-[10px] font-black border cursor-pointer transition ${
-                                                  activeOther.courtNumber === og.courtNumber
+                                                  activeOther?.courtNumber === og.courtNumber
                                                     ? 'bg-amber-400 text-slate-950 border-amber-300'
                                                     : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-amber-400/50'
                                                 }`}
@@ -4682,66 +4786,81 @@ export default function TennisApp() {
                                           </div>
                                         </div>
 
-                                        {/* 1) 대기 중인 기존 팀 매치업 빠른 선택 */}
-                                        <div className="space-y-1">
+                                        {/* 1) 대기 중인 모든 경기 가능 매치업 자유 선택 */}
+                                        <div className="space-y-1.5">
                                           <p className="text-[10px] font-bold text-slate-400">
-                                            ① {activeOther.resolvedGroupName} 대기 매치업 바로 선택 (클릭 시 NEXT 대기 반영)
+                                            ① {activeOther ? activeOther.resolvedGroupName : '전체 타 그룹'} 대기 매치업 자유 선택{' '}
+                                            <span className={isTargetCourtEmpty ? 'text-emerald-300' : 'text-amber-300'}>
+                                              ({isTargetCourtEmpty ? '빈 코트에 즉시 투입' : 'NEXT 대기에 예약'})
+                                            </span>
                                           </p>
-                                          {waitingGames.length === 0 ? (
+                                          {waitingGamesWithGroup.length === 0 ? (
                                             <p className="text-[10px] text-slate-500 py-1">
                                               대기 중인 예정 경기가 없습니다. 아래에서 대기 선수를 직접 조합할 수 있습니다.
                                             </p>
                                           ) : (
-                                            <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
-                                              {waitingGames.map((g: any) => {
-                                                const names = [
-                                                  g.teamA[0]?.name,
-                                                  g.teamA[1]?.name,
-                                                  g.teamB[0]?.name,
-                                                  g.teamB[1]?.name,
-                                                ].filter(Boolean);
-                                                const hasBusy = names.some((n) => liveBusyNames.has(n));
+                                            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                                              {waitingGamesWithGroup.map((g: any) => {
+                                                const hasBusy = Boolean(g.hasBusy);
+                                                const a0 = formatPlayerCleanName(g.teamA[0]?.name) || g.teamA[0]?.name || '';
+                                                const a1 = formatPlayerCleanName(g.teamA[1]?.name) || g.teamA[1]?.name || '';
+                                                const b0 = formatPlayerCleanName(g.teamB[0]?.name) || g.teamB[0]?.name || '';
+                                                const b1 = formatPlayerCleanName(g.teamB[1]?.name) || g.teamB[1]?.name || '';
                                                 return (
                                                   <button
-                                                    key={g.id}
+                                                    key={`${g.sourceCourtNumber}_${g.id}`}
                                                     type="button"
                                                     disabled={hasBusy}
-                                                    onClick={() => {
-                                                      setManualCrossGroupNext((prev) => ({
-                                                        ...prev,
-                                                        [court.courtNumber]: {
-                                                          gameId: g.id,
-                                                          gameNumber: g.gameNumber,
-                                                          courtNumber: activeOther.courtNumber,
-                                                          sourceGroup: activeOther.resolvedGroupName,
-                                                          isCrossGroup: true,
-                                                          teamA: [
-                                                            `${g.teamA[0]?.name || ''} (${g.teamA[0]?.grade || '은배'})`,
-                                                            `${g.teamA[1]?.name || ''} (${g.teamA[1]?.grade || '은배'})`,
-                                                          ],
-                                                          teamB: [
-                                                            `${g.teamB[0]?.name || ''} (${g.teamB[0]?.grade || '은배'})`,
-                                                            `${g.teamB[1]?.name || ''} (${g.teamB[1]?.grade || '은배'})`,
-                                                          ],
-                                                          teamAWeight: g.teamAWeight,
-                                                          teamBWeight: g.teamBWeight,
-                                                          skillDiff: g.skillDiff,
-                                                        },
-                                                      }));
-                                                      setCrossGroupPickerCourtNum(null);
-                                                    }}
-                                                    className={`w-full text-left px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 transition ${
+                                                    onClick={() =>
+                                                      applyOrQueueCrossGroupMatch({
+                                                        gameId: g.id,
+                                                        gameNumber: g.gameNumber,
+                                                        courtNumber: g.sourceCourtNumber,
+                                                        sourceGroup: g.sourceGroupName,
+                                                        teamA: [
+                                                          `${g.teamA[0]?.name || ''} (${g.teamA[0]?.grade === '고령자부' ? '시니어' : g.teamA[0]?.grade || '은배'})`,
+                                                          `${g.teamA[1]?.name || ''} (${g.teamA[1]?.grade === '고령자부' ? '시니어' : g.teamA[1]?.grade || '은배'})`,
+                                                        ],
+                                                        teamB: [
+                                                          `${g.teamB[0]?.name || ''} (${g.teamB[0]?.grade === '고령자부' ? '시니어' : g.teamB[0]?.grade || '은배'})`,
+                                                          `${g.teamB[1]?.name || ''} (${g.teamB[1]?.grade === '고령자부' ? '시니어' : g.teamB[1]?.grade || '은배'})`,
+                                                        ],
+                                                        teamAWeight: g.teamAWeight,
+                                                        teamBWeight: g.teamBWeight,
+                                                        skillDiff: g.skillDiff,
+                                                      })
+                                                    }
+                                                    className={`w-full text-left px-2.5 py-2 rounded-lg border text-[11px] flex items-center justify-between gap-2 transition ${
                                                       hasBusy
                                                         ? 'bg-slate-950/50 border-slate-800 text-slate-500 opacity-50 cursor-not-allowed'
                                                         : 'bg-slate-950 hover:bg-slate-800 border-slate-700 hover:border-amber-400/60 text-slate-200 cursor-pointer'
                                                     }`}
                                                   >
-                                                    <span className="truncate font-bold">
-                                                      <span className="text-amber-300 mr-1">[게임 {g.gameNumber}]</span>
-                                                      {g.teamA[0]?.name}·{g.teamA[1]?.name} vs {g.teamB[0]?.name}·{g.teamB[1]?.name}
-                                                    </span>
-                                                    <span className="text-[9px] whitespace-nowrap shrink-0">
-                                                      {hasBusy ? '경기중 포함' : '선택 ➔'}
+                                                    <div className="min-w-0 flex-1 space-y-0.5">
+                                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <span className="px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-[9px] font-black whitespace-nowrap">
+                                                          {g.sourceGroupName}
+                                                        </span>
+                                                        <span className="text-amber-300 text-[10px] font-black whitespace-nowrap">
+                                                          [게임 {g.gameNumber}]
+                                                        </span>
+                                                      </div>
+                                                      <div className="text-[11px] font-bold leading-snug break-keep flex flex-wrap items-center gap-x-1">
+                                                        <span className="text-emerald-300">{a0}·{a1}</span>
+                                                        <span className="text-slate-500 text-[10px]">vs</span>
+                                                        <span className="text-amber-200">{b0}·{b1}</span>
+                                                      </div>
+                                                    </div>
+                                                    <span
+                                                      className={`text-[10px] font-black px-2 py-1 rounded-md whitespace-nowrap shrink-0 ${
+                                                        hasBusy
+                                                          ? 'bg-slate-900 text-slate-500'
+                                                          : isTargetCourtEmpty
+                                                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                                                          : 'bg-amber-500/15 text-amber-300 border border-amber-400/40'
+                                                      }`}
+                                                    >
+                                                      {hasBusy ? '경기중 포함' : isTargetCourtEmpty ? '즉시 투입 ➔' : '선택 ➔'}
                                                     </span>
                                                   </button>
                                                 );
@@ -4751,10 +4870,10 @@ export default function TennisApp() {
                                         </div>
 
                                         {/* 2) 대기 중인 선수 4명 직접 조합 (좌측 팀 2명 vs 우측 팀 2명) */}
-                                        {groupPlayers.length >= 4 && (
+                                        {groupPlayers.length >= 4 && customTargetGroup && (
                                           <div className="space-y-1.5 pt-1.5 border-t border-slate-800">
                                             <p className="text-[10px] font-bold text-slate-400">
-                                              ② {activeOther.resolvedGroupName} 대기 선수 직접 조합 (좌측 팀 2명 vs 우측 팀 2명)
+                                              ② {customTargetGroup.resolvedGroupName} 대기 선수 직접 조합 (좌측 팀 2명 vs 우측 팀 2명)
                                             </p>
                                             <div className="grid grid-cols-2 gap-1.5">
                                               {[0, 1, 2, 3].map((slotIdx) => (
@@ -4779,9 +4898,10 @@ export default function TennisApp() {
                                                     const isPickedElsewhere = crossGroupCustomSlots.some(
                                                       (id, idx) => idx !== slotIdx && id === p.id
                                                     );
+                                                    const gradeText = p.grade === '고령자부' ? '시니어' : p.grade;
                                                     return (
                                                       <option key={p.id} value={p.id} disabled={isBusy || isPickedElsewhere}>
-                                                        {p.name} ({p.grade}){isBusy ? ' [경기중]' : p.isResting ? ' [휴식]' : ''}
+                                                        {p.name} ({gradeText}){isBusy ? ' [경기중]' : p.isResting ? ' [휴식]' : ''}
                                                       </option>
                                                     );
                                                   })}
@@ -4798,28 +4918,23 @@ export default function TennisApp() {
                                                 if (picked.some((p) => !p)) return;
                                                 const wA = getCompositeSkillScore(picked[0]) + getCompositeSkillScore(picked[1]);
                                                 const wB = getCompositeSkillScore(picked[2]) + getCompositeSkillScore(picked[3]);
-                                                setManualCrossGroupNext((prev) => ({
-                                                  ...prev,
-                                                  [court.courtNumber]: {
-                                                    gameId: `custom_cross_${Date.now()}`,
-                                                    gameNumber: (activeOther.games?.length || 0) + 1,
-                                                    courtNumber: activeOther.courtNumber,
-                                                    sourceGroup: activeOther.resolvedGroupName,
-                                                    isCrossGroup: true,
-                                                    teamA: [
-                                                      `${picked[0].name} (${picked[0].grade || '은배'})`,
-                                                      `${picked[1].name} (${picked[1].grade || '은배'})`,
-                                                    ],
-                                                    teamB: [
-                                                      `${picked[2].name} (${picked[2].grade || '은배'})`,
-                                                      `${picked[3].name} (${picked[3].grade || '은배'})`,
-                                                    ],
-                                                    teamAWeight: wA,
-                                                    teamBWeight: wB,
-                                                    skillDiff: Math.abs(wA - wB),
-                                                  },
-                                                }));
-                                                setCrossGroupPickerCourtNum(null);
+                                                applyOrQueueCrossGroupMatch({
+                                                  gameId: `custom_cross_${Date.now()}`,
+                                                  gameNumber: (customTargetGroup.games?.length || 0) + 1,
+                                                  courtNumber: customTargetGroup.courtNumber,
+                                                  sourceGroup: customTargetGroup.resolvedGroupName,
+                                                  teamA: [
+                                                    `${picked[0].name} (${picked[0].grade === '고령자부' ? '시니어' : picked[0].grade || '은배'})`,
+                                                    `${picked[1].name} (${picked[1].grade === '고령자부' ? '시니어' : picked[1].grade || '은배'})`,
+                                                  ],
+                                                  teamB: [
+                                                    `${picked[2].name} (${picked[2].grade === '고령자부' ? '시니어' : picked[2].grade || '은배'})`,
+                                                    `${picked[3].name} (${picked[3].grade === '고령자부' ? '시니어' : picked[3].grade || '은배'})`,
+                                                  ],
+                                                  teamAWeight: wA,
+                                                  teamBWeight: wB,
+                                                  skillDiff: Math.abs(wA - wB),
+                                                });
                                               }}
                                               className={`w-full py-1.5 rounded-lg text-[11px] font-black transition ${
                                                 crossGroupCustomSlots.every((id) => Boolean(id))
@@ -4827,7 +4942,9 @@ export default function TennisApp() {
                                                   : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                                               }`}
                                             >
-                                              ✓ 선택한 4명으로 NEXT 대기 미리보기 적용
+                                              {isTargetCourtEmpty
+                                                ? '✓ 선택한 4명으로 빈 코트 즉시 투입'
+                                                : '✓ 선택한 4명으로 NEXT 대기 미리보기 적용'}
                                             </button>
                                           </div>
                                         )}
@@ -6537,14 +6654,33 @@ export default function TennisApp() {
                   if (config.mode === 'KDK' && Array.isArray(config.matches) && config.matches.length > 0) {
                     try {
                       const courtNums = config.selectedCourts && config.selectedCourts.length > 0 ? config.selectedCourts : [1, 2];
-                      const kdkCourtsPayload = courtNums.map((cNum) => {
+                      const participantsById = new Map<string, any>(
+                        (Array.isArray(config.participants) ? config.participants : []).map((p) => [p.id, p])
+                      );
+                      const kdkCourtsPayload = courtNums.map((cNum, cIdx) => {
                         const courtMatches = config.matches.filter((m) => m.courtNumber === cNum);
+                        const matchedGroup =
+                          Array.isArray(config.groups) && config.groups.length > 0
+                            ? config.groups.find(
+                                (g) => Array.isArray(g.assignedCourts) && g.assignedCourts.includes(cNum)
+                              ) || config.groups[cIdx]
+                            : undefined;
+
                         const courtPlayersMap: Record<string, any> = {};
-                        courtMatches.forEach((m) => {
-                          [...m.teamA, ...m.teamB].forEach((p) => {
-                            if (p && p.id) courtPlayersMap[p.id] = p;
+                        if (matchedGroup && Array.isArray(matchedGroup.playerIds) && matchedGroup.playerIds.length > 0) {
+                          matchedGroup.playerIds.forEach((pid: string) => {
+                            const found = participantsById.get(pid);
+                            if (found) {
+                              courtPlayersMap[pid] = { ...found, groupName: matchedGroup.groupName };
+                            }
                           });
-                        });
+                        } else {
+                          courtMatches.forEach((m) => {
+                            [...m.teamA, ...m.teamB].forEach((p) => {
+                              if (p && p.id) courtPlayersMap[p.id] = p;
+                            });
+                          });
+                        }
                         const cPlayers = Object.values(courtPlayersMap);
                         const cGames = courtMatches.map((m, gIdx) => ({
                           id: m.id || `c${cNum}_g${gIdx + 1}`,
