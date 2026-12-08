@@ -1150,6 +1150,69 @@ export default function TennisApp() {
         }
       });
 
+      // 0.5순위: 빈 코트에 타 그룹 경기가 투입되어 진행 중이고 '타 그룹 대기 자동 연계'가 켜져 있으면,
+      // 해당 타 그룹(sourceCourtNumber)의 남은 대기 경기를 NEXT 대기에 우선 연속 연결
+      const liveCurCourt = courts.find((c) => c.courtNumber === courtNum);
+      if (
+        allowCrossGroupNext &&
+        liveCurCourt?.sourceCourtNumber &&
+        liveCurCourt.sourceCourtNumber !== courtNum
+      ) {
+        const sourceKdk = parsedKdk.find((c: any) => c.courtNumber === liveCurCourt.sourceCourtNumber);
+        if (sourceKdk && Array.isArray(sourceKdk.games)) {
+          const curCourtPlayerNames = new Set(
+            [...(liveCurCourt.teamA || []), ...(liveCurCourt.teamB || [])].map((s) => s.split('(')[0].trim())
+          );
+          const otherBusyNames = new Set<string>();
+          courts.forEach((c) => {
+            if (c.courtNumber !== courtNum && c.status === 'playing') {
+              [...(c.teamA || []), ...(c.teamB || [])].forEach((pStr) => {
+                const clean = pStr.split('(')[0].trim();
+                if (clean && clean !== '선수 배정 필요') otherBusyNames.add(clean);
+              });
+            }
+          });
+          const remainingSourceGames = sourceKdk.games
+            .filter(
+              (g: any) =>
+                !g.completed &&
+                g.gameNumber !== liveCurCourt.activeGameNumber &&
+                Array.isArray(g.teamA) &&
+                Array.isArray(g.teamB)
+            )
+            .sort((a: any, b: any) => (a.gameNumber || 0) - (b.gameNumber || 0));
+
+          for (const g of remainingSourceGames) {
+            const names = [g.teamA[0]?.name, g.teamA[1]?.name, g.teamB[0]?.name, g.teamB[1]?.name].filter(Boolean);
+            if (new Set(names).size === 4 && !names.some((n) => otherBusyNames.has(n))) {
+              // 현재 이 코트에서 뛰고 있는 경기와 완전히 동일한 조합이면 건너뜀
+              const isSameAsCurrent = names.every((n) => curCourtPlayerNames.has(n));
+              if (isSameAsCurrent) continue;
+              return {
+                gameNumber: g.gameNumber,
+                courtNumber: sourceKdk.courtNumber,
+                sourceGroup:
+                  liveCurCourt.activeGroupName ||
+                  sourceKdk.groupName ||
+                  resolveGroupNameForCourt(sourceKdk.courtNumber, activeGroupCourtMap),
+                isCrossGroup: true,
+                teamA: [
+                  `${g.teamA[0]?.name || ''} (${g.teamA[0]?.grade === '고령자부' ? '시니어' : g.teamA[0]?.grade || '은배'})`,
+                  `${g.teamA[1]?.name || ''} (${g.teamA[1]?.grade === '고령자부' ? '시니어' : g.teamA[1]?.grade || '은배'})`,
+                ],
+                teamB: [
+                  `${g.teamB[0]?.name || ''} (${g.teamB[0]?.grade === '고령자부' ? '시니어' : g.teamB[0]?.grade || '은배'})`,
+                  `${g.teamB[1]?.name || ''} (${g.teamB[1]?.grade === '고령자부' ? '시니어' : g.teamB[1]?.grade || '은배'})`,
+                ],
+                teamAWeight: g.teamAWeight,
+                teamBWeight: g.teamBWeight,
+                skillDiff: g.skillDiff,
+              };
+            }
+          }
+        }
+      }
+
       // 1순위: 해당 코트의 KDK_V2025 순서표 확인
       const thisCourtKdk = parsedKdk.find((c: any) => c.courtNumber === courtNum);
       if (thisCourtKdk && Array.isArray(thisCourtKdk.games)) {
@@ -4732,6 +4795,8 @@ export default function TennisApp() {
                                           delete next[court.courtNumber];
                                           return next;
                                         });
+                                        // 빈 코트에 타 그룹 대기 경기 즉시 투입 시 '타 그룹 대기 자동 연계'를 기본 켜짐으로 활성화
+                                        setAllowCrossGroupNext(true);
                                       } else {
                                         setManualCrossGroupNext((prev) => ({
                                           ...prev,
