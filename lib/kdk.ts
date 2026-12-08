@@ -529,10 +529,13 @@ export function calculateKdkStandingsWithAgeTiebreak(
     };
   });
 
-  // 경기 내 등장한 선수 중 players 배열에 누락된 선수가 있으면 자동 보완
+  // players 배열이 명시적으로 전달된 경우 소속 그룹 선수만 엄격히 집계 (타 그룹 대타/교차 경기 선수 혼입 방지)
+  // players 배열이 비어 있는 경우에만 경기 기록에서 선수를 자동 보완
+  const allowAutoAddFromGames = safePlayers.length === 0;
   const ensurePlayer = (p?: Player | null) => {
     if (!p || !p.id) return;
     if (!map[p.id]) {
+      if (!allowAutoAddFromGames) return;
       const playerAge = resolvePlayerAge(p, 40);
       map[p.id] = {
         rank: 0,

@@ -6537,14 +6537,33 @@ export default function TennisApp() {
                   if (config.mode === 'KDK' && Array.isArray(config.matches) && config.matches.length > 0) {
                     try {
                       const courtNums = config.selectedCourts && config.selectedCourts.length > 0 ? config.selectedCourts : [1, 2];
-                      const kdkCourtsPayload = courtNums.map((cNum) => {
+                      const participantsById = new Map<string, any>(
+                        (Array.isArray(config.participants) ? config.participants : []).map((p) => [p.id, p])
+                      );
+                      const kdkCourtsPayload = courtNums.map((cNum, cIdx) => {
                         const courtMatches = config.matches.filter((m) => m.courtNumber === cNum);
+                        const matchedGroup =
+                          Array.isArray(config.groups) && config.groups.length > 0
+                            ? config.groups.find(
+                                (g) => Array.isArray(g.assignedCourts) && g.assignedCourts.includes(cNum)
+                              ) || config.groups[cIdx]
+                            : undefined;
+
                         const courtPlayersMap: Record<string, any> = {};
-                        courtMatches.forEach((m) => {
-                          [...m.teamA, ...m.teamB].forEach((p) => {
-                            if (p && p.id) courtPlayersMap[p.id] = p;
+                        if (matchedGroup && Array.isArray(matchedGroup.playerIds) && matchedGroup.playerIds.length > 0) {
+                          matchedGroup.playerIds.forEach((pid: string) => {
+                            const found = participantsById.get(pid);
+                            if (found) {
+                              courtPlayersMap[pid] = { ...found, groupName: matchedGroup.groupName };
+                            }
                           });
-                        });
+                        } else {
+                          courtMatches.forEach((m) => {
+                            [...m.teamA, ...m.teamB].forEach((p) => {
+                              if (p && p.id) courtPlayersMap[p.id] = p;
+                            });
+                          });
+                        }
                         const cPlayers = Object.values(courtPlayersMap);
                         const cGames = courtMatches.map((m, gIdx) => ({
                           id: m.id || `c${cNum}_g${gIdx + 1}`,

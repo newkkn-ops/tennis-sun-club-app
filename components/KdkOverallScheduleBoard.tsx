@@ -175,7 +175,8 @@ export default function KdkOverallScheduleBoard({
       });
 
       const playersList = Array.from(playerMap.values());
-      const standings = calculateKdkStandingsWithAgeTiebreak(playersList, groupGames);
+      const allKdkGames = kdkCourts.flatMap((c) => c.games || []);
+      const standings = calculateKdkStandingsWithAgeTiebreak(playersList, allKdkGames);
 
       const roundMap: Record<
         string,
