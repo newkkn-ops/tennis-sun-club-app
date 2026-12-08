@@ -376,11 +376,18 @@ export default function TennisApp() {
   const [adminTourFilter, setAdminTourFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
 
   // 1. 활성 진행 대회 판별 기준 명확화:
-  // 전체 대회 목록(tournaments) 중 현재 실제 진행 중인 대회(status === 'in_progress')가 존재하는지 기준으로 activeTournament 계산
+  // 현재 선택되어 진행 중인 대회(currentTournament)를 최우선 반영하고, 없으면 전체 목록에서 in_progress 대회 탐색
   const activeTournament = useMemo(() => {
+    if (
+      currentTournament &&
+      currentTournament.id !== 'tour-empty' &&
+      currentTournament.status === 'in_progress'
+    ) {
+      return currentTournament;
+    }
     const inProg = (tournamentHistory || []).find((t) => t && t.status === 'in_progress');
     return inProg || null;
-  }, [tournamentHistory]);
+  }, [currentTournament, tournamentHistory]);
 
   // 개설된 대회가 없거나 현재 대회가 빈 상태인지 판별
   const hasNoTournament = Boolean(
@@ -3943,13 +3950,14 @@ export default function TennisApp() {
 
                       const activeGroupLabels: string[] = [];
                       playingCourts.forEach((c) => {
-                        let label = c.activeGroupName || '';
+                        let label = (c.activeGroupName || '').trim();
                         if (!label) {
                           const mapped = Object.entries(groupCourtMapping || {})
                             .filter(([, nums]) => Array.isArray(nums) && nums.includes(c.courtNumber))
-                            .map(([gKey]) => gKey);
+                            .map(([gKey]) => gKey.replace(/그룹$/g, '').trim())
+                            .filter(Boolean);
                           if (mapped.length > 0) {
-                            label = `${mapped.join('·')}그룹`;
+                            label = mapped.map((m) => `${m}그룹`).join(' · ');
                           }
                         }
                         if (!label) {
@@ -3961,6 +3969,8 @@ export default function TennisApp() {
                         if (!label) {
                           label = `${String.fromCharCode(64 + Math.max(1, c.courtNumber))}그룹`;
                         }
+                        // '그룹그룹' 중복 방어 정규화
+                        label = label.replace(/(그룹)+/g, '그룹').trim();
                         if (label && !activeGroupLabels.includes(label)) {
                           activeGroupLabels.push(label);
                         }
@@ -3968,13 +3978,7 @@ export default function TennisApp() {
 
                       let activeSummaryText = '대기중';
                       if (activeGroupLabels.length > 0) {
-                        const allEndWithGroup = activeGroupLabels.every((l) => l.endsWith('그룹'));
-                        if (allEndWithGroup) {
-                          const prefixes = activeGroupLabels.map((l) => l.replace(/그룹$/, ''));
-                          activeSummaryText = `${prefixes.join('·')}그룹 진행중`;
-                        } else {
-                          activeSummaryText = `${activeGroupLabels.join('·')} 진행중`;
-                        }
+                        activeSummaryText = `${activeGroupLabels.join(' · ')} 진행중`;
                       } else if (completedCnt > 0 && completedCnt === courts.length) {
                         activeSummaryText = '전체 종료';
                       }
