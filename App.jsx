@@ -13,6 +13,12 @@ import {
   MIN_AUTH_PASSWORD_LENGTH,
   recordMatchResultToSupabase,
 } from './lib/supabase';
+import {
+  subscribeCloudSync,
+  scheduleCloudPush,
+  pushCloudSnapshotNow,
+  ClubCloudSnapshot,
+} from './lib/cloudSync';
 import SafeBoundary from './components/SafeBoundary';
 import AdminTournamentManager, {
   TournamentConfig,
@@ -475,6 +481,9 @@ export default function TennisApp() {
     try {
       localStorage.setItem('sun_tennis_tournaments', JSON.stringify(nextList));
     } catch {}
+    if (isAdmin) {
+      scheduleCloudPush(true, { tournaments: nextList }, 250);
+    }
   };
 
   // 관리자 전용: 생성된 대회 또는 종료된 대회 개별 삭제
@@ -528,6 +537,9 @@ export default function TennisApp() {
     try {
       localStorage.setItem('sun_tennis_past_tour_stats', JSON.stringify(stats));
     } catch {}
+    if (isAdmin) {
+      scheduleCloudPush(true, { pastTourStats: stats }, 250);
+    }
   };
 
   // 관리자 전용: 대회 상태 전환 (진행중 <-> 종료됨)
@@ -670,13 +682,63 @@ export default function TennisApp() {
     return {};
   });
 
+  const isRemoteSyncingRef = useRef(false);
+  const courtsRef = useRef<CourtMatch[]>([]);
+  const isAdminRef = useRef(isAdmin);
+  isAdminRef.current = isAdmin;
+
   const saveGroupCourtMapping = (mapping: Record<string, number[]>) => {
     setGroupCourtMapping(mapping);
     try {
       localStorage.setItem('sun_tennis_group_courts', JSON.stringify(mapping));
       window.dispatchEvent(new CustomEvent('sun-tennis-kdk-sync'));
     } catch {}
+    if (isAdminRef.current && !isRemoteSyncingRef.current) {
+      scheduleCloudPush(true, { groupCourtMapping: mapping, liveCourts: courtsRef.current }, 250);
+    }
   };
+
+  // PC ↔ 모바일(PWA/브라우저) 실시간 양방향 클라우드 동기화 구독
+  useEffect(() => {
+    const unsubscribe = subscribeCloudSync((snap: ClubCloudSnapshot) => {
+      isRemoteSyncingRef.current = true;
+      try {
+        if (Array.isArray(snap.tournaments)) {
+          setTournamentHistory(snap.tournaments);
+          const activeInCloud = snap.tournaments.find((t: any) => t.status === 'in_progress');
+          setCurrentTournament(activeInCloud || EMPTY_TOURNAMENT);
+        }
+        if (snap.pastTourStats && typeof snap.pastTourStats === 'object') {
+          setPastTourStats({ ...DEFAULT_PAST_TOURNAMENT_STATS, ...snap.pastTourStats });
+        }
+        if (snap.groupCourtMapping && typeof snap.groupCourtMapping === 'object') {
+          setGroupCourtMapping(snap.groupCourtMapping);
+        }
+        if (Array.isArray(snap.liveCourts) && snap.liveCourts.length > 0) {
+          setCourts(snap.liveCourts);
+        }
+      } finally {
+        setTimeout(() => {
+          isRemoteSyncingRef.current = false;
+        }, 120);
+      }
+    });
+
+    // 하위 컴포넌트(KDK 대진표, 토너먼트 브래킷/코트 배정 등) 로컬 수정 시 관리자 자동 클라우드 푸시
+    const handleLocalModuleSync = () => {
+      if (isAdminRef.current && !isRemoteSyncingRef.current) {
+        scheduleCloudPush(true, { liveCourts: courtsRef.current }, 350);
+      }
+    };
+    window.addEventListener('sun-tennis-kdk-sync', handleLocalModuleSync);
+    window.addEventListener('sun-tennis-tournament-bracket-sync', handleLocalModuleSync);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('sun-tennis-kdk-sync', handleLocalModuleSync);
+      window.removeEventListener('sun-tennis-tournament-bracket-sync', handleLocalModuleSync);
+    };
+  }, []);
 
   // 새 대회 개설 모달 상태 (가입회원/미가입회원 선택 + 임의선수 등록 + 실력균형 자동/수동 배정)
   const [showNewTourModal, setShowNewTourModal] = useState<boolean>(false);
@@ -887,6 +949,19 @@ export default function TennisApp() {
   // 3. 관리자 코트 동적 생성 및 넘버 관리 상태 (진행 중인 대회가 없으면 기본 빈 상태 [])
   // ----------------------------------------------------
   const [courts, setCourts] = useState<CourtMatch[]>([]);
+  courtsRef.current = courts;
+
+  // 관리자 코트 현황(스코어, 진행/대기, 타 그룹 대기 반영, 경기 종료) 변경 시 자동 클라우드 동기화
+  const hasMountedCourtsSyncRef = useRef(false);
+  useEffect(() => {
+    if (!hasMountedCourtsSyncRef.current) {
+      hasMountedCourtsSyncRef.current = true;
+      return;
+    }
+    if (isAdmin && !isRemoteSyncingRef.current) {
+      scheduleCloudPush(true, { liveCourts: courts }, 350);
+    }
+  }, [courts, isAdmin]);
   // KDK 스토리지 변경 시 NEXT 미리보기 및 코트 상태 실시간 재계산을 위한 동기화 트리거 상태
   const [kdkStorageVersion, setKdkStorageVersion] = useState<number>(0);
 
