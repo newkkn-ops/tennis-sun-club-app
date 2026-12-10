@@ -78,10 +78,11 @@ export default function TournamentCourtBoard({
   });
   // 빈 코트/완료 코트에서 관리자가 수동으로 고른 다음 경기 선택 임시 상태
   const [pendingSelections, setPendingSelections] = useState<Record<number, string>>({});
-  // 코트 이동 모달 상태 (관리자 전용 · 진행/배정된 경기를 빈 코트로 이동)
+  // 코트 이동 모달 상태 (관리자 전용 · 빈 코트 선택 -> 이동 전 확인 알림 -> 이동 확정)
   const [moveCourtTarget, setMoveCourtTarget] = useState<{
     fromCourtNum: number;
     item: ReadyTournamentMatchItem;
+    selectedToCourtNum?: number | null;
   } | null>(null);
 
   const handleMoveMatchToCourt = (
@@ -1018,7 +1019,62 @@ export default function TournamentCourtBoard({
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 text-center text-slate-400 font-bold">
                   이동 가능한 빈 코트가 없습니다.
                 </div>
+              ) : moveCourtTarget.selectedToCourtNum ? (
+                /* 2단계: 이동 전 최종 확인 알림 */
+                <div className="bg-slate-950 border border-emerald-500/40 rounded-xl p-3 space-y-2.5">
+                  <div className="text-center space-y-1">
+                    <span className="inline-block px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 text-[10px] font-black">
+                      이동 전 확인
+                    </span>
+                    <p className="text-sm font-black text-white">
+                      {moveCourtTarget.fromCourtNum}번 코트 ➔{' '}
+                      <span className="text-emerald-400">{moveCourtTarget.selectedToCourtNum}번 코트</span>로 이동할까요?
+                    </p>
+                  </div>
+                  <div className="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 space-y-1 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400 font-bold">경기</span>
+                      <span className="text-amber-300 font-black truncate">{moveCourtTarget.item.stageLabel}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400 font-bold">대진</span>
+                      <span className="text-white font-bold truncate">
+                        {moveCourtTarget.item.teamALabel} vs {moveCourtTarget.item.teamBLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400 font-bold">현재 스코어</span>
+                      <span className="text-emerald-300 font-black font-mono">
+                        {moveCourtTarget.item.scoreA} : {moveCourtTarget.item.scoreB}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setMoveCourtTarget(null)}
+                      className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer transition"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      autoFocus
+                      onClick={() =>
+                        handleMoveMatchToCourt(
+                          moveCourtTarget.fromCourtNum,
+                          moveCourtTarget.selectedToCourtNum!,
+                          moveCourtTarget.item
+                        )
+                      }
+                      className="py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black cursor-pointer shadow-md transition"
+                    >
+                      이동 확정
+                    </button>
+                  </div>
+                </div>
               ) : (
+                /* 1단계: 이동할 빈 코트 선택 */
                 <div className="space-y-1.5">
                   {courtNumbers.map((cNum) => {
                     const isCurrent = cNum === moveCourtTarget.fromCourtNum;
@@ -1031,10 +1087,8 @@ export default function TournamentCourtBoard({
                         type="button"
                         disabled={disabled}
                         onClick={() =>
-                          handleMoveMatchToCourt(
-                            moveCourtTarget.fromCourtNum,
-                            cNum,
-                            moveCourtTarget.item
+                          setMoveCourtTarget((prev) =>
+                            prev ? { ...prev, selectedToCourtNum: cNum } : null
                           )
                         }
                         className={`w-full px-3 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 font-bold transition ${
@@ -1061,13 +1115,15 @@ export default function TournamentCourtBoard({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => setMoveCourtTarget(null)}
-                className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer transition"
-              >
-                닫기
-              </button>
+              {!moveCourtTarget.selectedToCourtNum && (
+                <button
+                  type="button"
+                  onClick={() => setMoveCourtTarget(null)}
+                  className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer transition"
+                >
+                  닫기
+                </button>
+              )}
             </div>
           </div>
         );
