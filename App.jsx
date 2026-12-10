@@ -19,6 +19,13 @@ import {
   pushCloudSnapshotNow,
   ClubCloudSnapshot,
 } from './lib/cloudSync';
+import {
+  registerActiveSession,
+  checkActiveSessionValidity,
+  clearActiveSession,
+  checkDuplicateLoginId,
+  SESSION_REGISTRY_STORAGE_KEY,
+} from './lib/sessionGuard';
 import SafeBoundary from './components/SafeBoundary';
 import AdminTournamentManager, {
   TournamentConfig,
@@ -307,6 +314,7 @@ export default function TennisApp() {
   const [authMessage, setAuthMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [loginId, setLoginId] = useState<string>('');
+  const [loginIdDupStatus, setLoginIdDupStatus] = useState<'idle' | 'checking' | 'available' | 'duplicate'>('idle');
   const [password, setPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
   const [signUpName, setSignUpName] = useState<string>('');
@@ -2563,6 +2571,17 @@ export default function TennisApp() {
 
       setAuthLoading(true);
       try {
+        // 0. 프론트엔드 + DB(가입회원·승인대기 전체) 중복 아이디 사전 검증
+        const dupCheck = await checkDuplicateLoginId(trimmedId, registeredPlayers);
+        if (dupCheck.isDuplicate) {
+          setLoginIdDupStatus('duplicate');
+          setAuthMessage({
+            type: 'error',
+            text: '이미 사용 중이거나 신청된 아이디입니다. 다른 아이디를 입력해 주세요.',
+          });
+          return;
+        }
+
         // 1. Supabase Auth 회원가입 요청 (supabase.auth.signUp)
         const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
           email: authEmail,
@@ -2582,15 +2601,28 @@ export default function TennisApp() {
         if (signUpError) {
           const rawMsg = signUpError.message || '';
           const lowerMsg = rawMsg.toLowerCase();
+          if (lowerMsg.includes('already registered') || lowerMsg.includes('already exists')) {
+            setLoginIdDupStatus('duplicate');
+          }
           setAuthMessage({
             type: 'error',
             text: lowerMsg.includes('already registered') || lowerMsg.includes('already exists')
-              ? `이미 사용 중이거나 가입 신청된 아이디(${trimmedId})입니다. 다른 아이디를 입력해 주세요.`
+              ? '이미 사용 중이거나 신청된 아이디입니다. 다른 아이디를 입력해 주세요.'
               : lowerMsg.includes('password')
               ? `비밀번호 조건을 확인해 주세요. (최소 ${MIN_AUTH_PASSWORD_LENGTH}자 이상) · ${rawMsg}`
               : lowerMsg.includes('email')
               ? `사용할 수 없는 아이디 형식입니다. 영문/숫자/한글 아이디로 다시 시도해 주세요. · ${rawMsg}`
               : `회원가입 실패: ${rawMsg}`,
+          });
+          return;
+        }
+
+        // Supabase가 기존 계정에 대해 빈 identities 배열을 반환하는 경우 중복 아이디로 차단
+        if (Array.isArray(signUpData?.user?.identities) && signUpData.user.identities.length === 0) {
+          setLoginIdDupStatus('duplicate');
+          setAuthMessage({
+            type: 'error',
+            text: '이미 사용 중이거나 신청된 아이디입니다. 다른 아이디를 입력해 주세요.',
           });
           return;
         }
@@ -2736,6 +2768,7 @@ export default function TennisApp() {
           isGuest: false,
         };
 
+        await registerActiveSession(loggedUser.id, trimmedId);
         setCurrentUser(loggedUser);
         setRole(resolvedRole);
         setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
@@ -2971,6 +3004,7 @@ export default function TennisApp() {
       approvalStatus: 'approved',
     };
 
+    await registerActiveSession(adminUser.id, trimmedAdminId);
     setCurrentUser(adminUser);
     setRole('admin');
     setActiveTab('admin');
@@ -2980,9 +3014,13 @@ export default function TennisApp() {
     setAdminLoginError('');
   };
 
-  // 로그아웃 핸들러 (Supabase Auth 세션 종료)
+  // 로그아웃 핸들러 (Supabase Auth 세션 종료 + 단일 활성 세션 정리)
   const handleLogout = async () => {
     try {
+      await clearActiveSession(
+        currentUser?.id,
+        currentUser?.username || currentUser?.email
+      );
       await supabase.auth.signOut();
       localStorage.removeItem('sun_tennis_session_state');
     } catch {}
@@ -2993,6 +3031,56 @@ export default function TennisApp() {
     setConfirmPassword('');
     setAuthMessage(null);
   };
+
+  // 동일 아이디 동시 로그인 방지: 다른 기기/브라우저에서 로그인 시 현재 기기 세션 즉시 종료
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    let cancelled = false;
+    const uid = currentUser.id;
+    const lid = currentUser.username || currentUser.email || uid;
+
+    const verifySession = async () => {
+      if (cancelled) return;
+      const result = await checkActiveSessionValidity(uid, lid);
+      if (cancelled || result.valid) return;
+
+      const reason =
+        result.reason || '다른 기기에서 로그인되어 현재 기기 세션이 종료되었습니다.';
+      try {
+        await supabase.auth.signOut();
+        localStorage.removeItem('sun_tennis_session_state');
+      } catch {}
+      setCurrentUser(null);
+      setRole('member');
+      setActiveTab('courts');
+      setPassword('');
+      setConfirmPassword('');
+      setAuthMessage({ type: 'error', text: reason });
+      alert(`⚠️ ${reason}`);
+    };
+
+    const intervalId = window.setInterval(verifySession, 10000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void verifySession();
+      }
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === SESSION_REGISTRY_STORAGE_KEY) {
+        void verifySession();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('storage', handleStorage);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [currentUser?.id, currentUser?.username, currentUser?.email]);
 
   // ============================================================================
   // [백버튼 단계별 뒤로가기 히스토리 스택 & 2회 연속 입력 시 앱 종료 확인 알람]
@@ -3257,10 +3345,43 @@ export default function TennisApp() {
                   type="text"
                   placeholder={isSignUp ? '사용할 아이디 입력 (예: sun01, chulsoo)' : '아이디 입력 (예: chulsoo, admin)'}
                   value={loginId}
-                  onChange={(e) => setLoginId(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  onChange={(e) => {
+                    setLoginId(e.target.value);
+                    if (loginIdDupStatus !== 'idle') setLoginIdDupStatus('idle');
+                  }}
+                  onBlur={async () => {
+                    if (!isSignUp) return;
+                    const trimmed = loginId.trim();
+                    if (trimmed.length < 2) {
+                      setLoginIdDupStatus('idle');
+                      return;
+                    }
+                    setLoginIdDupStatus('checking');
+                    const res = await checkDuplicateLoginId(trimmed, registeredPlayers);
+                    setLoginIdDupStatus(res.isDuplicate ? 'duplicate' : 'available');
+                  }}
+                  className={`w-full px-4 py-2.5 bg-slate-950 border rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 ${
+                    isSignUp && loginIdDupStatus === 'duplicate'
+                      ? 'border-rose-500 focus:ring-rose-400'
+                      : isSignUp && loginIdDupStatus === 'available'
+                      ? 'border-emerald-500/70 focus:ring-emerald-400'
+                      : 'border-slate-800 focus:ring-amber-400'
+                  }`}
                   required
                 />
+                {isSignUp && loginIdDupStatus === 'checking' && (
+                  <p className="mt-1 text-[11px] text-slate-400">아이디 중복 여부를 확인 중입니다...</p>
+                )}
+                {isSignUp && loginIdDupStatus === 'duplicate' && (
+                  <p className="mt-1 text-[11px] font-bold text-rose-400">
+                    ⚠️ 이미 사용 중이거나 신청된 아이디입니다. 다른 아이디를 입력해 주세요.
+                  </p>
+                )}
+                {isSignUp && loginIdDupStatus === 'available' && (
+                  <p className="mt-1 text-[11px] font-semibold text-emerald-400">
+                    ✓ 사용 가능한 아이디입니다.
+                  </p>
+                )}
               </div>
 
               {/* 비밀번호 입력 */}
