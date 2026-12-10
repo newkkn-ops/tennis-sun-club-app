@@ -661,7 +661,51 @@ export default function AdminTournamentManager({
     }
   }, [tournamentMode, assignmentType, matchDiscipline, selectedParticipants.length]);
 
-  // 조 박스 내 슬롯 선수 선택 (동일 선수 중복 방지 및 자동 맞교환 스왑)
+  // 예선 조별 수동배치 선수 선택 팝업 상태
+  const [playerPickerTarget, setPlayerPickerTarget] = useState<{
+    groupId: string;
+    groupName: string;
+    slotId: string;
+    teamNum: number;
+    field: 'player1Id' | 'player2Id';
+    currentPlayerId: string;
+  } | null>(null);
+
+  // 현재 예선 조 전체(manualTourGroups)에서 이미 배정된 선수들의 소속 위치 맵
+  const assignedTourPlayerLocMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { groupId: string; groupName: string; slotId: string; teamNum: number; field: 'player1Id' | 'player2Id'; label: string }
+    >();
+    manualTourGroups.forEach((g) => {
+      g.slots.forEach((s, sIdx) => {
+        const teamLabel = matchDiscipline === 'SINGLES' ? `선수${sIdx + 1}` : `팀${sIdx + 1}`;
+        if (s.player1Id) {
+          map.set(s.player1Id, {
+            groupId: g.groupId,
+            groupName: g.groupName,
+            slotId: s.slotId,
+            teamNum: sIdx + 1,
+            field: 'player1Id',
+            label: `${g.groupName}·${teamLabel}`,
+          });
+        }
+        if (s.player2Id) {
+          map.set(s.player2Id, {
+            groupId: g.groupId,
+            groupName: g.groupName,
+            slotId: s.slotId,
+            teamNum: sIdx + 1,
+            field: 'player2Id',
+            label: `${g.groupName}·${teamLabel}`,
+          });
+        }
+      });
+    });
+    return map;
+  }, [manualTourGroups, matchDiscipline]);
+
+  // 조 박스 내 슬롯 선수 선택 (동일 선수 중복 방지 및 기존 팀에서 자동 제거/맞교환)
   const handleSelectManualTourPlayer = (
     targetGroupId: string,
     targetSlotId: string,
@@ -669,28 +713,19 @@ export default function AdminTournamentManager({
     newPlayerId: string
   ) => {
     setManualTourGroups((prev) => {
-      // 기존 슬롯에 있던 선수 ID 확인
-      let oldPlayerId = '';
-      for (const g of prev) {
-        if (g.groupId === targetGroupId) {
-          const s = g.slots.find((item) => item.slotId === targetSlotId);
-          if (s) oldPlayerId = (s[field] as string) || '';
-        }
-      }
-
       return prev.map((g) => ({
         ...g,
         slots: g.slots.map((s) => {
           let nextP1 = s.player1Id;
           let nextP2 = s.player2Id;
 
-          // 다른 슬롯/필드에 이미 배정된 선수라면 기존 위치와 자동 맞교환(스왑)
+          // 다른 팀/조/슬롯에 이미 배정된 선수를 선택하면 기존 자리에서는 자동으로 비움(중복 원천 차단)
           if (newPlayerId) {
             if (!(g.groupId === targetGroupId && s.slotId === targetSlotId && field === 'player1Id')) {
-              if (nextP1 === newPlayerId) nextP1 = oldPlayerId;
+              if (nextP1 === newPlayerId) nextP1 = '';
             }
             if (!(g.groupId === targetGroupId && s.slotId === targetSlotId && field === 'player2Id')) {
-              if (nextP2 === newPlayerId) nextP2 = oldPlayerId;
+              if (nextP2 === newPlayerId) nextP2 = '';
             }
           }
 
@@ -3669,51 +3704,70 @@ export default function AdminTournamentManager({
                                 </div>
                               </div>
 
-                              {/* 선수 1 선택 (단식/복식 공통) */}
-                              <select
-                                value={slot.player1Id}
-                                onChange={(e) =>
-                                  handleSelectManualTourPlayer(
-                                    g.groupId,
-                                    slot.slotId,
-                                    'player1Id',
-                                    e.target.value
-                                  )
-                                }
-                                className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white font-bold focus:outline-none focus:border-amber-400"
-                              >
-                                <option value="">
-                                  {matchDiscipline === 'SINGLES' ? '-- 선수 선택 --' : '-- 선수 1 선택 --'}
-                                </option>
-                                {selectedParticipants.map((p) => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.name} ({p.grade}·{getPlayerWeight(p)}점){p.isGuest ? ' [미가입]' : ''}
-                                  </option>
-                                ))}
-                              </select>
+                              {/* 선수 1 선택 버튼 (클릭 시 배정 상태 색상 구분 모달 오픈) */}
+                              {(() => {
+                                const p1 = selectedParticipants.find((p) => p.id === slot.player1Id);
+                                const p2 = selectedParticipants.find((p) => p.id === slot.player2Id);
+                                return (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPlayerPickerTarget({
+                                          groupId: g.groupId,
+                                          groupName: g.groupName,
+                                          slotId: slot.slotId,
+                                          teamNum: sIdx + 1,
+                                          field: 'player1Id',
+                                          currentPlayerId: slot.player1Id || '',
+                                        })
+                                      }
+                                      className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-bold border text-left flex items-center justify-between gap-1.5 cursor-pointer transition ${
+                                        p1
+                                          ? 'bg-slate-900 border-amber-500/40 text-white hover:border-amber-400'
+                                          : 'bg-slate-900/60 border-dashed border-slate-700 text-slate-400 hover:border-amber-400/60'
+                                      }`}
+                                    >
+                                      <span className="truncate">
+                                        {p1
+                                          ? `${p1.name} (${p1.grade === '고령자부' ? '시니어' : p1.grade}·${getPlayerWeight(p1)}점)`
+                                          : matchDiscipline === 'SINGLES'
+                                          ? '-- 선수 선택 --'
+                                          : '-- 선수 1 선택 --'}
+                                      </span>
+                                      <span className="text-[10px] text-amber-300 shrink-0">▼</span>
+                                    </button>
 
-                              {/* 선수 2 선택 (복식 전용) */}
-                              {matchDiscipline === 'DOUBLES' && (
-                                <select
-                                  value={slot.player2Id || ''}
-                                  onChange={(e) =>
-                                    handleSelectManualTourPlayer(
-                                      g.groupId,
-                                      slot.slotId,
-                                      'player2Id',
-                                      e.target.value
-                                    )
-                                  }
-                                  className="w-full px-2 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white font-bold focus:outline-none focus:border-emerald-400"
-                                >
-                                  <option value="">-- 선수 2 선택 --</option>
-                                  {selectedParticipants.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                      {p.name} ({p.grade}·{getPlayerWeight(p)}점){p.isGuest ? ' [미가입]' : ''}
-                                    </option>
-                                  ))}
-                                </select>
-                              )}
+                                    {matchDiscipline === 'DOUBLES' && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPlayerPickerTarget({
+                                            groupId: g.groupId,
+                                            groupName: g.groupName,
+                                            slotId: slot.slotId,
+                                            teamNum: sIdx + 1,
+                                            field: 'player2Id',
+                                            currentPlayerId: slot.player2Id || '',
+                                          })
+                                        }
+                                        className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-bold border text-left flex items-center justify-between gap-1.5 cursor-pointer transition ${
+                                          p2
+                                            ? 'bg-slate-900 border-emerald-500/40 text-white hover:border-emerald-400'
+                                            : 'bg-slate-900/60 border-dashed border-slate-700 text-slate-400 hover:border-emerald-400/60'
+                                        }`}
+                                      >
+                                        <span className="truncate">
+                                          {p2
+                                            ? `${p2.name} (${p2.grade === '고령자부' ? '시니어' : p2.grade}·${getPlayerWeight(p2)}점)`
+                                            : '-- 선수 2 선택 --'}
+                                        </span>
+                                        <span className="text-[10px] text-emerald-300 shrink-0">▼</span>
+                                      </button>
+                                    )}
+                                  </>
+                                );
+                              })()}
                             </div>
                           ))}
                         </div>
@@ -3979,6 +4033,135 @@ export default function AdminTournamentManager({
           </span>
         </button>
       </div>
+
+      {/* 예선 조별 수동배치 선수 선택 모달 (이미 배정된 선수 색상 구분 + 선택 시 기존 팀에서 자동 제거) */}
+      {playerPickerTarget && (
+        <div
+          className="fixed inset-0 z-[130] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          onClick={() => setPlayerPickerTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-4 shadow-2xl space-y-3 text-xs max-h-[82vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5 shrink-0">
+              <div>
+                <h4 className="text-sm font-black text-amber-300">
+                  🎾 {playerPickerTarget.groupName} · {matchDiscipline === 'SINGLES' ? `선수 ${playerPickerTarget.teamNum}` : `팀 ${playerPickerTarget.teamNum}`} ({playerPickerTarget.field === 'player1Id' ? '선수 1' : '선수 2'}) 선택
+                </h4>
+                <p className="text-[10px] text-slate-400 mt-0.5">
+                  이미 다른 팀에 배정된 선수를 선택하면 기존 팀에서 자동으로 빠집니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPlayerPickerTarget(null)}
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-black cursor-pointer flex items-center justify-center shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 text-[10px]">
+                <span className="inline-flex items-center gap-1 text-slate-300">
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-700 border border-slate-500 inline-block" /> 미배정
+                </span>
+                <span className="inline-flex items-center gap-1 text-amber-300">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500/40 border border-amber-400 inline-block" /> 배정됨
+                </span>
+                <span className="inline-flex items-center gap-1 text-emerald-300">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/40 border border-emerald-400 inline-block" /> 현재 선택
+                </span>
+              </div>
+              {playerPickerTarget.currentPlayerId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSelectManualTourPlayer(
+                      playerPickerTarget.groupId,
+                      playerPickerTarget.slotId,
+                      playerPickerTarget.field,
+                      ''
+                    );
+                    setPlayerPickerTarget(null);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-500/40 text-[10px] font-bold cursor-pointer whitespace-nowrap"
+                >
+                  선택 해제(비우기)
+                </button>
+              )}
+            </div>
+
+            <div className="overflow-y-auto space-y-1.5 pr-1 flex-1">
+              {selectedParticipants.map((p) => {
+                const loc = assignedTourPlayerLocMap.get(p.id);
+                const isCurrentSlot =
+                  loc &&
+                  loc.groupId === playerPickerTarget.groupId &&
+                  loc.slotId === playerPickerTarget.slotId &&
+                  loc.field === playerPickerTarget.field;
+                const isAssignedElsewhere = Boolean(loc && !isCurrentSlot);
+                const gradeLabel = p.grade === '고령자부' ? '시니어' : p.grade || '은배';
+
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      handleSelectManualTourPlayer(
+                        playerPickerTarget.groupId,
+                        playerPickerTarget.slotId,
+                        playerPickerTarget.field,
+                        p.id
+                      );
+                      setPlayerPickerTarget(null);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition cursor-pointer ${
+                      isCurrentSlot
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-100 shadow-xs'
+                        : isAssignedElsewhere
+                        ? 'bg-amber-950/35 border-amber-500/40 text-amber-100 hover:border-amber-400'
+                        : 'bg-slate-950/90 border-slate-800 text-white hover:border-emerald-400/70'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                          isCurrentSlot
+                            ? 'bg-emerald-400'
+                            : isAssignedElsewhere
+                            ? 'bg-amber-400'
+                            : 'bg-slate-600'
+                        }`}
+                      />
+                      <span className="font-black truncate">{p.name}</span>
+                      <span className="text-[10px] text-slate-400 whitespace-nowrap shrink-0">
+                        ({gradeLabel}·{getPlayerWeight(p)}점){p.isGuest ? ' [미가입]' : ''}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 border ${
+                        isCurrentSlot
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                          : isAssignedElsewhere
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                          : 'bg-slate-800 text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      {isCurrentSlot
+                        ? '✓ 현재 선택됨'
+                        : isAssignedElsewhere
+                        ? `배정됨 (${loc?.label})`
+                        : '미배정'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
