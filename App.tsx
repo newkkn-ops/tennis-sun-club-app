@@ -20,6 +20,12 @@ import {
   ClubCloudSnapshot,
 } from './lib/cloudSync';
 import {
+  clampTennisScoreAdjust,
+  isValidTennisCompletedScore,
+  isTiebreakDeuce,
+  getTennisScoreValidationMessage,
+} from './lib/tennisScore';
+import {
   registerActiveSession,
   checkActiveSessionValidity,
   clearActiveSession,
@@ -1981,6 +1987,12 @@ export default function TennisApp() {
     const finalScoreA = Number(court.scoreA) || 0;
     const finalScoreB = Number(court.scoreB) || 0;
 
+    const scoreValidationMsg = getTennisScoreValidationMessage(finalScoreA, finalScoreB);
+    if (scoreValidationMsg) {
+      alert(scoreValidationMsg);
+      return;
+    }
+
     const confirmFinish = window.confirm(
       `🏁 [${courtNum}번 코트 경기 종료 확인]\n\n` +
         `TEAM A (${court.teamA.join(', ')}) : ${finalScoreA}점\n` +
@@ -2276,8 +2288,12 @@ export default function TennisApp() {
       prev.map((c) => {
         if (c.id === courtId) {
           if (isCourtOrGroupFinished(c)) return c;
-          const nextScoreA = team === 'A' ? Math.max(0, (c.scoreA || 0) + delta) : c.scoreA;
-          const nextScoreB = team === 'B' ? Math.max(0, (c.scoreB || 0) + delta) : c.scoreB;
+          const { scoreA: nextScoreA, scoreB: nextScoreB } = clampTennisScoreAdjust(
+            c.scoreA || 0,
+            c.scoreB || 0,
+            team,
+            delta
+          );
           return {
             ...c,
             scoreA: nextScoreA,
@@ -4432,6 +4448,11 @@ export default function TennisApp() {
                                     disabled={isCourtLocked}
                                     onClick={() => {
                                       if (isCourtLocked) return;
+                                      const scoreMsg = getTennisScoreValidationMessage(court.scoreA, court.scoreB);
+                                      if (scoreMsg) {
+                                        alert(scoreMsg);
+                                        return;
+                                      }
                                       const resolvedLabel =
                                         court.activeGroupName ||
                                         (assignedGroups.length > 0 ? `${assignedGroups.join('·')}그룹` : courtGroupName);

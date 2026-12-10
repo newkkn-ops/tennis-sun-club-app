@@ -1,6 +1,12 @@
 'use client';
 import React, { useState, useEffect, useMemo } from 'react';
 import { GRADE_WEIGHTS } from '../lib/kdk';
+import {
+  TENNIS_WIN_SCORE,
+  clampTennisScoreAdjust,
+  isValidTennisCompletedScore,
+  getTennisScoreValidationMessage,
+} from '../lib/tennisScore';
 
 export interface BracketParticipant {
   id: string;
@@ -472,6 +478,10 @@ export function applyTournamentMatchResultToStorage(
     let advancedToMain = false;
     let winnerLabel: string | undefined;
 
+    const safeScoreA = Math.max(0, Math.min(TENNIS_WIN_SCORE, Number(scoreA) || 0));
+    const safeScoreB = Math.max(0, Math.min(TENNIS_WIN_SCORE, Number(scoreB) || 0));
+    const effectiveCompleted = Boolean(completed) && isValidTennisCompletedScore(safeScoreA, safeScoreB);
+
     if (ref.stage === 'QUALIFYING' && ref.groupId) {
       qualifyingGroups = qualifyingGroups.map((g) => {
         if (g.groupId !== ref.groupId) return g;
@@ -479,7 +489,7 @@ export function applyTournamentMatchResultToStorage(
           ...g,
           matches: g.matches.map((m) =>
             m.id === ref.matchId
-              ? { ...m, scoreA: Math.max(0, scoreA), scoreB: Math.max(0, scoreB), completed }
+              ? { ...m, scoreA: safeScoreA, scoreB: safeScoreB, completed: effectiveCompleted }
               : m
           ),
         };
@@ -513,9 +523,9 @@ export function applyTournamentMatchResultToStorage(
         let winnerSide: 'A' | 'B' | null = target.winnerSide;
         let winnerTeam: BracketTeam | null = null;
 
-        if (completed && target.teamA && target.teamB) {
-          if (scoreA > scoreB) winnerSide = 'A';
-          else if (scoreB > scoreA) winnerSide = 'B';
+        if (effectiveCompleted && target.teamA && target.teamB) {
+          if (safeScoreA > safeScoreB) winnerSide = 'A';
+          else if (safeScoreB > safeScoreA) winnerSide = 'B';
           else {
             const ageA = target.teamA.ageMetric || 40;
             const ageB = target.teamB.ageMetric || 40;
@@ -523,7 +533,7 @@ export function applyTournamentMatchResultToStorage(
           }
           winnerTeam = winnerSide === 'A' ? target.teamA : target.teamB;
           winnerLabel = winnerTeam.label;
-        } else if (!completed) {
+        } else if (!effectiveCompleted) {
           winnerSide = null;
         }
 
@@ -531,16 +541,16 @@ export function applyTournamentMatchResultToStorage(
           m.id === ref.matchId
             ? {
                 ...m,
-                scoreA: Math.max(0, scoreA),
-                scoreB: Math.max(0, scoreB),
-                completed,
+                scoreA: safeScoreA,
+                scoreB: safeScoreB,
+                completed: effectiveCompleted,
                 winnerSide,
               }
             : m
         );
 
         // 경기 완료 시 승자를 다음 라운드 슬롯에 자동 배치 (점수 정정 시에도 안전하게 재계산)
-        if (completed && winnerTeam) {
+        if (effectiveCompleted && winnerTeam) {
           const nextRoundIdx = target.roundIndex + 1;
           const nextMatchIdx = Math.floor(target.matchIndex / 2);
           const isTopSlot = target.matchIndex % 2 === 0;
@@ -924,10 +934,12 @@ export default function TournamentBracketManager({
           ...g,
           matches: g.matches.map((m) => {
             if (m.id !== matchId) return m;
+            const clamped = clampTennisScoreAdjust(m.scoreA, m.scoreB, side, delta);
             return {
               ...m,
-              scoreA: side === 'A' ? Math.max(0, m.scoreA + delta) : m.scoreA,
-              scoreB: side === 'B' ? Math.max(0, m.scoreB + delta) : m.scoreB,
+              scoreA: clamped.scoreA,
+              scoreB: clamped.scoreB,
+              completed: m.completed && isValidTennisCompletedScore(clamped.scoreA, clamped.scoreB),
             };
           }),
         };
@@ -935,9 +947,18 @@ export default function TournamentBracketManager({
     );
   };
 
-  // 예선 크로스 매치 완료 확정 (모든 예선 경기 완료 시 본선 브래킷 자동 반영)
+  // 예선 크로스 매치 완료 확정 (6점 선승제 · 5:5 타이브레이크 6:5 검증 후 본선 브래킷 자동 반영)
   const handleMatrixMatchComplete = (groupId: string, matchId: string) => {
     if (!ensureAdminEditable()) return;
+    const targetGroup = qualifyingGroups.find((g) => g.groupId === groupId);
+    const targetMatch = targetGroup?.matches.find((m) => m.id === matchId);
+    if (targetMatch) {
+      const msg = getTennisScoreValidationMessage(targetMatch.scoreA, targetMatch.scoreB);
+      if (msg) {
+        alert(msg);
+        return;
+      }
+    }
     setQualifyingGroups((prev) => {
       const nextGroups = prev.map((g) => {
         if (g.groupId !== groupId) return g;
@@ -1100,20 +1121,29 @@ export default function TournamentBracketManager({
     setMatches((prev) =>
       prev.map((m) => {
         if (m.id !== matchId) return m;
+        const clamped = clampTennisScoreAdjust(m.scoreA, m.scoreB, side, delta);
+        const stillValid = m.completed && isValidTennisCompletedScore(clamped.scoreA, clamped.scoreB);
         return {
           ...m,
-          scoreA: side === 'A' ? Math.max(0, m.scoreA + delta) : m.scoreA,
-          scoreB: side === 'B' ? Math.max(0, m.scoreB + delta) : m.scoreB,
+          scoreA: clamped.scoreA,
+          scoreB: clamped.scoreB,
+          completed: stillValid,
+          winnerSide: stillValid ? m.winnerSide : null,
         };
       })
     );
   };
 
-  // 본선 경기 확정 및 승자 다음 라운드 자동 진출
+  // 본선 경기 확정 및 승자 다음 라운드 자동 진출 (6점 선승제 · 5:5 타이브레이크 6:5 검증)
   const handleConfirmMatchWinner = (match: BracketMatch) => {
     if (!ensureAdminEditable()) return;
     if (!match.teamA || !match.teamB) {
       alert('양 팀 선수가 모두 배정된 후 경기를 확정할 수 있습니다.');
+      return;
+    }
+    const validationMsg = getTennisScoreValidationMessage(match.scoreA, match.scoreB);
+    if (validationMsg) {
+      alert(validationMsg);
       return;
     }
     let winnerSide: 'A' | 'B';

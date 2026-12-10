@@ -10,6 +10,12 @@ import {
   applyTournamentMatchResultToStorage,
   TournamentMatchSyncRef,
 } from './TournamentBracketManager';
+import {
+  clampTennisScoreAdjust,
+  isValidTennisCompletedScore,
+  isTiebreakDeuce,
+  getTennisScoreValidationMessage,
+} from '../lib/tennisScore';
 
 interface TournamentCourtBoardProps {
   tournamentId: string;
@@ -342,14 +348,14 @@ export default function TournamentCourtBoard({
 
   const handleAdjustScore = (item: ReadyTournamentMatchItem, side: 'A' | 'B', delta: number) => {
     if (!ensureAdminEditable()) return;
-    const nextA = side === 'A' ? Math.max(0, item.scoreA + delta) : item.scoreA;
-    const nextB = side === 'B' ? Math.max(0, item.scoreB + delta) : item.scoreB;
+    const { scoreA: nextA, scoreB: nextB } = clampTennisScoreAdjust(item.scoreA, item.scoreB, side, delta);
+    const nextCompleted = item.completed && isValidTennisCompletedScore(nextA, nextB);
     const res = applyTournamentMatchResultToStorage(
       tournamentId,
       item.ref,
       nextA,
       nextB,
-      item.completed,
+      nextCompleted,
       qualifyingAdvanceCount
     );
     if (res) {
@@ -361,6 +367,11 @@ export default function TournamentCourtBoard({
 
   const handleFinishMatch = (courtNum: number, item: ReadyTournamentMatchItem) => {
     if (!ensureAdminEditable()) return;
+    const validationMsg = getTennisScoreValidationMessage(item.scoreA, item.scoreB);
+    if (validationMsg) {
+      alert(validationMsg);
+      return;
+    }
     const res = applyTournamentMatchResultToStorage(
       tournamentId,
       item.ref,
@@ -642,10 +653,21 @@ export default function TournamentCourtBoard({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setPendingFinishTarget({ courtNum, item })}
-                        className="h-7 px-3 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition shadow-sm"
+                        onClick={() => {
+                          const msg = getTennisScoreValidationMessage(item.scoreA, item.scoreB);
+                          if (msg) {
+                            alert(msg);
+                            return;
+                          }
+                          setPendingFinishTarget({ courtNum, item });
+                        }}
+                        className={`h-7 px-3 rounded-lg font-black text-xs whitespace-nowrap shrink-0 transition shadow-sm ${
+                          isValidTennisCompletedScore(item.scoreA, item.scoreB)
+                            ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 cursor-pointer active:scale-95'
+                            : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer'
+                        }`}
                       >
-                        {item.completed ? '결과 재확정' : '경기종료'}
+                        {item.completed ? '결과 재확정' : isTiebreakDeuce(item.scoreA, item.scoreB) ? '타이브레이크' : '경기종료'}
                       </button>
                       <button
                         type="button"
