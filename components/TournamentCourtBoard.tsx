@@ -78,6 +78,37 @@ export default function TournamentCourtBoard({
   });
   // 빈 코트/완료 코트에서 관리자가 수동으로 고른 다음 경기 선택 임시 상태
   const [pendingSelections, setPendingSelections] = useState<Record<number, string>>({});
+  // 코트 이동 모달 상태 (관리자 전용 · 진행/배정된 경기를 빈 코트로 이동)
+  const [moveCourtTarget, setMoveCourtTarget] = useState<{
+    fromCourtNum: number;
+    item: ReadyTournamentMatchItem;
+  } | null>(null);
+
+  const handleMoveMatchToCourt = (
+    fromCourtNum: number,
+    toCourtNum: number,
+    item: ReadyTournamentMatchItem
+  ) => {
+    if (!ensureAdminEditable()) return;
+    if (fromCourtNum === toCourtNum) return;
+    setCourtAssignments((prev) => {
+      // 대상 코트가 이미 사용 중이면 이동 차단
+      if (prev[toCourtNum] && matchByKey.has(prev[toCourtNum])) return prev;
+      const next = { ...prev };
+      delete next[fromCourtNum];
+      next[toCourtNum] = item.key;
+      return next;
+    });
+    setNotice(
+      `🔄 [${item.stageLabel}] 경기가 ${fromCourtNum}번 코트 ➔ ${toCourtNum}번 코트로 이동되었습니다. (점수 ${item.scoreA}:${item.scoreB} 유지)`
+    );
+    window.dispatchEvent(
+      new CustomEvent(TOURNAMENT_BRACKET_SYNC_EVENT, {
+        detail: { tournamentId, source: 'courts' },
+      })
+    );
+    setMoveCourtTarget(null);
+  };
   // 코트별 담당 조/리그 필터 (courtNumber -> 'ALL' | 'MAIN' | groupId)
   const groupFilterStorageKey = `sun_tennis_tour_court_groups_v1_${tournamentId || 'default'}`;
   // 경기종료 실수 방지 확인 모달 상태
@@ -651,6 +682,17 @@ export default function TournamentCourtBoard({
 
                   {isAdmin && !isLocked && item && (
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {!item.completed && (
+                        <button
+                          type="button"
+                          onClick={() => setMoveCourtTarget({ fromCourtNum: courtNum, item })}
+                          className="h-7 px-2.5 rounded-lg bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-amber-300 border border-amber-500/40 font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition inline-flex items-center gap-1"
+                          title="이 경기를 비어 있는 다른 코트로 이동합니다 (점수·상태 유지)"
+                        >
+                          <span>🔄</span>
+                          <span>코트 이동</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -668,14 +710,6 @@ export default function TournamentCourtBoard({
                         }`}
                       >
                         {item.completed ? '결과 재확정' : isTiebreakDeuce(item.scoreA, item.scoreB) ? '타이브레이크' : '경기종료'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAssignMatchToCourt(courtNum, '')}
-                        className="h-7 w-7 rounded-lg bg-rose-950/90 hover:bg-rose-800 text-rose-200 font-black border border-rose-500/50 text-xs shrink-0 cursor-pointer active:scale-95 transition inline-flex items-center justify-center"
-                        title="코트 배정 비우기"
-                      >
-                        ✕
                       </button>
                     </div>
                   )}
@@ -948,6 +982,96 @@ export default function TournamentCourtBoard({
           </div>
         </div>
       )}
+      {/* 코트 이동 모달 (관리자 전용 · 빈 코트로 경기 및 점수 승계 이동) */}
+      {moveCourtTarget && isAdmin && !isLocked && (() => {
+        const emptyCourts = courtNumbers.filter(
+          (c) => c !== moveCourtTarget.fromCourtNum && (!courtAssignments[c] || !matchByKey.has(courtAssignments[c]))
+        );
+        return (
+          <div
+            className="fixed inset-0 z-[130] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setMoveCourtTarget(null)}
+          >
+            <div
+              className="w-full max-w-sm bg-slate-900 border border-amber-500/40 rounded-2xl p-4 shadow-2xl space-y-3 text-xs"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                <div>
+                  <h4 className="text-sm font-black text-amber-300">
+                    🔄 경기 코트 이동 ({moveCourtTarget.fromCourtNum}번 코트 ➔ 빈 코트)
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                    {moveCourtTarget.item.stageLabel} · 현재 스코어 {moveCourtTarget.item.scoreA} : {moveCourtTarget.item.scoreB}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMoveCourtTarget(null)}
+                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-black cursor-pointer flex items-center justify-center shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {emptyCourts.length === 0 ? (
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 text-center text-slate-400 font-bold">
+                  이동 가능한 빈 코트가 없습니다.
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {courtNumbers.map((cNum) => {
+                    const isCurrent = cNum === moveCourtTarget.fromCourtNum;
+                    const isEmpty = !courtAssignments[cNum] || !matchByKey.has(courtAssignments[cNum]);
+                    const disabled = isCurrent || !isEmpty;
+
+                    return (
+                      <button
+                        key={cNum}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() =>
+                          handleMoveMatchToCourt(
+                            moveCourtTarget.fromCourtNum,
+                            cNum,
+                            moveCourtTarget.item
+                          )
+                        }
+                        className={`w-full px-3 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 font-bold transition ${
+                          !disabled
+                            ? 'bg-slate-950 border-emerald-500/40 text-white hover:bg-emerald-500/15 hover:border-emerald-400 cursor-pointer'
+                            : 'bg-slate-950/50 border-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        <span>🏟️ {cNum}번 코트</span>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                            isCurrent
+                              ? 'bg-amber-400/20 text-amber-300'
+                              : isEmpty
+                              ? 'bg-emerald-500 text-slate-950'
+                              : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {isCurrent ? '현재 코트' : isEmpty ? '대기 · 이동 가능' : '진행중 · 선택 불가'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setMoveCourtTarget(null)}
+                className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer transition"
+              >
+                닫기
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
