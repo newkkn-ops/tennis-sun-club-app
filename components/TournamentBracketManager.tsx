@@ -486,10 +486,13 @@ export function applyTournamentMatchResultToStorage(
       });
 
       // 예선 진행/완료 상태를 본선 브래킷에 즉시 반영 (완료된 조는 확정 팀 배치, 미완료 조는 대기 슬롯 유지)
+      // 주의: 부전승(BYE) 자동 완료 매치는 '실제 본선 경기 시작'으로 간주하지 않음
       const allQualDone =
         qualifyingGroups.length > 0 &&
         qualifyingGroups.every((g) => g.matches.length > 0 && g.matches.every((m) => m.completed));
-      const anyMainStarted = matches.some((m) => m.completed || m.scoreA > 0 || m.scoreB > 0);
+      const anyMainStarted = matches.some(
+        (m) => !(m.teamA?.isBye || m.teamB?.isBye) && (m.completed || m.scoreA > 0 || m.scoreB > 0)
+      );
 
       if (!anyMainStarted && qualifyingGroups.length > 0) {
         const rebuilt = buildMainBracketFromQualifyingGroups(
@@ -783,6 +786,32 @@ export default function TournamentBracketManager({
     } catch {}
   }, [stage, qualifyingGroups, matches, storageKey, tournamentId]);
 
+  // 이미 예선 조가 완료되었으나 본선 대진표에 '예선전 진행중 (대기)' 플레이스홀더가 남아 있으면 자동 복구 동기화
+  useEffect(() => {
+    if (!useGroupQualifying || qualifyingGroups.length === 0) return;
+    const anyGroupDone = qualifyingGroups.some(
+      (g) => g.matches.length > 0 && g.matches.every((m) => m.completed)
+    );
+    if (!anyGroupDone) return;
+
+    const hasPendingPlaceholder = matches.some(
+      (m) => m.teamA?.isPendingQualifying || m.teamB?.isPendingQualifying
+    );
+    const anyRealMainStarted = matches.some(
+      (m) => !(m.teamA?.isBye || m.teamB?.isBye) && (m.completed || m.scoreA > 0 || m.scoreB > 0)
+    );
+
+    if ((hasPendingPlaceholder || matches.length === 0) && !anyRealMainStarted) {
+      const rebuilt = buildMainBracketFromQualifyingGroups(
+        qualifyingGroups,
+        qualifyingAdvanceCount
+      );
+      if (rebuilt.length > 0) {
+        setMatches(rebuilt);
+      }
+    }
+  }, [useGroupQualifying, qualifyingGroups, qualifyingAdvanceCount, matches]);
+
   // 코트 현황 & 선수 배정에서 스코어 입력/경기종료 시 실시간 동기화 수신
   useEffect(() => {
     const handleSync = (e: Event) => {
@@ -920,7 +949,9 @@ export default function TournamentBracketManager({
         };
       });
 
-      const anyMainStarted = matches.some((m) => m.completed || m.scoreA > 0 || m.scoreB > 0);
+      const anyMainStarted = matches.some(
+        (m) => !(m.teamA?.isBye || m.teamB?.isBye) && (m.completed || m.scoreA > 0 || m.scoreB > 0)
+      );
 
       if (!anyMainStarted && nextGroups.length > 0) {
         const rebuilt = buildMainBracketFromQualifyingGroups(nextGroups, qualifyingAdvanceCount);
