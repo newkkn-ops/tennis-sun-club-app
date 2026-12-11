@@ -5292,24 +5292,37 @@ export default function TennisApp() {
                                         (m) => !m || m.includes('배정 필요') || m.includes('배정 대기')
                                       );
 
-                                    // 현재 다른 코트에서 실제로 경기 중인 선수 이름 집합 (중복 투입 방지)
+                                    // 현재 다른 코트에서 실제로 경기 중인 선수 이름 집합 (중복 투입 방지 · 대상 코트 제외)
                                     const liveBusyNames = new Set<string>();
+                                    const livePlayingCourtGameKeys = new Set<string>();
                                     courts.forEach((c) => {
-                                      if (c.status === 'playing') {
+                                      if (c.status === 'playing' && c.courtNumber !== court.courtNumber) {
+                                        const srcC = c.sourceCourtNumber || c.courtNumber;
+                                        if (c.activeGameNumber) {
+                                          livePlayingCourtGameKeys.add(`${srcC}:${c.activeGameNumber}`);
+                                        }
                                         [...(c.teamA || []), ...(c.teamB || [])].forEach((s) => {
                                           const clean = s.split('(')[0].trim();
-                                          if (clean && !clean.includes('배정')) liveBusyNames.add(clean);
+                                          if (clean && !clean.includes('배정')) {
+                                            liveBusyNames.add(clean);
+                                            const stripped = clean.replace(/^테스트_/, '').replace(/\d+$/, '').trim();
+                                            if (stripped) liveBusyNames.add(stripped);
+                                          }
                                         });
                                       }
                                     });
 
-                                    // 전체 보기(null) 또는 선택한 타 그룹의 미완료 대기 매치 전체 수집
+                                    // 전체 보기(null) 또는 선택한 타 그룹의 미완료 대기 매치 전체 수집 (타 코트 진행 중 경기 제외)
                                     const targetGroupsForList = activeOther ? [activeOther] : otherGroups;
                                     const waitingGamesWithGroup: any[] = [];
                                     targetGroupsForList.forEach((og: any) => {
                                       (og.games || [])
                                         .filter(
-                                          (g: any) => !g.completed && Array.isArray(g.teamA) && Array.isArray(g.teamB)
+                                          (g: any) =>
+                                            !g.completed &&
+                                            Array.isArray(g.teamA) &&
+                                            Array.isArray(g.teamB) &&
+                                            !livePlayingCourtGameKeys.has(`${og.courtNumber}:${g.gameNumber}`)
                                         )
                                         .forEach((g: any) => {
                                           const names = [
@@ -5318,7 +5331,10 @@ export default function TennisApp() {
                                             g.teamB[0]?.name,
                                             g.teamB[1]?.name,
                                           ].filter(Boolean);
-                                          const hasBusy = names.some((n) => liveBusyNames.has(n));
+                                          const hasBusy = names.some((n: string) => {
+                                            const stripped = n.replace(/^테스트_/, '').replace(/\d+$/, '').trim();
+                                            return liveBusyNames.has(n) || (stripped && liveBusyNames.has(stripped));
+                                          });
                                           waitingGamesWithGroup.push({
                                             ...g,
                                             sourceCourtNumber: og.courtNumber,
