@@ -4323,23 +4323,27 @@ export default function TennisApp() {
                                             type="button"
                                             onClick={() => {
                                               if (!isWithdrawn && isPlayingNow) {
+                                                const cleanPName = (p.name || '')
+                                                  .replace(/^테스트_/, '')
+                                                  .replace(/\d+$/, '')
+                                                  .trim();
+                                                const matchMember = (m: string) =>
+                                                  m.includes(p.name) || (cleanPName.length > 0 && m.includes(cleanPName));
                                                 const playingCourt = courts.find(
                                                   (c) =>
                                                     c.status === 'playing' &&
-                                                    [...c.teamA, ...c.teamB].some((m) => m.includes(p.name))
+                                                    [...c.teamA, ...c.teamB].some(matchMember)
                                                 );
                                                 if (playingCourt) {
-                                                  const withdrawnSide: 'A' | 'B' = playingCourt.teamA.some((m) =>
-                                                    m.includes(p.name)
-                                                  )
+                                                  const withdrawnSide: 'A' | 'B' = playingCourt.teamA.some(matchMember)
                                                     ? 'A'
                                                     : 'B';
                                                   const curA = Math.max(0, Number(playingCourt.scoreA) || 0);
                                                   const curB = Math.max(0, Number(playingCourt.scoreB) || 0);
                                                   const nextScoreA =
-                                                    withdrawnSide === 'A' ? Math.min(5, curA) : Math.max(6, curA);
+                                                    withdrawnSide === 'A' ? curA : Math.max(6, curA);
                                                   const nextScoreB =
-                                                    withdrawnSide === 'B' ? Math.min(5, curB) : Math.max(6, curB);
+                                                    withdrawnSide === 'B' ? curB : Math.max(6, curB);
                                                   setPendingWithdrawConfirm({
                                                     courtNum: playingCourt.courtNumber,
                                                     kdkCourtNum: activeCNum,
