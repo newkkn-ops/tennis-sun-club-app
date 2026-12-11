@@ -1337,10 +1337,15 @@ export default function TennisApp() {
         if (rawGroupMap) activeGroupCourtMap = JSON.parse(rawGroupMap);
       } catch {}
 
-      // 현재 모든 코트에서 LIVE(playing) 상태인 경기에서 뛰고 있는 선수 이름 수집
+      // 현재 모든 코트에서 LIVE(playing) 상태인 경기에서 뛰고 있는 선수 이름 및 진행 중인 게임 키 수집
       const busyPlayerNames = new Set<string>();
+      const activeSourceGameKeys = new Set<string>();
       courts.forEach((c) => {
         if (c.status === 'playing') {
+          const srcC = c.sourceCourtNumber || c.courtNumber;
+          if (c.activeGameNumber) {
+            activeSourceGameKeys.add(`${srcC}:${c.activeGameNumber}`);
+          }
           (c.teamA || []).forEach((pStr) => {
             const clean = pStr.split('(')[0].trim();
             if (clean && clean !== '선수 배정 필요') busyPlayerNames.add(clean);
@@ -1427,7 +1432,13 @@ export default function TennisApp() {
         }
 
         const uncompleted = thisCourtKdk.games
-          .filter((g: any) => !g.completed && Array.isArray(g.teamA) && Array.isArray(g.teamB))
+          .filter(
+            (g: any) =>
+              !g.completed &&
+              Array.isArray(g.teamA) &&
+              Array.isArray(g.teamB) &&
+              !activeSourceGameKeys.has(`${courtNum}:${g.gameNumber}`)
+          )
           .sort((a: any, b: any) => {
             const aHasResting = [...a.teamA, ...a.teamB].some((p: any) => restingPlayerIdSet.has(p.id) || p.isResting);
             const bHasResting = [...b.teamA, ...b.teamB].some((p: any) => restingPlayerIdSet.has(p.id) || p.isResting);
@@ -5396,8 +5407,6 @@ export default function TennisApp() {
                                           delete next[court.courtNumber];
                                           return next;
                                         });
-                                        // 빈 코트에 타 그룹 대기 경기 즉시 투입 시 '타 그룹 대기 자동 연계'를 기본 켜짐으로 활성화
-                                        setAllowCrossGroupNext(true);
                                       } else {
                                         setManualCrossGroupNext((prev) => ({
                                           ...prev,
