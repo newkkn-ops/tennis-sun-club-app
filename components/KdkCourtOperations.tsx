@@ -1512,9 +1512,6 @@ export default function KdkCourtOperations({
                 총 {kdkCourts.length}코트
               </span>
             </h3>
-            <p className="text-[10px] text-slate-400 mt-0.5">
-              항목을 누르면 펼쳐져서 코트별 참가인원, 1인 필수 게임수, 실력균등/시드우선/수동 배정 및 선수 구력·나이를 수정할 수 있습니다.
-            </p>
           </div>
           <span className="text-[10px] font-black px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-amber-300 shrink-0">
             {isAdminConfigOpen ? '접기 ▲' : '수정 ▼'}

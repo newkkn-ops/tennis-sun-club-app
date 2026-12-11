@@ -3591,9 +3591,6 @@ export default function TennisApp() {
                   <h3 className="text-sm font-black text-amber-400 flex items-center gap-1.5">
                     <span>👑</span> 관리자 전용 인증 로그인
                   </h3>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    관리자 아이디와 비밀번호를 정확히 입력해야 입장됩니다.
-                  </p>
                 </div>
                 <button
                   type="button"
@@ -4154,9 +4151,6 @@ export default function TennisApp() {
                                 총 {courts.length}개 코트 가동 중
                               </span>
                             </div>
-                            <p className="text-[10px] text-slate-400 mt-0.5">
-                              대회 생성, 방식 설정, 코트 증감 및 선수 배정은 관리자 전용 기능입니다.
-                            </p>
                           </div>
                         </div>
                         <span className="text-[10px] font-extrabold text-emerald-400 bg-emerald-950/70 border border-emerald-500/30 px-2 py-1 rounded-lg shrink-0">
@@ -4248,9 +4242,6 @@ export default function TennisApp() {
                                 })}
                               </div>
 
-                              <p className="text-[10px] text-slate-400">
-                                💡 휴식 설정 시 해당 선수가 포함된 다음 대기 경기만 후순위로 자동 이동되며, KDK 순환표와 실시간 동기화됩니다.
-                              </p>
 
                               {/* 선수 목록 */}
                               <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
@@ -5254,9 +5245,6 @@ export default function TennisApp() {
                           <h4 className="text-xs font-black text-emerald-300">
                             전체 게임현황 & KDK 5단계 순위 종합 기록표
                           </h4>
-                          <p className="text-[10px] text-slate-400">
-                            모든 코트의 게임 순번과 개인별 라운드 기록·순위를 한눈에 확인합니다.
-                          </p>
                         </div>
                       </div>
                       <button
@@ -5812,9 +5800,6 @@ export default function TennisApp() {
                             <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
                               <span>📊</span> 전 대회 종합 개인 누적 성적 & 승률 집계
                             </span>
-                            <p className="text-[10px] text-slate-400 mt-0.5">
-                              참가한 모든 공식 대회(총 {currentUserCumulative?.totalTournaments || 0}개 대회)의 경기 결과가 누적으로 자동 합산되었습니다.
-                            </p>
                           </div>
                           <div className="text-right shrink-0">
                             <span className="text-[10px] text-slate-400 block">누적 승률</span>
@@ -5899,9 +5884,6 @@ export default function TennisApp() {
                                 <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
                                   <span>📜</span> 대회별 참가 성적 & 승률 반영 히스토리
                                 </span>
-                                <p className="text-[10px] text-slate-400 mt-0.5">
-                                  각 대회별 본인 경기 성적과 총 누적 승률 합산 내역입니다.
-                                </p>
                               </div>
                               <span className="text-[10px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded-md border border-slate-800 shrink-0">
                                 총 {tournamentHistory.length}개 대회 (참가 {currentUserCumulative?.totalTournaments || 0}개)
@@ -5979,9 +5961,6 @@ export default function TennisApp() {
                             <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
                               <span>🏆</span> 썬 클럽 회원 전체 누적 승률 랭킹 (TOP 5)
                             </span>
-                            <p className="text-[10px] text-slate-400 mt-0.5">
-                              전체 회원의 전 대회 누적 성적에 따른 실시간 공식 랭킹 순위표입니다.
-                            </p>
                           </div>
                           <span className="text-[10px] text-amber-400 font-bold bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
                             내 순위: {currentUserRank}위
@@ -6075,9 +6054,6 @@ export default function TennisApp() {
                           {tournamentHistory.length}개
                         </span>
                       </h3>
-                      <p className="text-[10px] text-slate-400 mt-0.5">
-                        항목을 눌러 펼친 뒤, 각 대회를 클릭하면 대회명·방식·날짜 수정 및 종료/삭제가 가능합니다.
-                      </p>
                     </button>
                     <button
                       type="button"
@@ -7017,7 +6993,6 @@ export default function TennisApp() {
                 <h3 className="text-sm font-black text-amber-400 flex items-center gap-1.5">
                   <span>👤</span> {courtEditTarget.courtNumber}번 코트 선수 수동 배정 및 수정
                 </h3>
-                <p className="text-[10px] text-slate-400">등록된 공식 선수를 선택하거나 이름을 직접 수정할 수 있습니다.</p>
               </div>
               <button
                 onClick={() => setCourtEditTarget(null)}

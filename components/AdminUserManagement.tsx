@@ -724,9 +724,6 @@ export default function AdminUserManagement({
                 {pendingUsers.length}명 대기
               </span>
             </h2>
-            <p className="text-[10px] text-slate-400 mt-0.5">
-              항목을 누르면 펼쳐져서 신규 가입 신청 회원을 확인·승인할 수 있습니다.
-            </p>
           </div>
           <span className="text-[10px] font-black px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-amber-300 shrink-0">
             {isPendingSectionOpen ? '접기 ▲' : '펼치기 ▼'}
@@ -836,9 +833,6 @@ export default function AdminUserManagement({
                 총 {approvedUsers.length}명
               </span>
             </h2>
-            <p className="text-[10px] text-slate-400 mt-0.5">
-              항목을 눌러 펼친 뒤, 수정할 회원을 클릭하면 등급·권한·비밀번호 수정 및 탈퇴 처리가 가능합니다.
-            </p>
           </button>
 
           <button

@@ -2174,9 +2174,6 @@ export default function AdminTournamentManager({
                   👤 단식 (1인 vs 1인)
                 </button>
               </div>
-              <p className="text-[11px] text-slate-400 pt-0.5">
-                💡 종목을 선택한 뒤 아래 <strong className="text-amber-300">3단계(참여선수 선택)</strong>에서 출전 선수를 선택하고, <strong className="text-emerald-300">4단계</strong>에서 예선전 운영방식 및 본선 진출 기준을 설정하세요.
-              </p>
             </div>
           )}
 
@@ -2255,14 +2252,9 @@ export default function AdminTournamentManager({
             <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
               3
             </span>
-            <div>
-              <h3 className="text-sm font-black text-white">
-                참여선수 선택 (가입 · 미가입 · 임의선수)
-              </h3>
-              <p className="text-[10px] text-slate-400">
-                항목을 눌러 참여 선수를 선택하거나 임의 선수를 등록하세요.
-              </p>
-            </div>
+            <h3 className="text-sm font-black text-white">
+              참여선수 선택 (가입 · 미가입 · 임의선수)
+            </h3>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[11px] font-black text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/30">
@@ -2494,14 +2486,9 @@ export default function AdminTournamentManager({
             <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
               4
             </span>
-            <div>
-              <h3 className="text-sm font-black text-white">
-                코트 배정 및 선수 배치 (자동방식 / 수동방식)
-              </h3>
-              <p className="text-[10px] text-slate-400">
-                항목을 눌러 코트 지정 및 자동·수동 배정을 실행/수정하세요.
-              </p>
-            </div>
+            <h3 className="text-sm font-black text-white">
+              코트 배정 및 선수 배치 (자동방식 / 수동방식)
+            </h3>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[10px] font-black text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-400/30">
@@ -2768,7 +2755,7 @@ export default function AdminTournamentManager({
                 }`}
               >
                 <span>🖐️</span>
-                <span>코트별 선수 직접배치 &amp; KDK 순환 매칭</span>
+                <span>코트별 선수 수동배치 &amp; KDK 생성</span>
               </button>
             </>
           )}
@@ -2786,9 +2773,6 @@ export default function AdminTournamentManager({
                       <span>🎾</span>
                       <span>그룹별(A~D) 참여선수 등록 및 코트 지정</span>
                     </span>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      코트별 선수 직접 등록 대신 그룹별로 참여 선수를 등록하고, 각 그룹이 사용할 코트를 지정합니다.
-                    </p>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20 font-bold">
@@ -3324,16 +3308,11 @@ export default function AdminTournamentManager({
             {tournamentMode === 'KDK' ? (
               /* KDK 수동 모드: 코트별 선수 지정 + 상위 시드 지정 + [나머지 미배정 선수 자동 채우기 & KDK 대진표 생성] */
               <div className="space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-                  <div>
-                    <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-                      <span>✋</span>
-                      <span>코트별 참여 선수 및 시드(Seed) 수동 지정</span>
-                    </span>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      코트별로 상위 실적자나 시드를 먼저 배정하고, 아래 버튼을 눌러 나머지 선수를 실력 균등으로 채우며 KDK 대진표를 완성하세요.
-                    </p>
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                  <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                    <span>✋</span>
+                    <span>코트별 참여 선수 및 시드(Seed) 수동 지정</span>
+                  </span>
                   <span className="text-[10px] text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20 font-bold">
                     1인 최소 {minGamesPerPlayer}게임 보장
                   </span>
@@ -3375,9 +3354,6 @@ export default function AdminTournamentManager({
                     <span className="text-xs font-black text-amber-300">
                       🏟️ {activeEditingCourt}번 코트 배정 명단 및 시드 설정 (
                       {(courtPlayerMap[activeEditingCourt] || []).length}명 배정됨)
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      * 시드 1~10을 부여하면 대진표 생성 시 우선 랭크로 고정됩니다.
                     </span>
                   </div>
 
@@ -3541,9 +3517,6 @@ export default function AdminTournamentManager({
                           : '복식(2인 1팀) 예선 조별 수동배치 & 시드선정'}
                       </span>
                     </span>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      각 조 박스 안에서 참여선수를 선택(중복 선택 시 자동 맞교환)하고, 팀/선수 카드의 시드 선택에서 1시드~일반을 바로 지정하세요.
-                    </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -4058,9 +4031,6 @@ export default function AdminTournamentManager({
                 <h4 className="text-sm font-black text-amber-300">
                   🎾 {playerPickerTarget.groupName} · {matchDiscipline === 'SINGLES' ? `선수 ${playerPickerTarget.teamNum}` : `팀 ${playerPickerTarget.teamNum}`} ({playerPickerTarget.field === 'player1Id' ? '선수 1' : '선수 2'}) 선택
                 </h4>
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  이미 다른 팀에 배정된 선수를 선택하면 기존 팀에서 자동으로 빠집니다.
-                </p>
               </div>
               <button
                 type="button"
