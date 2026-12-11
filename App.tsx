@@ -774,15 +774,30 @@ export default function TennisApp() {
     groupLabel: string;
     gameNum: number;
   } | null>(null);
+  // 경기중 선수 기권 선택(확인) 모달 상태 (기존 득점 유지 + 상대편 자동 6점 승리)
+  const [pendingWithdrawConfirm, setPendingWithdrawConfirm] = useState<{
+    courtNum: number;
+    kdkCourtNum: number;
+    playerId: string;
+    playerName: string;
+    playerGrade?: string;
+    court: CourtMatch;
+    withdrawnSide: 'A' | 'B';
+    nextScoreA: number;
+    nextScoreB: number;
+  } | null>(null);
 
   useEffect(() => {
-    if (!pendingFinishCourt) return;
+    if (!pendingFinishCourt && !pendingWithdrawConfirm) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPendingFinishCourt(null);
+      if (e.key === 'Escape') {
+        setPendingFinishCourt(null);
+        setPendingWithdrawConfirm(null);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pendingFinishCourt]);
+  }, [pendingFinishCourt, pendingWithdrawConfirm]);
   const [newTourName, setNewTourName] = useState<string>('');
   const [newTourDate, setNewTourDate] = useState<string>(() => {
     const today = new Date();
@@ -1973,7 +1988,7 @@ export default function TennisApp() {
    * 2. KDK 파트너 순환 큐 또는 대진표에서 다음 대기 매치를 찾아 해당 코트에 자동 배정
    * 3. 다음 대진이 있으면 'playing'(점수 0:0 초기화), 남은 대진이 없으면 'waiting'(대기중)으로 자동 전환
    */
-  const handleFinishCourtMatch = async (court: CourtMatch) => {
+  const handleFinishCourtMatch = async (court: CourtMatch, skipWindowConfirm = false) => {
     if (!isAdmin) {
       alert('관리자 모드에서만 수정할 수 있습니다.');
       return;
@@ -1993,13 +2008,15 @@ export default function TennisApp() {
       return;
     }
 
-    const confirmFinish = window.confirm(
-      `🏁 [${courtNum}번 코트 경기 종료 확인]\n\n` +
-        `TEAM A (${court.teamA.join(', ')}) : ${finalScoreA}점\n` +
-        `TEAM B (${court.teamB.join(', ')}) : ${finalScoreB}점\n\n` +
-        `이 경기를 종료하고 결과를 저장한 뒤 다음 대기 선수를 코트에 자동 배정하시겠습니까?`
-    );
-    if (!confirmFinish) return;
+    if (!skipWindowConfirm) {
+      const confirmFinish = window.confirm(
+        `🏁 [${courtNum}번 코트 경기 종료 확인]\n\n` +
+          `TEAM A (${court.teamA.join(', ')}) : ${finalScoreA}점\n` +
+          `TEAM B (${court.teamB.join(', ')}) : ${finalScoreB}점\n\n` +
+          `이 경기를 종료하고 결과를 저장한 뒤 다음 대기 선수를 코트에 자동 배정하시겠습니까?`
+      );
+      if (!confirmFinish) return;
+    }
 
     // 선수명에서 선수 객체 매칭하여 UUID 추출 (Supabase matches 외래키 연동용)
     const findUserIds = (nameList: string[]): string[] => {
@@ -4304,7 +4321,41 @@ export default function TennisApp() {
                                           )}
                                           <button
                                             type="button"
-                                            onClick={() => handleToggleCourtPlayerWithdrawn(activeCNum, p.id)}
+                                            onClick={() => {
+                                              if (!isWithdrawn && isPlayingNow) {
+                                                const playingCourt = courts.find(
+                                                  (c) =>
+                                                    c.status === 'playing' &&
+                                                    [...c.teamA, ...c.teamB].some((m) => m.includes(p.name))
+                                                );
+                                                if (playingCourt) {
+                                                  const withdrawnSide: 'A' | 'B' = playingCourt.teamA.some((m) =>
+                                                    m.includes(p.name)
+                                                  )
+                                                    ? 'A'
+                                                    : 'B';
+                                                  const curA = Math.max(0, Number(playingCourt.scoreA) || 0);
+                                                  const curB = Math.max(0, Number(playingCourt.scoreB) || 0);
+                                                  const nextScoreA =
+                                                    withdrawnSide === 'A' ? Math.min(5, curA) : Math.max(6, curA);
+                                                  const nextScoreB =
+                                                    withdrawnSide === 'B' ? Math.min(5, curB) : Math.max(6, curB);
+                                                  setPendingWithdrawConfirm({
+                                                    courtNum: playingCourt.courtNumber,
+                                                    kdkCourtNum: activeCNum,
+                                                    playerId: p.id,
+                                                    playerName: p.name,
+                                                    playerGrade: p.grade,
+                                                    court: playingCourt,
+                                                    withdrawnSide,
+                                                    nextScoreA,
+                                                    nextScoreB,
+                                                  });
+                                                  return;
+                                                }
+                                              }
+                                              handleToggleCourtPlayerWithdrawn(activeCNum, p.id);
+                                            }}
                                             className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                                               isWithdrawn
                                                 ? 'bg-emerald-500 text-slate-950 border-emerald-400'
@@ -7377,6 +7428,123 @@ export default function TennisApp() {
                 className="py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black cursor-pointer shadow-lg shadow-emerald-900/30 transition"
               >
                 종료 확정
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 경기중 선수 기권 확인 선택 모달 (기존 득점 유지 + 상대편 자동 6점 승리) */}
+      {pendingWithdrawConfirm && (
+        <div
+          className="fixed inset-0 z-[125] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPendingWithdrawConfirm(null)}
+        >
+          <div
+            className="bg-slate-900 border border-rose-500/45 w-full max-w-sm rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-xs font-black whitespace-nowrap">
+                  {pendingWithdrawConfirm.courtNum}번 코트
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-black truncate">
+                  {pendingWithdrawConfirm.playerName} 기권 확인
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingWithdrawConfirm(null)}
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black cursor-pointer shrink-0"
+                aria-label="닫기"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-sm font-black text-white">
+                기권 처리 및 상대편 6점 승리로 확정할까요?
+              </h3>
+              <p className="text-[11px] text-slate-300">
+                기권 팀의 기존 득점은 유지되며 상대편 스코어가 <strong className="text-emerald-300">6점(승리)</strong>으로 자동 반영됩니다.
+              </p>
+            </div>
+
+            <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+              <div className="flex-1 min-w-0 text-center">
+                <p className="text-xs font-bold text-slate-100 truncate">
+                  {(pendingWithdrawConfirm.court.teamA || []).join(' · ') || 'A팀'}
+                </p>
+                <p className="text-[10px] font-bold mt-0.5">
+                  {pendingWithdrawConfirm.withdrawnSide === 'A' ? (
+                    <span className="text-rose-400">기권 (기존 득점 유지)</span>
+                  ) : (
+                    <span className="text-emerald-400">자동 승리</span>
+                  )}
+                </p>
+                <p
+                  className={`text-xl font-black mt-0.5 ${
+                    pendingWithdrawConfirm.withdrawnSide === 'A' ? 'text-rose-300' : 'text-emerald-300'
+                  }`}
+                >
+                  {pendingWithdrawConfirm.nextScoreA}
+                </p>
+              </div>
+              <span className="text-xs font-black text-slate-500 shrink-0">VS</span>
+              <div className="flex-1 min-w-0 text-center">
+                <p className="text-xs font-bold text-slate-100 truncate">
+                  {(pendingWithdrawConfirm.court.teamB || []).join(' · ') || 'B팀'}
+                </p>
+                <p className="text-[10px] font-bold mt-0.5">
+                  {pendingWithdrawConfirm.withdrawnSide === 'B' ? (
+                    <span className="text-rose-400">기권 (기존 득점 유지)</span>
+                  ) : (
+                    <span className="text-emerald-400">자동 승리</span>
+                  )}
+                </p>
+                <p
+                  className={`text-xl font-black mt-0.5 ${
+                    pendingWithdrawConfirm.withdrawnSide === 'B' ? 'text-rose-300' : 'text-emerald-300'
+                  }`}
+                >
+                  {pendingWithdrawConfirm.nextScoreB}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setPendingWithdrawConfirm(null)}
+                className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer transition"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => {
+                  const target = pendingWithdrawConfirm;
+                  setPendingWithdrawConfirm(null);
+                  // 1) 선수 기권 상태 반영
+                  handleToggleCourtPlayerWithdrawn(target.kdkCourtNum, target.playerId);
+                  // 2) 코트 스코어 업데이트 (기권 팀 기존 점수 유지 + 상대편 6점)
+                  const updatedCourt: CourtMatch = {
+                    ...target.court,
+                    scoreA: target.nextScoreA,
+                    scoreB: target.nextScoreB,
+                  };
+                  setCourts((prev) =>
+                    prev.map((c) => (c.id === target.court.id ? updatedCourt : c))
+                  );
+                  // 3) 상대편 6점 승리로 경기 종료·집계 및 다음 대기 경기 자동 인계
+                  handleFinishCourtMatch(updatedCourt, true);
+                }}
+                className="py-2.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-slate-950 text-xs font-black cursor-pointer shadow-lg shadow-rose-900/30 transition"
+              >
+                기권 확정 (상대 6점)
               </button>
             </div>
           </div>
