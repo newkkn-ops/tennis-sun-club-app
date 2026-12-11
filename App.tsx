@@ -1220,6 +1220,54 @@ export default function TennisApp() {
   useEffect(() => {
     const handleKdkSync = () => {
       setKdkStorageVersion((v) => v + 1);
+      // KDK 스코어 보드(KdkCourtOperations)에서 점수 수정·종료 시 코트현황(courts)에도 실시간 반영
+      try {
+        const raw = localStorage.getItem('sun_tennis_kdk_courts_v3');
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return;
+        setCourts((prevCourts) => {
+          let changed = false;
+          const nextCourts = prevCourts.map((c) => {
+            if (c.status !== 'playing') return c;
+            const sourceNum = c.sourceCourtNumber || c.courtNumber;
+            const kc = parsed.find((k: any) => k.courtNumber === sourceNum);
+            if (!kc || !Array.isArray(kc.games)) return c;
+            const targetGame =
+              c.activeGameNumber != null
+                ? kc.games.find((g: any) => g.gameNumber === c.activeGameNumber)
+                : kc.games.find((g: any) => !g.completed && g.playingOnCourtNumber === c.courtNumber) ||
+                  kc.games.find((g: any) => !g.completed);
+            if (!targetGame) return c;
+            if (targetGame.completed) {
+              changed = true;
+              return {
+                ...c,
+                status: 'waiting' as const,
+                teamA: ['선수 배정 필요', '선수 배정 필요'],
+                teamB: ['선수 배정 필요', '선수 배정 필요'],
+                scoreA: 0,
+                scoreB: 0,
+                activeGroupName: undefined,
+                sourceCourtNumber: undefined,
+                activeGameNumber: undefined,
+              };
+            }
+            const nextA = Number(targetGame.scoreA) || 0;
+            const nextB = Number(targetGame.scoreB) || 0;
+            if (c.scoreA !== nextA || c.scoreB !== nextB) {
+              changed = true;
+              return {
+                ...c,
+                scoreA: nextA,
+                scoreB: nextB,
+              };
+            }
+            return c;
+          });
+          return changed ? nextCourts : prevCourts;
+        });
+      } catch {}
     };
     window.addEventListener('sun-tennis-kdk-sync', handleKdkSync);
     window.addEventListener('storage', handleKdkSync);
@@ -2265,21 +2313,37 @@ export default function TennisApp() {
         if (Array.isArray(parsedKdk)) {
           let updatedKdk = false;
 
-          // 2-1. 현재 코트의 현재 미완료 게임 중 점수를 기록하고 completed 처리
+          // 2-1. 현재 코트(타 그룹 대기 가져오기 포함)의 정확한 게임에 점수를 기록하고 completed 처리
+          const sourceKdkCourtNum = court.sourceCourtNumber || courtNum;
+          const sourceCourtKdk = parsedKdk.find((kc: any) => kc.courtNumber === sourceKdkCourtNum);
           const targetCourtKdk = parsedKdk.find((kc: any) => kc.courtNumber === courtNum);
-          if (targetCourtKdk && Array.isArray(targetCourtKdk.games)) {
-            const uncompletedIdx = targetCourtKdk.games.findIndex((g: any) => !g.completed);
-            if (uncompletedIdx !== -1) {
-              targetCourtKdk.games[uncompletedIdx] = {
-                ...targetCourtKdk.games[uncompletedIdx],
+          if (sourceCourtKdk && Array.isArray(sourceCourtKdk.games)) {
+            let matchIdx =
+              court.activeGameNumber != null
+                ? sourceCourtKdk.games.findIndex((g: any) => g.gameNumber === court.activeGameNumber)
+                : -1;
+            if (matchIdx === -1) {
+              matchIdx = sourceCourtKdk.games.findIndex(
+                (g: any) => !g.completed && g.playingOnCourtNumber === courtNum
+              );
+            }
+            if (matchIdx === -1) {
+              matchIdx = sourceCourtKdk.games.findIndex((g: any) => !g.completed);
+            }
+            if (matchIdx !== -1) {
+              sourceCourtKdk.games[matchIdx] = {
+                ...sourceCourtKdk.games[matchIdx],
                 scoreA: finalScoreA,
                 scoreB: finalScoreB,
                 completed: true,
+                playingOnCourtNumber: undefined,
               };
               updatedKdk = true;
             }
-            const allDone = targetCourtKdk.games.length >= 2 && targetCourtKdk.games.every((g: any) => g.completed);
-            targetCourtKdk.isFinished = allDone;
+            const allDone =
+              sourceCourtKdk.games.length >= 2 &&
+              sourceCourtKdk.games.every((g: any) => g.completed);
+            sourceCourtKdk.isFinished = allDone;
           }
 
           // 2-2. KDK_V2025 순서표 기준 다음 게임 탐색 규칙:
@@ -2560,16 +2624,16 @@ export default function TennisApp() {
     if (isTournamentLocked || !targetCourt || isCourtOrGroupFinished(targetCourt)) {
       return;
     }
+    const { scoreA: nextScoreA, scoreB: nextScoreB } = clampTennisScoreAdjust(
+      targetCourt.scoreA || 0,
+      targetCourt.scoreB || 0,
+      team,
+      delta
+    );
     setCourts((prev) =>
       prev.map((c) => {
         if (c.id === courtId) {
           if (isCourtOrGroupFinished(c)) return c;
-          const { scoreA: nextScoreA, scoreB: nextScoreB } = clampTennisScoreAdjust(
-            c.scoreA || 0,
-            c.scoreB || 0,
-            team,
-            delta
-          );
           return {
             ...c,
             scoreA: nextScoreA,
@@ -2580,6 +2644,42 @@ export default function TennisApp() {
         return c;
       })
     );
+
+    // KDK 진행 스코어 보드(sun_tennis_kdk_courts_v3)에도 실시간 점수 동기화 (타 그룹 가져온 경기 포함)
+    try {
+      const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+      if (rawKdk) {
+        const parsedKdk = JSON.parse(rawKdk);
+        if (Array.isArray(parsedKdk)) {
+          const sourceNum = targetCourt.sourceCourtNumber || targetCourt.courtNumber;
+          const kc = parsedKdk.find((k: any) => k.courtNumber === sourceNum);
+          if (kc && Array.isArray(kc.games)) {
+            let matchIdx =
+              targetCourt.activeGameNumber != null
+                ? kc.games.findIndex((g: any) => g.gameNumber === targetCourt.activeGameNumber)
+                : -1;
+            if (matchIdx === -1) {
+              matchIdx = kc.games.findIndex(
+                (g: any) => !g.completed && g.playingOnCourtNumber === targetCourt.courtNumber
+              );
+            }
+            if (matchIdx === -1) {
+              matchIdx = kc.games.findIndex((g: any) => !g.completed);
+            }
+            if (matchIdx !== -1 && !kc.games[matchIdx].completed) {
+              kc.games[matchIdx] = {
+                ...kc.games[matchIdx],
+                scoreA: nextScoreA,
+                scoreB: nextScoreB,
+                playingOnCourtNumber: targetCourt.courtNumber,
+              };
+              localStorage.setItem('sun_tennis_kdk_courts_v3', JSON.stringify(parsedKdk));
+              window.dispatchEvent(new CustomEvent('sun-tennis-kdk-sync'));
+            }
+          }
+        }
+      }
+    } catch {}
   };
 
   // ----------------------------------------------------
@@ -5407,6 +5507,31 @@ export default function TennisApp() {
                                       skillDiff?: number;
                                     }) => {
                                       if (isTargetCourtEmpty) {
+                                        // 원본 KDK 게임에 현재 투입된 코트 번호(playingOnCourtNumber) 기록 및 0:0 동기화
+                                        try {
+                                          const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+                                          if (rawKdk) {
+                                            const parsedKdk = JSON.parse(rawKdk);
+                                            if (Array.isArray(parsedKdk)) {
+                                              const srcKc = parsedKdk.find((k: any) => k.courtNumber === payload.courtNumber);
+                                              if (srcKc && Array.isArray(srcKc.games)) {
+                                                const gIdx = srcKc.games.findIndex(
+                                                  (g: any) => g.id === payload.gameId || g.gameNumber === payload.gameNumber
+                                                );
+                                                if (gIdx !== -1) {
+                                                  srcKc.games[gIdx] = {
+                                                    ...srcKc.games[gIdx],
+                                                    scoreA: 0,
+                                                    scoreB: 0,
+                                                    playingOnCourtNumber: court.courtNumber,
+                                                  };
+                                                  localStorage.setItem('sun_tennis_kdk_courts_v3', JSON.stringify(parsedKdk));
+                                                  window.dispatchEvent(new CustomEvent('sun-tennis-kdk-sync'));
+                                                }
+                                              }
+                                            }
+                                          }
+                                        } catch {}
                                         setCourts((prev) =>
                                           prev.map((c) => {
                                             if (c.courtNumber !== court.courtNumber) return c;

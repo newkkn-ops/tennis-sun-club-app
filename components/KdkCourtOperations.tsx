@@ -1095,7 +1095,9 @@ export default function KdkCourtOperations({
       const targetGame = court.games.find((g) => g.id === gameId);
       const willComplete = targetGame ? !targetGame.completed : true;
       const nextGames = court.games.map((g) =>
-        g.id === gameId ? { ...g, completed: willComplete } : g
+        g.id === gameId
+          ? { ...g, completed: willComplete, playingOnCourtNumber: willComplete ? undefined : (g as any).playingOnCourtNumber }
+          : g
       );
       const allDone = nextGames.length >= 2 && nextGames.every((g) => g.completed);
 
@@ -2142,10 +2144,14 @@ export default function KdkCourtOperations({
                 const ageA1 = resolvePlayerAge(g.teamA[1], 40);
                 const ageB0 = resolvePlayerAge(g.teamB[0], 40);
                 const ageB1 = resolvePlayerAge(g.teamB[1], 40);
+                const playingOnCourt = (g as any).playingOnCourtNumber as number | undefined;
+                const isLiveOnAssignedCourt =
+                  !g.completed && typeof playingOnCourt === 'number' && playingOnCourt > 0;
                 const isCurrentLive =
-                  !g.completed && currentPlayingGame && currentPlayingGame.id === g.id;
+                  !g.completed &&
+                  (isLiveOnAssignedCourt || (currentPlayingGame && currentPlayingGame.id === g.id));
                 const isNextWaiting =
-                  !g.completed && nextQueuedGame && nextQueuedGame.id === g.id;
+                  !g.completed && !isCurrentLive && nextQueuedGame && nextQueuedGame.id === g.id;
 
                 return (
                   <div
@@ -2165,7 +2171,7 @@ export default function KdkCourtOperations({
                         </span>
                         {isCurrentLive && (
                           <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px] shrink-0">
-                            🔴 현재 코트 진행 중
+                            🔴 {isLiveOnAssignedCourt ? `${playingOnCourt}번 코트 진행 중` : '현재 코트 진행 중'}
                           </span>
                         )}
                         {isNextWaiting && (
@@ -2187,7 +2193,13 @@ export default function KdkCourtOperations({
                             : 'bg-slate-800 text-slate-400'
                         }`}
                       >
-                        {g.completed ? '✓ 경기완료' : isCurrentLive ? '🔴 진행 중' : '대기 중'}
+                        {g.completed
+                          ? '✓ 경기완료'
+                          : isLiveOnAssignedCourt
+                          ? `🔴 ${playingOnCourt}코트 진행 중`
+                          : isCurrentLive
+                          ? '🔴 진행 중'
+                          : '대기 중'}
                       </span>
                     </div>
 
