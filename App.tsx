@@ -1247,7 +1247,8 @@ export default function TennisApp() {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
           const syncedCourts: CourtMatch[] = parsed.map((kc: any, idx: number) => {
-            const firstActive = (kc.games || []).find((g: any) => !g.completed) || (kc.games || [])[0];
+            // 미완료 대기/진행 경기가 없으면 빈 코트(대기) + 0:0으로 초기화 (이전 완료 경기 점수 잔류 방지)
+            const firstActive = (kc.games || []).find((g: any) => !g.completed);
             if (firstActive && firstActive.teamA?.[0] && firstActive.teamB?.[0]) {
               return {
                 id: idx + 1,

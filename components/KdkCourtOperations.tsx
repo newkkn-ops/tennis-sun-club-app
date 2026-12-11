@@ -494,9 +494,8 @@ export default function KdkCourtOperations({
     persistAndBroadcastKdk(courtsList, updatedPool);
     if (!onSyncCourtsToApp) return;
     const mapped = courtsList.map((c, idx) => {
-      // 현재 진행 중인 첫 게임 또는 마지막 완료 게임 표시
-      const currentGame =
-        c.games.find((g) => !g.completed) || c.games[c.games.length - 1];
+      // 현재 진행 중인 첫 미완료 게임이 없으면 빈 코트(대기) + 0:0으로 초기화
+      const currentGame = c.games.find((g) => !g.completed);
       if (!currentGame) {
         return {
           id: idx + 1,
