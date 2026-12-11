@@ -787,17 +787,112 @@ export default function TennisApp() {
     nextScoreB: number;
   } | null>(null);
 
+  // 기권 선수가 포함된 경기의 처리 선택 모달 (몰수패 6:0 vs 대타 투입)
+  const [withdrawnMatchModal, setWithdrawnMatchModal] = useState<{
+    court: CourtMatch;
+    withdrawnSide: 'A' | 'B';
+    slotIdx: number;
+    withdrawnPlayerName: string;
+    selectedSubPlayerId: string;
+  } | null>(null);
+
+  const handleForfeitWithdrawnCourtMatch = (court: CourtMatch, withdrawnSide: 'A' | 'B') => {
+    if (!isAdmin || isTournamentLocked) return;
+    const updatedCourt: CourtMatch = {
+      ...court,
+      scoreA: withdrawnSide === 'A' ? 0 : 6,
+      scoreB: withdrawnSide === 'B' ? 0 : 6,
+    };
+    setCourts((prev) => prev.map((c) => (c.id === court.id ? updatedCourt : c)));
+    handleFinishCourtMatch(updatedCourt, true);
+  };
+
+  const handleApplySubstituteToCourt = () => {
+    if (!isAdmin || isTournamentLocked || !withdrawnMatchModal || !withdrawnMatchModal.selectedSubPlayerId) return;
+    const { court, withdrawnSide, slotIdx, withdrawnPlayerName, selectedSubPlayerId } = withdrawnMatchModal;
+    const subPlayer = approvedPlayers.find((p) => p.id === selectedSubPlayerId);
+    if (!subPlayer) return;
+
+    const subAge = resolvePlayerAge(subPlayer, 40);
+    const subGrade = subPlayer.grade === '고령자부' ? '시니어' : subPlayer.grade || '은배';
+    const subFormattedLabel = `${subPlayer.name} (${subGrade}·만 ${subAge}세)`;
+
+    // 1) 현재 라이브 코트 카드(courts)의 해당 슬롯을 대타 선수로 교체
+    setCourts((prev) =>
+      prev.map((c) => {
+        if (c.id !== court.id) return c;
+        const nextA = [...c.teamA];
+        const nextB = [...c.teamB];
+        if (withdrawnSide === 'A') nextA[slotIdx] = subFormattedLabel;
+        else nextB[slotIdx] = subFormattedLabel;
+        return { ...c, teamA: nextA, teamB: nextB };
+      })
+    );
+
+    // 2) KDK 스토리지(sun_tennis_kdk_courts_v3)의 미완료 경기 슬롯에도 대타 선수 동기화
+    try {
+      const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+      if (rawKdk) {
+        const parsed = JSON.parse(rawKdk);
+        if (Array.isArray(parsed)) {
+          const cleanWithdrawn = withdrawnPlayerName.replace(/^테스트_/, '').replace(/\d+$/, '').trim();
+          const subObj = {
+            id: subPlayer.id,
+            name: subPlayer.name,
+            grade: subGrade,
+            age: subAge,
+            birthDate: subPlayer.birthDate,
+            experienceYears: subPlayer.experienceYears,
+            isSubstitute: true,
+          };
+          const updatedKdk = parsed.map((kc: any) => {
+            if (kc.courtNumber !== court.courtNumber) return kc;
+            const targetGame = (kc.games || []).find(
+              (g: any) =>
+                !g.completed &&
+                [...(g.teamA || []), ...(g.teamB || [])].some(
+                  (mp: any) =>
+                    mp?.name &&
+                    (mp.name.includes(withdrawnPlayerName) ||
+                      (cleanWithdrawn && mp.name.includes(cleanWithdrawn)))
+                )
+            );
+            if (!targetGame) return kc;
+            const nextGames = (kc.games || []).map((g: any) => {
+              if (g.id !== targetGame.id) return g;
+              const swapArr = (arr: any[]) =>
+                arr.map((mp: any) =>
+                  mp?.name &&
+                  (mp.name.includes(withdrawnPlayerName) ||
+                    (cleanWithdrawn && mp.name.includes(cleanWithdrawn)))
+                    ? subObj
+                    : mp
+                );
+              return { ...g, teamA: swapArr(g.teamA || []), teamB: swapArr(g.teamB || []) };
+            });
+            return { ...kc, games: nextGames };
+          });
+          localStorage.setItem('sun_tennis_kdk_courts_v3', JSON.stringify(updatedKdk));
+          window.dispatchEvent(new Event('sun-tennis-kdk-sync'));
+        }
+      }
+    } catch {}
+
+    setWithdrawnMatchModal(null);
+  };
+
   useEffect(() => {
-    if (!pendingFinishCourt && !pendingWithdrawConfirm) return;
+    if (!pendingFinishCourt && !pendingWithdrawConfirm && !withdrawnMatchModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPendingFinishCourt(null);
         setPendingWithdrawConfirm(null);
+        setWithdrawnMatchModal(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pendingFinishCourt, pendingWithdrawConfirm]);
+  }, [pendingFinishCourt, pendingWithdrawConfirm, withdrawnMatchModal]);
   const [newTourName, setNewTourName] = useState<string>('');
   const [newTourDate, setNewTourDate] = useState<string>(() => {
     const today = new Date();
@@ -4525,6 +4620,85 @@ export default function TennisApp() {
                               )}
                             </div>
 
+                            {/* 기권 선수가 포함된 경기 감지 시: 몰수패(6:0) vs 대타 투입 즉시 선택 배너 */}
+                            {(() => {
+                              if (court.status !== 'playing') return null;
+                              let withdrawnNames: string[] = [];
+                              try {
+                                const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+                                if (rawKdk) {
+                                  const parsed = JSON.parse(rawKdk);
+                                  if (Array.isArray(parsed)) {
+                                    parsed.forEach((kc: any) => {
+                                      (kc.players || []).forEach((pl: any) => {
+                                        if (pl?.isWithdrawn && pl?.name) {
+                                          withdrawnNames.push(pl.name);
+                                          const cl = pl.name.replace(/^테스트_/, '').replace(/\d+$/, '').trim();
+                                          if (cl) withdrawnNames.push(cl);
+                                        }
+                                      });
+                                    });
+                                  }
+                                }
+                              } catch {}
+                              if (withdrawnNames.length === 0) return null;
+
+                              let foundSide: 'A' | 'B' | null = null;
+                              let foundIdx = -1;
+                              let foundName = '';
+                              (court.teamA || []).forEach((m, idx) => {
+                                if (!foundSide && withdrawnNames.some((wn) => wn && m.includes(wn))) {
+                                  foundSide = 'A';
+                                  foundIdx = idx;
+                                  foundName = m;
+                                }
+                              });
+                              if (!foundSide) {
+                                (court.teamB || []).forEach((m, idx) => {
+                                  if (!foundSide && withdrawnNames.some((wn) => wn && m.includes(wn))) {
+                                    foundSide = 'B';
+                                    foundIdx = idx;
+                                    foundName = m;
+                                  }
+                                });
+                              }
+                              if (!foundSide) return null;
+
+                              return (
+                                <div className="bg-rose-950/70 border border-rose-500/50 rounded-xl px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                  <span className="font-bold text-rose-200 min-w-0">
+                                    ⚠️ 기권 선수(<strong className="text-white">{formatPlayerNameWithAge(foundName) || foundName}</strong>)가 포함된 경기입니다.
+                                  </span>
+                                  {isAdmin && !isCourtLocked && (
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleForfeitWithdrawnCourtMatch(court, foundSide!)}
+                                        className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-[10px] whitespace-nowrap cursor-pointer transition"
+                                      >
+                                        🏳️ 몰수패 (상대 6:0)
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setWithdrawnMatchModal({
+                                            court,
+                                            withdrawnSide: foundSide!,
+                                            slotIdx: foundIdx,
+                                            withdrawnPlayerName: foundName,
+                                            selectedSubPlayerId: '',
+                                          })
+                                        }
+                                        className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[10px] whitespace-nowrap cursor-pointer transition"
+                                      >
+                                        🔄 대타 투입
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+
                             {/* 스코어 보드 & 현재 경기 출전 선수 영역 (컴팩트 가로 배치) */}
                             <div className="bg-slate-950/85 border border-slate-800/90 rounded-xl p-2.5 space-y-2 overflow-hidden">
                               {/* 상단 경기 정보 및 선수 수정 버튼 */}
@@ -7554,6 +7728,110 @@ export default function TennisApp() {
           </div>
         </div>
       )}
+
+      {/* 기권 선수 포함 경기: 대타 투입 선택 모달 (관리자 전용) */}
+      {withdrawnMatchModal && isAdmin && !isTournamentLocked && (() => {
+        const busyNames = new Set<string>();
+        courts
+          .filter((c) => c.status === 'playing')
+          .forEach((c) => {
+            [...c.teamA, ...c.teamB].forEach((m) => busyNames.add(m));
+          });
+        const withdrawnIdSet = new Set<string>();
+        try {
+          const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+          if (rawKdk) {
+            const parsed = JSON.parse(rawKdk);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((kc: any) => {
+                (kc.players || []).forEach((pl: any) => {
+                  if (pl?.isWithdrawn && pl?.id) withdrawnIdSet.add(pl.id);
+                });
+              });
+            }
+          }
+        } catch {}
+
+        const availableSubs = approvedPlayers.filter((p) => {
+          if (withdrawnIdSet.has(p.id)) return false;
+          const isBusy = Array.from(busyNames).some((bn) => bn.includes(p.name));
+          return !isBusy;
+        });
+
+        return (
+          <div
+            className="fixed inset-0 z-[130] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setWithdrawnMatchModal(null)}
+          >
+            <div
+              className="w-full max-w-sm bg-slate-900 border border-amber-500/40 rounded-2xl p-4 shadow-2xl space-y-3 text-xs"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                <div>
+                  <h4 className="text-sm font-black text-amber-300">
+                    🔄 기권 선수 대타 투입 ({withdrawnMatchModal.court.courtNumber}번 코트)
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    기권 대상: <strong className="text-rose-300">{formatPlayerNameWithAge(withdrawnMatchModal.withdrawnPlayerName) || withdrawnMatchModal.withdrawnPlayerName}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWithdrawnMatchModal(null)}
+                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-black cursor-pointer flex items-center justify-center shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold text-slate-300">
+                  출전 가능한 대타 선수 선택 (현재 경기중·기권자 제외)
+                </label>
+                <select
+                  value={withdrawnMatchModal.selectedSubPlayerId}
+                  onChange={(e) =>
+                    setWithdrawnMatchModal((prev) =>
+                      prev ? { ...prev, selectedSubPlayerId: e.target.value } : null
+                    )
+                  }
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-amber-400"
+                >
+                  <option value="">-- 대타 선수 선택 --</option>
+                  {availableSubs.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.grade === '고령자부' ? '시니어' : p.grade}·만 {resolvePlayerAge(p, 40)}세)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = withdrawnMatchModal;
+                    setWithdrawnMatchModal(null);
+                    handleForfeitWithdrawnCourtMatch(target.court, target.withdrawnSide);
+                  }}
+                  className="py-2 rounded-xl bg-rose-950/90 hover:bg-rose-900 text-rose-200 border border-rose-500/40 font-bold cursor-pointer transition"
+                >
+                  🏳️ 몰수패 (6:0)
+                </button>
+                <button
+                  type="button"
+                  disabled={!withdrawnMatchModal.selectedSubPlayerId}
+                  onClick={handleApplySubstituteToCourt}
+                  className="py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black cursor-pointer shadow-md transition"
+                >
+                  ✓ 대타 투입 확정
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 백버튼 뒤로가기 안내 토스트 & 2회 연속 입력 앱 종료 확인 모달 */}
       <AppBackExitOverlay
