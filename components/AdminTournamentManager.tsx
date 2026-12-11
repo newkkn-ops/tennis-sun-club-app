@@ -3813,28 +3813,37 @@ export default function AdminTournamentManager({
                   <span className="text-[10px] text-slate-400">모든 선수 공평 배정 확인</span>
                 </div>
                 <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1">
-                  {selectedParticipants.map((p) => {
-                    const count = assignedMatches.filter(
-                      (m) =>
-                        m.teamA.some((a) => a.id === p.id) || m.teamB.some((b) => b.id === p.id)
-                    ).length;
-                    const isMinMet = count >= minGamesPerPlayer;
-                    return (
-                      <span
-                        key={p.id}
-                        className={`text-[10px] px-2 py-0.5 rounded-md font-bold flex items-center gap-1 ${
-                          isMinMet
-                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                            : count > 0
-                            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                            : 'bg-red-500/15 text-red-400 border border-red-500/30'
-                        }`}
-                      >
-                        <span>{p.name}</span>
-                        <span className="font-black">({count}경기)</span>
-                      </span>
+                  {(() => {
+                    const assignedGroupIds = new Set<string>(
+                      groups.flatMap((gName) => groupPlayerMap[gName] || [])
                     );
-                  })}
+                    const summaryPlayers =
+                      assignedGroupIds.size > 0
+                        ? selectedParticipants.filter((p) => assignedGroupIds.has(p.id))
+                        : selectedParticipants;
+                    return summaryPlayers.map((p) => {
+                      const count = assignedMatches.filter(
+                        (m) =>
+                          m.teamA.some((a) => a.id === p.id) || m.teamB.some((b) => b.id === p.id)
+                      ).length;
+                      const isMinMet = count >= minGamesPerPlayer;
+                      return (
+                        <span
+                          key={p.id}
+                          className={`text-[10px] px-2 py-0.5 rounded-md font-bold flex items-center gap-1 ${
+                            isMinMet
+                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                              : count > 0
+                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                              : 'bg-red-500/15 text-red-400 border border-red-500/30'
+                          }`}
+                        >
+                          <span>{p.name}</span>
+                          <span className="font-black">({count}경기)</span>
+                        </span>
+                      );
+                    });
+                  })()}
                 </div>
               </div>
             )}

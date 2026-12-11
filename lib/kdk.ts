@@ -280,12 +280,20 @@ export function generateCourtKDKGames(
     throw new Error('코트별 KDK 경기를 진행하려면 최소 4명 이상의 선수가 필요합니다.');
   }
 
+  // 동일 선수 ID 중복 제거 (매 경기 내 동일 선수 중복 출전 원천 차단)
+  const uniquePlayers = Array.from(
+    new Map(courtPlayers.filter((p) => p && p.id).map((p) => [p.id, p])).values()
+  );
+  if (uniquePlayers.length < 4) {
+    throw new Error('코트별 KDK 경기를 진행하려면 최소 4명 이상의 고유 선수가 필요합니다.');
+  }
+
   const mandatoryPerPlayer = Math.max(
     2,
     Math.floor(options?.minGamesPerPlayer ?? minGamesPerPlayer ?? 2)
   );
   const requiredCourtGames = calculateRequiredCourtGames(
-    courtPlayers.length,
+    uniquePlayers.length,
     mandatoryPerPlayer
   );
   const totalGames = Math.max(
@@ -295,13 +303,13 @@ export function generateCourtKDKGames(
   const mode: KdkAssignMode = options?.assignMode || 'AUTO';
 
   // 시드 우선 모드 시드 선수 결정 (지정 시드가 있으면 우선 사용, 없으면 종합실력 상위 2명 자동 지정)
-  const sortedBySkill = [...courtPlayers].sort(
+  const sortedBySkill = [...uniquePlayers].sort(
     (a, b) => getCompositeSkillScore(b) - getCompositeSkillScore(a)
   );
   const explicitSeedIds = (options?.seedPlayerIds || []).filter((id) =>
-    courtPlayers.some((p) => p.id === id)
+    uniquePlayers.some((p) => p.id === id)
   );
-  const autoSeedCount = courtPlayers.length >= 6 ? 2 : Math.min(2, courtPlayers.length);
+  const autoSeedCount = uniquePlayers.length >= 6 ? 2 : Math.min(2, uniquePlayers.length);
   const resolvedSeedList =
     mode === 'SEED_AUTO'
       ? explicitSeedIds.length > 0
@@ -317,7 +325,7 @@ export function generateCourtKDKGames(
   });
 
   const stats: Record<string, PlayerStatTracking> = {};
-  courtPlayers.forEach((p) => {
+  uniquePlayers.forEach((p) => {
     stats[p.id] = {
       playCount: 0,
       restCount: 0,
@@ -328,13 +336,20 @@ export function generateCourtKDKGames(
     };
   });
 
+  const seenMatchups = new Set<string>();
+  const makeMatchupKey = (tA: [Player, Player], tB: [Player, Player]) => {
+    const pA = [tA[0].id, tA[1].id].sort().join('+');
+    const pB = [tB[0].id, tB[1].id].sort().join('+');
+    return [pA, pB].sort().join('__VS__');
+  };
+
   const games: CourtKdkGame[] = [];
 
   for (let gNum = 1; gNum <= totalGames; gNum++) {
     // 1순위: 아직 1인 필수 최소 게임 수(mandatoryPerPlayer)를 못 채운 선수 최우선
     // 2순위: 출전 횟수가 가장 적은 선수 우선
     // 3순위: 휴식 횟수가 많은 선수 우선
-    const sortedByNeed = [...courtPlayers].sort((a, b) => {
+    const sortedByNeed = [...uniquePlayers].sort((a, b) => {
       const aNeedsMandatory = stats[a.id].playCount < mandatoryPerPlayer ? 0 : 1;
       const bNeedsMandatory = stats[b.id].playCount < mandatoryPerPlayer ? 0 : 1;
       if (aNeedsMandatory !== bNeedsMandatory) return aNeedsMandatory - bNeedsMandatory;
@@ -359,12 +374,12 @@ export function generateCourtKDKGames(
 
     const minPlayCount = stats[sortedByNeed[0].id].playCount;
     const mustInclude = sortedByNeed.filter((p) => stats[p.id].playCount === minPlayCount);
-    const attemptLimit = courtPlayers.length === 4 ? 1 : 260;
+    const attemptLimit = uniquePlayers.length === 4 ? 1 : 600;
 
     for (let attempt = 0; attempt < attemptLimit; attempt++) {
       let active4: Player[];
-      if (courtPlayers.length === 4) {
-        active4 = [...courtPlayers].sort((a, b) => stats[b.id].weight - stats[a.id].weight);
+      if (uniquePlayers.length === 4) {
+        active4 = [...uniquePlayers].sort((a, b) => stats[b.id].weight - stats[a.id].weight);
       } else if (attempt === 0) {
         active4 = sortedByNeed.slice(0, 4).sort((a, b) => stats[b.id].weight - stats[a.id].weight);
       } else {
@@ -381,7 +396,7 @@ export function generateCourtKDKGames(
       }
 
       const activeIds = new Set(active4.map((p) => p.id));
-      const resting = courtPlayers.filter((p) => !activeIds.has(p.id));
+      const resting = uniquePlayers.filter((p) => !activeIds.has(p.id));
 
       const pairings: [[Player, Player], [Player, Player]][] = [
         [[active4[0], active4[3]], [active4[1], active4[2]]], // 고+저 vs 중+중
@@ -435,12 +450,17 @@ export function generateCourtKDKGames(
           }
         }
 
-        if (stats[teamA[0].id].partners.has(teamA[1].id)) penalty += 320;
-        if (stats[teamB[0].id].partners.has(teamB[1].id)) penalty += 320;
+        // 최우선 하드 제약: 이미 파트너를 해 본 선수끼리 절대 다시 같은 팀이 되지 않도록 초강력 페널티 부여
+        if (stats[teamA[0].id].partners.has(teamA[1].id)) penalty += 100000;
+        if (stats[teamB[0].id].partners.has(teamB[1].id)) penalty += 100000;
 
+        // 동일 매치업(4인 조합) 반복 방지
+        if (seenMatchups.has(makeMatchupKey(teamA, teamB))) penalty += 50000;
+
+        // 상대 선수 중복 최소화
         for (const pA of teamA) {
           for (const pB of teamB) {
-            if (stats[pA.id].opponents.has(pB.id)) penalty += 25;
+            if (stats[pA.id].opponents.has(pB.id)) penalty += 120;
           }
         }
 
@@ -453,6 +473,7 @@ export function generateCourtKDKGames(
     }
 
     if (bestSelection) {
+      seenMatchups.add(makeMatchupKey(bestSelection.teamA, bestSelection.teamB));
       const { teamA, teamB, resting, wA, wB } = bestSelection;
       [...teamA, ...teamB].forEach((p) => stats[p.id].playCount++);
       resting.forEach((p) => stats[p.id].restCount++);
