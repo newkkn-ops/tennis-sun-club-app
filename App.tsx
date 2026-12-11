@@ -1463,6 +1463,10 @@ export default function TennisApp() {
         }
 
         // 후보 게임 중 동일 코트 내 양 팀 동일 선수 중복 배정 방지 확인
+        // 1차: 타 코트 진행 중 선수와 겹치지 않는 대기 경기 우선 반환
+        // 2차: 8인 그룹이 2개 코트에서 병렬 진행 중이라 모든 잔여 경기가 타 코트 선수와 겹치더라도,
+        //      미완료 대기 경기가 남아 있으면 '남은 대기 경기가 없습니다'로 오표시하지 않고 다음 대기 경기를 반환
+        let fallbackNextGame: any = null;
         for (const g of candidateGames) {
           const a0 = g.teamA[0]?.name || '';
           const a1 = g.teamA[1]?.name || '';
@@ -1471,6 +1475,7 @@ export default function TennisApp() {
           const names = [a0, a1, b0, b1].filter(Boolean);
           const uniqueNames = new Set(names);
           if (uniqueNames.size === 4) {
+            if (!fallbackNextGame) fallbackNextGame = g;
             const isPlayingOnOtherCourt = names.some((n) => {
               const curCourtNames = new Set(
                 [...(curCourt?.teamA || []), ...(curCourt?.teamB || [])].map((s) => s.split('(')[0].trim())
@@ -1483,18 +1488,37 @@ export default function TennisApp() {
               gameNumber: g.gameNumber,
               courtNumber: courtNum,
               teamA: [
-                `${g.teamA[0]?.name || ''} (${g.teamA[0]?.grade || '은배'})`,
-                `${g.teamA[1]?.name || ''} (${g.teamA[1]?.grade || '은배'})`,
+                `${g.teamA[0]?.name || ''} (${g.teamA[0]?.grade === '고령자부' ? '시니어' : g.teamA[0]?.grade || '은배'})`,
+                `${g.teamA[1]?.name || ''} (${g.teamA[1]?.grade === '고령자부' ? '시니어' : g.teamA[1]?.grade || '은배'})`,
               ],
               teamB: [
-                `${g.teamB[0]?.name || ''} (${g.teamB[0]?.grade || '은배'})`,
-                `${g.teamB[1]?.name || ''} (${g.teamB[1]?.grade || '은배'})`,
+                `${g.teamB[0]?.name || ''} (${g.teamB[0]?.grade === '고령자부' ? '시니어' : g.teamB[0]?.grade || '은배'})`,
+                `${g.teamB[1]?.name || ''} (${g.teamB[1]?.grade === '고령자부' ? '시니어' : g.teamB[1]?.grade || '은배'})`,
               ],
               teamAWeight: g.teamAWeight,
               teamBWeight: g.teamBWeight,
               skillDiff: g.skillDiff,
             };
           }
+        }
+
+        if (fallbackNextGame) {
+          const g = fallbackNextGame;
+          return {
+            gameNumber: g.gameNumber,
+            courtNumber: courtNum,
+            teamA: [
+              `${g.teamA[0]?.name || ''} (${g.teamA[0]?.grade === '고령자부' ? '시니어' : g.teamA[0]?.grade || '은배'})`,
+              `${g.teamA[1]?.name || ''} (${g.teamA[1]?.grade === '고령자부' ? '시니어' : g.teamA[1]?.grade || '은배'})`,
+            ],
+            teamB: [
+              `${g.teamB[0]?.name || ''} (${g.teamB[0]?.grade === '고령자부' ? '시니어' : g.teamB[0]?.grade || '은배'})`,
+              `${g.teamB[1]?.name || ''} (${g.teamB[1]?.grade === '고령자부' ? '시니어' : g.teamB[1]?.grade || '은배'})`,
+            ],
+            teamAWeight: g.teamAWeight,
+            teamBWeight: g.teamBWeight,
+            skillDiff: g.skillDiff,
+          };
         }
       }
 
