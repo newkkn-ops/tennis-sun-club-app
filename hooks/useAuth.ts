@@ -56,19 +56,34 @@ export function useAuth() {
   };
 
   useEffect(() => {
+    let isMounted = true;
+    const loadingFailsafeTimer = window.setTimeout(() => {
+      if (isMounted) setLoading(false);
+    }, 2500);
+
     const checkSession = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (session?.user) {
-        setUser(session.user);
-        await fetchProfile(session.user.id);
-      } else {
-        setUser(null);
-        setProfile(null);
+      try {
+        const sessionRes = await Promise.race([
+          supabase.auth.getSession(),
+          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2200)),
+        ]);
+        const session = sessionRes?.data?.session ?? null;
+        if (session?.user && isMounted) {
+          setUser(session.user);
+          await Promise.race([
+            fetchProfile(session.user.id),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2200)),
+          ]);
+        } else if (isMounted) {
+          setUser(null);
+          setProfile(null);
+        }
+        void fetchAllUsers().catch(() => {});
+      } catch {
+      } finally {
+        window.clearTimeout(loadingFailsafeTimer);
+        if (isMounted) setLoading(false);
       }
-      await fetchAllUsers();
-      setLoading(false);
     };
 
     checkSession();
@@ -76,14 +91,18 @@ export function useAuth() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (session?.user) {
-        setUser(session.user);
-        await fetchProfile(session.user.id);
-      } else {
-        setUser(null);
-        setProfile(null);
+      try {
+        if (session?.user && isMounted) {
+          setUser(session.user);
+          await fetchProfile(session.user.id);
+        } else if (isMounted) {
+          setUser(null);
+          setProfile(null);
+        }
+      } catch {
+      } finally {
+        if (isMounted) setLoading(false);
       }
-      setLoading(false);
     });
 
     // public.users 테이블 실시간(Realtime) 구독
@@ -103,6 +122,8 @@ export function useAuth() {
       .subscribe();
 
     return () => {
+      isMounted = false;
+      window.clearTimeout(loadingFailsafeTimer);
       subscription?.unsubscribe();
       supabase.removeChannel(usersChannel);
     };

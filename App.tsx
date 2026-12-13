@@ -2776,29 +2776,46 @@ export default function TennisApp() {
   useEffect(() => {
     let isMounted = true;
 
+    // 최대 2.5초 타임아웃 안전장치: 네트워크 지연·만료 토큰 락 등으로 로딩 화면에 멈추는 현상 원천 차단
+    const hydrationFailsafeTimer = window.setTimeout(() => {
+      if (isMounted) setAuthHydrated(true);
+    }, 2500);
+
+    const withBootstrapTimeout = <T,>(promise: Promise<T>, ms = 2200): Promise<T | null> =>
+      Promise.race([
+        promise,
+        new Promise<null>((resolve) => window.setTimeout(() => resolve(null), ms)),
+      ]);
+
     const hydrateAuthAndUsers = async () => {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+        const sessionRes = await withBootstrapTimeout(supabase.auth.getSession(), 2200);
+        const session = sessionRes?.data?.session ?? null;
 
         // 로그인 세션이 확인된 경우에만 public.users 데이터 조회 (비로그인 401 방지)
         if (session?.user && isMounted) {
-          await fetchUsersFromSupabase();
+          // 전체 회원 목록 조회는 백그라운드로 비동기 실행 (초기 진입 로딩 차단 방지)
+          void fetchUsersFromSupabase().catch(() => {});
 
-          const { data: userRow } = await supabase
-            .from('users')
-            .select('*')
-            .eq('id', session.user.id)
-            .maybeSingle();
+          const userRowRes = await withBootstrapTimeout(
+            supabase
+              .from('users')
+              .select('*')
+              .eq('id', session.user.id)
+              .maybeSingle(),
+            2200
+          );
+          const userRow = userRowRes?.data ?? null;
 
           const norm = mapSupabaseUserRow(userRow);
           // public.users.status 컬럼 기준 승인 판별 (approved 또는 관리자만 세션 유지)
-          if (!userRow || (String(userRow.status ?? '') !== 'approved' && userRow.role !== 'admin')) {
-            await supabase.auth.signOut();
-            setCurrentUser(null);
-            setRole('member');
-          } else if (norm) {
+          if (userRowRes && (!userRow || (String(userRow.status ?? '') !== 'approved' && userRow.role !== 'admin'))) {
+            await withBootstrapTimeout(supabase.auth.signOut({ scope: 'local' }), 1200);
+            if (isMounted) {
+              setCurrentUser(null);
+              setRole('member');
+            }
+          } else if (norm && isMounted) {
             const resolvedRole: 'member' | 'admin' =
               norm.role === 'admin' ? 'admin' : 'member';
             const resolvedBirthDate =
@@ -2813,32 +2830,37 @@ export default function TennisApp() {
             });
             setRole(resolvedRole);
 
-            const savedSessionRaw = localStorage.getItem('sun_tennis_session_state');
-            if (savedSessionRaw) {
-              const parsedSession = JSON.parse(savedSessionRaw);
-              const validTabs = ['courts', 'kdk', 'tournament', 'mypage', 'admin'];
-              if (parsedSession?.activeTab && validTabs.includes(parsedSession.activeTab)) {
-                const safeTab =
-                  parsedSession.activeTab === 'admin' && resolvedRole !== 'admin'
-                    ? 'courts'
-                    : parsedSession.activeTab;
-                setActiveTab(safeTab);
+            try {
+              const savedSessionRaw = localStorage.getItem('sun_tennis_session_state');
+              if (savedSessionRaw) {
+                const parsedSession = JSON.parse(savedSessionRaw);
+                const validTabs = ['courts', 'kdk', 'tournament', 'mypage', 'admin'];
+                if (parsedSession?.activeTab && validTabs.includes(parsedSession.activeTab)) {
+                  const safeTab =
+                    parsedSession.activeTab === 'admin' && resolvedRole !== 'admin'
+                      ? 'courts'
+                      : parsedSession.activeTab;
+                  setActiveTab(safeTab);
+                } else {
+                  setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
+                }
+                if (
+                  parsedSession?.tourPhase === 'qualifying' ||
+                  parsedSession?.tourPhase === 'main'
+                ) {
+                  setTourPhase(parsedSession.tourPhase);
+                }
               } else {
                 setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
               }
-              if (
-                parsedSession?.tourPhase === 'qualifying' ||
-                parsedSession?.tourPhase === 'main'
-              ) {
-                setTourPhase(parsedSession.tourPhase);
-              }
-            } else {
+            } catch {
               setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
             }
           }
         }
       } catch {
       } finally {
+        window.clearTimeout(hydrationFailsafeTimer);
         if (isMounted) setAuthHydrated(true);
       }
     };
@@ -2850,31 +2872,37 @@ export default function TennisApp() {
     const {
       data: { subscription: authSub },
     } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_OUT' || !session?.user) {
-        if (isMounted) {
-          setCurrentUser(null);
-          setRole('member');
+      try {
+        if (event === 'SIGNED_OUT' || !session?.user) {
+          if (isMounted) {
+            setCurrentUser(null);
+            setRole('member');
+            setAuthHydrated(true);
+          }
+          return;
         }
-        return;
-      }
-      if (event === 'SIGNED_IN') {
-        fetchUsersFromSupabase().catch(() => {});
-      }
-      const { data: userRow } = await supabase
-        .from('users')
-        .select('*')
-        .eq('id', session.user.id)
-        .maybeSingle();
+        if (event === 'SIGNED_IN') {
+          fetchUsersFromSupabase().catch(() => {});
+        }
+        const { data: userRow } = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', session.user.id)
+          .maybeSingle();
 
-      const norm = mapSupabaseUserRow(userRow);
-      if (norm && userRow && (String(userRow.status ?? '') === 'approved' || userRow.role === 'admin') && isMounted) {
-        const resolvedBreakBirth =
-          norm.birthDate || DEFAULT_SAMPLE_BIRTHDATES[norm.id];
-        setCurrentUser({
-          ...(norm as RegisteredPlayer),
-          birthDate: resolvedBreakBirth,
-          age: calculateKoreanManAge(resolvedBreakBirth) ?? norm.age,
-        });
+        const norm = mapSupabaseUserRow(userRow);
+        if (norm && userRow && (String(userRow.status ?? '') === 'approved' || userRow.role === 'admin') && isMounted) {
+          const resolvedBreakBirth =
+            norm.birthDate || DEFAULT_SAMPLE_BIRTHDATES[norm.id];
+          setCurrentUser({
+            ...(norm as RegisteredPlayer),
+            birthDate: resolvedBreakBirth,
+            age: calculateKoreanManAge(resolvedBreakBirth) ?? norm.age,
+          });
+        }
+      } catch {
+      } finally {
+        if (isMounted) setAuthHydrated(true);
       }
     });
 
@@ -2892,6 +2920,7 @@ export default function TennisApp() {
 
     return () => {
       isMounted = false;
+      window.clearTimeout(hydrationFailsafeTimer);
       authSub?.unsubscribe();
       supabase.removeChannel(usersChannel);
     };
