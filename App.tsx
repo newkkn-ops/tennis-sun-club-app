@@ -29,6 +29,7 @@ import {
   registerActiveSession,
   checkActiveSessionValidity,
   clearActiveSession,
+  clearLocalActiveSessionOnly,
   checkDuplicateLoginId,
   SESSION_REGISTRY_STORAGE_KEY,
 } from './lib/sessionGuard';
@@ -3160,7 +3161,23 @@ export default function TennisApp() {
           isGuest: false,
         };
 
-        await registerActiveSession(loggedUser.id, trimmedId);
+        const { previousSession } = await registerActiveSession(loggedUser.id, trimmedId);
+        if (previousSession) {
+          let timeSuffix = '';
+          if (previousSession.updatedAt) {
+            const d = new Date(previousSession.updatedAt);
+            if (!Number.isNaN(d.getTime())) {
+              const hh = String(d.getHours()).padStart(2, '0');
+              const mm = String(d.getMinutes()).padStart(2, '0');
+              timeSuffix = ` (${hh}:${mm} 접속)`;
+            }
+          }
+          setSessionTakeoverNotice(
+            `기존에 [${previousSession.deviceLabel}]에서 접속 중이던 세션${timeSuffix}이 종료되었습니다. 현재 기기에서 로그인이 유지됩니다.`
+          );
+        } else {
+          setSessionTakeoverNotice(null);
+        }
         setCurrentUser(loggedUser);
         setRole(resolvedRole);
         setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
@@ -3172,6 +3189,8 @@ export default function TennisApp() {
 
   // 관리자 전용 로그인 모달 상태 (관리자 아이디·비번 미입력/불일치 시 입장 불가)
   const [showAdminLoginModal, setShowAdminLoginModal] = useState<boolean>(false);
+  // 새 기기 로그인 시 이전 접속 기기 종료 안내 배너 메시지
+  const [sessionTakeoverNotice, setSessionTakeoverNotice] = useState<string | null>(null);
   const [adminLoginId, setAdminLoginId] = useState<string>('');
   const [adminLoginPw, setAdminLoginPw] = useState<string>('');
   const [adminLoginError, setAdminLoginError] = useState<string>('');
@@ -3396,7 +3415,23 @@ export default function TennisApp() {
       approvalStatus: 'approved',
     };
 
-    await registerActiveSession(adminUser.id, trimmedAdminId);
+    const { previousSession } = await registerActiveSession(adminUser.id, trimmedAdminId);
+    if (previousSession) {
+      let timeSuffix = '';
+      if (previousSession.updatedAt) {
+        const d = new Date(previousSession.updatedAt);
+        if (!Number.isNaN(d.getTime())) {
+          const hh = String(d.getHours()).padStart(2, '0');
+          const mm = String(d.getMinutes()).padStart(2, '0');
+          timeSuffix = ` (${hh}:${mm} 접속)`;
+        }
+      }
+      setSessionTakeoverNotice(
+        `기존에 [${previousSession.deviceLabel}]에서 접속 중이던 세션${timeSuffix}이 종료되었습니다. 현재 기기에서 로그인이 유지됩니다.`
+      );
+    } else {
+      setSessionTakeoverNotice(null);
+    }
     setCurrentUser(adminUser);
     setRole('admin');
     setActiveTab('admin');
@@ -3413,9 +3448,10 @@ export default function TennisApp() {
         currentUser?.id,
         currentUser?.username || currentUser?.email
       );
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
       localStorage.removeItem('sun_tennis_session_state');
     } catch {}
+    setSessionTakeoverNotice(null);
     setCurrentUser(null);
     setRole('member');
     setActiveTab('courts');
@@ -3424,7 +3460,7 @@ export default function TennisApp() {
     setAuthMessage(null);
   };
 
-  // 동일 아이디 동시 로그인 방지: 다른 기기/브라우저에서 로그인 시 현재 기기 세션 즉시 종료
+  // 동일 아이디 동시 로그인 방지: 다른 기기/브라우저에서 더 최신 로그인이 발생하면 이전 기기 세션만 즉시 종료
   useEffect(() => {
     if (!currentUser?.id) return;
     let cancelled = false;
@@ -3437,11 +3473,14 @@ export default function TennisApp() {
       if (cancelled || result.valid) return;
 
       const reason =
-        result.reason || '다른 기기에서 로그인되어 현재 기기 세션이 종료되었습니다.';
+        result.reason || '다른 기기에서 새로 접속하여 현재 기기에서 자동 로그아웃되었습니다.';
       try {
-        await supabase.auth.signOut();
+        // 새 기기의 원격 active_session_id는 건드리지 않고 현재(이전) 기기만 로컬 로그아웃
+        clearLocalActiveSessionOnly();
+        await supabase.auth.signOut({ scope: 'local' });
         localStorage.removeItem('sun_tennis_session_state');
       } catch {}
+      setSessionTakeoverNotice(null);
       setCurrentUser(null);
       setRole('member');
       setActiveTab('courts');
@@ -4286,6 +4325,25 @@ export default function TennisApp() {
 
           {/* 메인 탭 컨텐츠 영역 */}
           <div className="p-4 space-y-4 flex-1">
+            {/* 새 기기 로그인 시 이전 접속 기기 종료 안내 배너 */}
+            {sessionTakeoverNotice && (
+              <div className="bg-sky-950/85 border border-sky-500/40 rounded-2xl p-3 shadow-lg flex items-start justify-between gap-2.5">
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="text-base shrink-0 mt-0.5">🔐</span>
+                  <p className="text-xs font-bold text-sky-200 leading-relaxed break-keep">
+                    {sessionTakeoverNotice}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSessionTakeoverNotice(null)}
+                  className="px-2 py-0.5 rounded-lg text-[11px] font-black bg-sky-900/80 hover:bg-sky-800 text-sky-200 border border-sky-500/30 shrink-0 cursor-pointer"
+                >
+                  확인
+                </button>
+              </div>
+            )}
+
             {/* 1) 개설된 대회가 없을 때의 간결한 상단 안내 배너 */}
             {hasNoTournament && activeTab !== 'mypage' && (
               <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 shadow-md flex items-center gap-2.5">
