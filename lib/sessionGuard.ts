@@ -2,15 +2,39 @@ import { supabase, isSupabaseConfigured, toAuthEmail, toLegacyAuthEmail } from '
 
 const LOCAL_ACTIVE_SESSION_KEY = 'sun_tennis_active_session_v1';
 const LOCAL_SESSION_REGISTRY_KEY = 'sun_tennis_session_registry_v1';
+const CLIENT_DEVICE_ID_KEY = 'sun_tennis_client_device_id_v1';
 
 export interface ActiveSessionRecord {
   userId: string;
   loginId: string;
   sessionId: string;
+  deviceId: string;
   updatedAt: string;
   updatedAtMs: number;
   deviceHint?: string;
   deviceLabel?: string;
+}
+
+export function getOrCreateClientDeviceId(): string {
+  if (typeof window === 'undefined') return 'server_device';
+  try {
+    const existing = localStorage.getItem(CLIENT_DEVICE_ID_KEY);
+    if (existing && existing.trim().length > 4) {
+      return existing.trim();
+    }
+    const created = `dev_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(CLIENT_DEVICE_ID_KEY, created);
+    return created;
+  } catch {
+    return `dev_mem_${Date.now()}`;
+  }
+}
+
+function withGuardTimeout<T>(promise: Promise<T>, ms = 3500): Promise<T | null> {
+  return Promise.race([
+    promise,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
 }
 
 export interface PreviousSessionInfo {
@@ -116,10 +140,12 @@ export async function registerActiveSession(
 ): Promise<{ record: ActiveSessionRecord; previousSession: PreviousSessionInfo | null }> {
   const normalized = normalizeLoginId(loginId) || userId;
   const nowMs = Date.now();
+  const myDeviceId = getOrCreateClientDeviceId();
   const record: ActiveSessionRecord = {
     userId,
     loginId: normalized,
     sessionId: createSessionId(),
+    deviceId: myDeviceId,
     updatedAt: new Date(nowMs).toISOString(),
     updatedAtMs: nowMs,
     deviceHint: getDeviceHint(),
@@ -128,35 +154,28 @@ export async function registerActiveSession(
 
   let previousSession: PreviousSessionInfo | null = null;
 
-  // 1) 로컬 레지스트리에 이전 세션이 있는지 먼저 확인
+  // 1) 로컬 스토리지에 새 세션을 원자적으로 먼저 저장 (로그인 직후 레이스 컨디션 원천 차단)
   if (typeof window !== 'undefined') {
     try {
       const reg = readLocalRegistry();
-      const prevLocal = reg[normalized];
-      if (prevLocal && prevLocal.sessionId && prevLocal.sessionId !== record.sessionId) {
-        previousSession = {
-          sessionId: prevLocal.sessionId,
-          deviceHint: prevLocal.deviceHint,
-          deviceLabel:
-            prevLocal.deviceLabel ||
-            (prevLocal.deviceHint === 'mobile' ? '모바일/핸드폰' : 'PC'),
-          updatedAt: prevLocal.updatedAt,
-        };
-      }
       localStorage.setItem(LOCAL_ACTIVE_SESSION_KEY, JSON.stringify(record));
       reg[normalized] = record;
       writeLocalRegistry(reg);
     } catch {}
   }
 
-  // 2) Supabase 원격 DB에서 이전 활성 세션을 읽고 새 기기 세션으로 갱신
+  // 2) Supabase 원격 DB에서 이전 활성 세션을 읽고 새 기기 세션으로 갱신 (최대 3.5초 타임아웃)
   if (isSupabaseConfigured && userId) {
     try {
-      const { data: existingRow } = await supabase
-        .from('users')
-        .select('push_subscription')
-        .eq('id', userId)
-        .maybeSingle();
+      const existingRes = await withGuardTimeout(
+        supabase
+          .from('users')
+          .select('push_subscription')
+          .eq('id', userId)
+          .maybeSingle(),
+        3500
+      );
+      const existingRow = existingRes?.data ?? null;
 
       const prevMeta =
         existingRow?.push_subscription &&
@@ -167,7 +186,15 @@ export async function registerActiveSession(
 
       const prevRemoteSessionId =
         typeof prevMeta.active_session_id === 'string' ? prevMeta.active_session_id : '';
-      if (prevRemoteSessionId && prevRemoteSessionId !== record.sessionId) {
+      const prevRemoteDeviceId =
+        typeof prevMeta.active_device_id === 'string' ? prevMeta.active_device_id : '';
+
+      // 실제로 서로 다른 기기(clientDeviceId가 다름)에서 접속 중이던 세션이 있을 때만 안내 대상
+      if (
+        prevRemoteSessionId &&
+        prevRemoteSessionId !== record.sessionId &&
+        (!prevRemoteDeviceId || prevRemoteDeviceId !== myDeviceId)
+      ) {
         previousSession = {
           sessionId: prevRemoteSessionId,
           deviceHint:
@@ -185,16 +212,20 @@ export async function registerActiveSession(
       const nextMeta = {
         ...prevMeta,
         active_session_id: record.sessionId,
+        active_device_id: myDeviceId,
         active_session_ts: record.updatedAtMs,
         active_session_updated_at: record.updatedAt,
         active_session_device: record.deviceHint,
         active_session_label: record.deviceLabel,
       };
 
-      await supabase
-        .from('users')
-        .update({ push_subscription: nextMeta })
-        .eq('id', userId);
+      await withGuardTimeout(
+        supabase
+          .from('users')
+          .update({ push_subscription: nextMeta })
+          .eq('id', userId),
+        3500
+      );
     } catch {
       // 오프라인/권한 제한 시 로컬 세션으로 계속 동작
     }
@@ -205,8 +236,9 @@ export async function registerActiveSession(
 
 /**
  * 현재 기기의 세션이 여전히 해당 계정의 최신 활성 세션인지 검증합니다.
- * - 타임스탬프(updatedAtMs vs active_session_ts)를 비교하여 최근 로그인한 새 기기는 절대 로그아웃시키지 않고,
- *   더 최신 세션이 다른 기기에서 발급된 경우에만 이전 기기를 로그아웃시킵니다.
+ * - 동일 기기(clientDeviceId 동일)에서의 새로고침/재로그인은 절대 로그아웃시키지 않습니다.
+ * - 로그인 직후 3초 이내 레이스 컨디션 보호 유예 기간을 둡니다.
+ * - 서로 다른 기기(clientDeviceId 불일치)에서 더 최신 타임스탬프로 로그인한 경우에만 이전 기기를 로그아웃시킵니다.
  */
 export async function checkActiveSessionValidity(
   userId: string,
@@ -214,6 +246,7 @@ export async function checkActiveSessionValidity(
 ): Promise<{ valid: boolean; reason?: string; newDeviceLabel?: string }> {
   const local = readLocalActiveSession();
   const normalized = normalizeLoginId(loginId) || userId;
+  const myDeviceId = getOrCreateClientDeviceId();
 
   if (!local || local.userId !== userId) {
     // 기존 로그인 상태에서 처음 활성화된 경우 현재 기기를 활성 세션으로 등록
@@ -224,41 +257,63 @@ export async function checkActiveSessionValidity(
   const localTs =
     Number(local.updatedAtMs) || Date.parse(local.updatedAt || '') || 0;
 
-  // 1. 동일 브라우저 내 다른 탭/창에서 같은 아이디로 더 최신 로그인이 발생했는지 확인
+  // 로그인 직후 3초 유예: 새 기기가 원격 동기화 직전에 자기 자신을 로그아웃시키는 레이스 컨디션 차단
+  if (localTs > 0 && Date.now() - localTs < 3000) {
+    return { valid: true };
+  }
+
+  // 1. 동일 브라우저 로컬 레지스트리 검사 (같은 기기면 세션 ID만 동기화하고 로그아웃하지 않음)
   const reg = readLocalRegistry();
   const regEntry = reg[normalized];
   if (regEntry && regEntry.sessionId && regEntry.sessionId !== local.sessionId) {
-    const regTs =
-      Number(regEntry.updatedAtMs) || Date.parse(regEntry.updatedAt || '') || 0;
-    if (regTs > localTs) {
-      const label =
-        regEntry.deviceLabel ||
-        (regEntry.deviceHint === 'mobile' ? '모바일/핸드폰' : '다른 브라우저 탭');
-      return {
-        valid: false,
-        newDeviceLabel: label,
-        reason: `다른 기기(${label})에서 새로 접속하여 현재 기기에서 자동 로그아웃되었습니다.`,
-      };
+    if (regEntry.deviceId && regEntry.deviceId === myDeviceId) {
+      try {
+        localStorage.setItem(LOCAL_ACTIVE_SESSION_KEY, JSON.stringify(regEntry));
+      } catch {}
+      return { valid: true };
     }
   }
 
-  // 2. Supabase 원격 DB에서 다른 기기(PC ↔ 핸드폰)가 더 최신 세션을 발급했는지 확인
+  // 2. Supabase 원격 DB에서 실제로 다른 기기(clientDeviceId가 다름)가 더 최신 세션을 발급했는지 확인
   if (isSupabaseConfigured && userId) {
     try {
-      const { data: row, error } = await supabase
-        .from('users')
-        .select('push_subscription')
-        .eq('id', userId)
-        .maybeSingle();
+      const rowRes = await withGuardTimeout(
+        supabase
+          .from('users')
+          .select('push_subscription')
+          .eq('id', userId)
+          .maybeSingle(),
+        3500
+      );
+      const row = rowRes?.data ?? null;
+      const error = rowRes?.error ?? null;
 
       if (!error && row?.push_subscription && typeof row.push_subscription === 'object') {
         const meta = row.push_subscription as Record<string, unknown>;
         const remoteSessionId = meta.active_session_id;
+        const remoteDeviceId =
+          typeof meta.active_device_id === 'string' ? meta.active_device_id : '';
+
         if (
           typeof remoteSessionId === 'string' &&
           remoteSessionId.length > 0 &&
           remoteSessionId !== local.sessionId
         ) {
+          // 같은 기기(clientDeviceId 동일)에서의 새로고침·재로그인은 오인 로그아웃 금지
+          if (remoteDeviceId && remoteDeviceId === myDeviceId) {
+            try {
+              const synced: ActiveSessionRecord = {
+                ...local,
+                sessionId: remoteSessionId,
+                deviceId: myDeviceId,
+                updatedAtMs:
+                  Number(meta.active_session_ts) || localTs || Date.now(),
+              };
+              localStorage.setItem(LOCAL_ACTIVE_SESSION_KEY, JSON.stringify(synced));
+            } catch {}
+            return { valid: true };
+          }
+
           const remoteTs =
             Number(meta.active_session_ts) ||
             Date.parse(String(meta.active_session_updated_at || '')) ||
@@ -267,19 +322,23 @@ export async function checkActiveSessionValidity(
           // 현재 기기가 더 최근(또는 동시)에 로그인한 새 기기라면 절대 로그아웃하지 않고 원격 세션을 현재 기기로 재동기화
           if (localTs > 0 && remoteTs > 0 && localTs >= remoteTs) {
             try {
-              await supabase
-                .from('users')
-                .update({
-                  push_subscription: {
-                    ...meta,
-                    active_session_id: local.sessionId,
-                    active_session_ts: localTs,
-                    active_session_updated_at: local.updatedAt,
-                    active_session_device: local.deviceHint || getDeviceHint(),
-                    active_session_label: local.deviceLabel || getDetailedDeviceLabel(),
-                  },
-                })
-                .eq('id', userId);
+              await withGuardTimeout(
+                supabase
+                  .from('users')
+                  .update({
+                    push_subscription: {
+                      ...meta,
+                      active_session_id: local.sessionId,
+                      active_device_id: myDeviceId,
+                      active_session_ts: localTs,
+                      active_session_updated_at: local.updatedAt,
+                      active_session_device: local.deviceHint || getDeviceHint(),
+                      active_session_label: local.deviceLabel || getDetailedDeviceLabel(),
+                    },
+                  })
+                  .eq('id', userId),
+                3000
+              );
             } catch {}
             return { valid: true };
           }

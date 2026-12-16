@@ -3106,19 +3106,32 @@ export default function TennisApp() {
       }
 
       setAuthLoading(true);
+      const withAuthTimeout = <T,>(promise: Promise<T>, ms = 5000): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<never>((_, reject) =>
+            window.setTimeout(() => reject(new Error('AUTH_TIMEOUT')), ms)
+          ),
+        ]);
+
       try {
         const authEmail = toAuthEmail(trimmedId);
 
         // 1. Supabase Auth 로그인 검증 (@suntennis.com → 기존 @suntennis.local 계정 자동 호환)
-        let { data: signInData, error: signInError } =
-          await signInWithLoginId(trimmedId, password);
+        let { data: signInData, error: signInError } = await withAuthTimeout(
+          signInWithLoginId(trimmedId, password),
+          5000
+        );
 
         if (
           (signInError || !signInData?.user) &&
           (trimmedId.toLowerCase() === 'admin' || authEmail.startsWith('admin@'))
         ) {
-          await ensureDefaultAdminAccount();
-          const retryResult = await signInWithLoginId(trimmedId, password);
+          await withAuthTimeout(ensureDefaultAdminAccount(), 4000).catch(() => {});
+          const retryResult = await withAuthTimeout(
+            signInWithLoginId(trimmedId, password),
+            5000
+          );
           signInData = retryResult.data;
           signInError = retryResult.error;
         }
@@ -3132,14 +3145,17 @@ export default function TennisApp() {
         }
 
         // 2. public.users 테이블에서 회원 행을 조회하여 status 컬럼으로만 승인 여부 판별
-        const { data: userRow, error: userRowError } = await supabase
-          .from('users')
-          .select('*')
-          .eq('id', signInData.user.id)
-          .single();
+        const { data: userRow, error: userRowError } = await withAuthTimeout(
+          supabase
+            .from('users')
+            .select('*')
+            .eq('id', signInData.user.id)
+            .single(),
+          5000
+        );
 
         if (userRowError || !userRow) {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           setAuthMessage({
             type: 'error',
             text: `회원 정보를 불러오지 못했습니다. 운영자에게 문의해 주세요. (${
@@ -3153,7 +3169,7 @@ export default function TennisApp() {
 
         // 3. status === 'pending'일 때만 승인 대기 안내 후 로그아웃
         if (rowStatus === 'pending') {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           setAuthMessage({
             type: 'error',
             text: `⏳ [${userRow.name || trimmedId}] 님의 계정은 현재 운영자 승인 대기 중입니다. 승인 완료 후 로그인하여 접속할 수 있습니다.`,
@@ -3163,7 +3179,7 @@ export default function TennisApp() {
 
         // status가 'approved'가 아닌 기타 값이면 접속 차단 (관리자 계정은 예외 허용)
         if (rowStatus !== 'approved' && userRow.role !== 'admin') {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           setAuthMessage({
             type: 'error',
             text: `접속이 허용되지 않은 계정 상태입니다. (status: ${rowStatus || '없음'}) 운영자에게 문의해 주세요.`,
@@ -3190,7 +3206,11 @@ export default function TennisApp() {
           isGuest: false,
         };
 
-        const { previousSession } = await registerActiveSession(loggedUser.id, trimmedId);
+        const sessionResult = await withAuthTimeout(
+          registerActiveSession(loggedUser.id, trimmedId),
+          4000
+        ).catch(() => ({ record: null, previousSession: null }));
+        const previousSession = sessionResult?.previousSession ?? null;
         if (previousSession) {
           let timeSuffix = '';
           if (previousSession.updatedAt) {
@@ -3207,9 +3227,18 @@ export default function TennisApp() {
         } else {
           setSessionTakeoverNotice(null);
         }
+        setAuthHydrated(true);
         setCurrentUser(loggedUser);
         setRole(resolvedRole);
         setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
+      } catch (err: any) {
+        setAuthMessage({
+          type: 'error',
+          text:
+            err?.message === 'AUTH_TIMEOUT'
+              ? '서버 응답이 지연되고 있습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.'
+              : '로그인 처리 중 일시적인 오류가 발생했습니다. 다시 시도해 주세요.',
+        });
       } finally {
         setAuthLoading(false);
       }
@@ -3380,94 +3409,130 @@ export default function TennisApp() {
       return;
     }
 
-    const resolvedAdminEmail = toAuthEmail(trimmedAdminId);
+    const withAdminTimeout = <T,>(promise: Promise<T>, ms = 5000): Promise<T> =>
+      Promise.race([
+        promise,
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error('ADMIN_AUTH_TIMEOUT')), ms)
+        ),
+      ]);
 
-    let { data: signInData, error: signInError } =
-      await signInWithLoginId(trimmedAdminId, trimmedAdminPw);
+    setAuthLoading(true);
+    try {
+      const resolvedAdminEmail = toAuthEmail(trimmedAdminId);
 
-    // 기본 admin 계정이 아직 Supabase에 등록되지 않은 경우 즉시 생성 후 1회 재시도
-    if (
-      (signInError || !signInData?.user) &&
-      (trimmedAdminId === 'admin' || resolvedAdminEmail.startsWith('admin@'))
-    ) {
-      await ensureDefaultAdminAccount();
-      const retryResult = await signInWithLoginId(trimmedAdminId, trimmedAdminPw);
-      signInData = retryResult.data;
-      signInError = retryResult.error;
-    }
-
-    if (signInError || !signInData?.user) {
-      setAdminLoginError(
-        '❌ 관리자 아이디 또는 비밀번호가 일치하지 않습니다. 관리자 인증 없이는 입장할 수 없습니다.'
+      let { data: signInData, error: signInError } = await withAdminTimeout(
+        signInWithLoginId(trimmedAdminId, trimmedAdminPw),
+        5000
       );
-      return;
-    }
 
-    const { data: adminRow } = await supabase
-      .from('users')
-      .select('*')
-      .eq('id', signInData.user.id)
-      .maybeSingle();
-
-    const adminProfile = mapSupabaseUserRow(
-      adminRow || {
-        id: signInData.user.id,
-        name: '관리자',
-        role: 'admin',
-        ...signInData.user.user_metadata,
+      // 기본 admin 계정이 아직 Supabase에 등록되지 않은 경우 즉시 생성 후 1회 재시도
+      if (
+        (signInError || !signInData?.user) &&
+        (trimmedAdminId === 'admin' || resolvedAdminEmail.startsWith('admin@'))
+      ) {
+        await withAdminTimeout(ensureDefaultAdminAccount(), 4000).catch(() => {});
+        const retryResult = await withAdminTimeout(
+          signInWithLoginId(trimmedAdminId, trimmedAdminPw),
+          5000
+        );
+        signInData = retryResult.data;
+        signInError = retryResult.error;
       }
-    );
 
-    // Auth에는 admin이 있으나 public.users 레코드가 없는 경우 실제 컬럼만으로 자동 보완
-    if (!adminRow && adminProfile?.role === 'admin') {
-      saveUserToPublicUsers({
+      if (signInError || !signInData?.user) {
+        setAdminLoginError(
+          '❌ 관리자 아이디 또는 비밀번호가 일치하지 않습니다. 관리자 인증 없이는 입장할 수 없습니다.'
+        );
+        return;
+      }
+
+      const { data: adminRow } = await withAdminTimeout(
+        supabase
+          .from('users')
+          .select('*')
+          .eq('id', signInData.user.id)
+          .maybeSingle(),
+        5000
+      );
+
+      const adminProfile = mapSupabaseUserRow(
+        adminRow || {
+          id: signInData.user.id,
+          name: '관리자',
+          role: 'admin',
+          ...signInData.user.user_metadata,
+        }
+      );
+
+      // Auth에는 admin이 있으나 public.users 레코드가 없는 경우 실제 컬럼만으로 자동 보완
+      if (!adminRow && adminProfile?.role === 'admin') {
+        saveUserToPublicUsers({
+          id: signInData.user.id,
+          name: adminProfile.name || '관리자',
+          gender: adminProfile.gender || 'M',
+          grade: adminProfile.grade || '금배',
+          role: 'admin',
+          status: 'approved',
+          username: trimmedAdminId,
+          email: resolvedAdminEmail,
+        }).catch(() => {});
+      }
+
+      if (!adminProfile || adminProfile.role !== 'admin') {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        setAdminLoginError('❌ 관리자(admin) 권한이 부여되지 않은 계정입니다.');
+        return;
+      }
+
+      const adminUser: RegisteredPlayer = {
+        ...(adminProfile as RegisteredPlayer),
         id: signInData.user.id,
-        name: adminProfile.name || '관리자',
-        gender: adminProfile.gender || 'M',
-        grade: adminProfile.grade || '금배',
-        role: 'admin',
-        status: 'approved',
         username: trimmedAdminId,
         email: resolvedAdminEmail,
-      }).catch(() => {});
-    }
+        role: 'admin',
+        status: 'approved',
+        approvalStatus: 'approved',
+      };
 
-    if (!adminProfile || adminProfile.role !== 'admin') {
-      await supabase.auth.signOut();
-      setAdminLoginError('❌ 관리자(admin) 권한이 부여되지 않은 계정입니다.');
-      return;
-    }
-
-    const adminUser: RegisteredPlayer = {
-      ...(adminProfile as RegisteredPlayer),
-      role: 'admin',
-      approvalStatus: 'approved',
-    };
-
-    const { previousSession } = await registerActiveSession(adminUser.id, trimmedAdminId);
-    if (previousSession) {
-      let timeSuffix = '';
-      if (previousSession.updatedAt) {
-        const d = new Date(previousSession.updatedAt);
-        if (!Number.isNaN(d.getTime())) {
-          const hh = String(d.getHours()).padStart(2, '0');
-          const mm = String(d.getMinutes()).padStart(2, '0');
-          timeSuffix = ` (${hh}:${mm} 접속)`;
+      const sessionResult = await withAdminTimeout(
+        registerActiveSession(adminUser.id, trimmedAdminId),
+        4000
+      ).catch(() => ({ record: null, previousSession: null }));
+      const previousSession = sessionResult?.previousSession ?? null;
+      if (previousSession) {
+        let timeSuffix = '';
+        if (previousSession.updatedAt) {
+          const d = new Date(previousSession.updatedAt);
+          if (!Number.isNaN(d.getTime())) {
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            timeSuffix = ` (${hh}:${mm} 접속)`;
+          }
         }
+        setSessionTakeoverNotice(
+          `기존에 [${previousSession.deviceLabel}]에서 접속 중이던 세션${timeSuffix}이 종료되었습니다. 현재 기기에서 로그인이 유지됩니다.`
+        );
+      } else {
+        setSessionTakeoverNotice(null);
       }
-      setSessionTakeoverNotice(
-        `기존에 [${previousSession.deviceLabel}]에서 접속 중이던 세션${timeSuffix}이 종료되었습니다. 현재 기기에서 로그인이 유지됩니다.`
+      setAuthHydrated(true);
+      setCurrentUser(adminUser);
+      setRole('admin');
+      setActiveTab('admin');
+      setShowAdminLoginModal(false);
+      setAdminLoginId('');
+      setAdminLoginPw('');
+      setAdminLoginError('');
+    } catch (err: any) {
+      setAdminLoginError(
+        err?.message === 'ADMIN_AUTH_TIMEOUT'
+          ? '⏱️ 관리자 인증 응답이 지연되었습니다. 다시 시도해 주세요.'
+          : '❌ 관리자 로그인 처리 중 오류가 발생했습니다. 다시 시도해 주세요.'
       );
-    } else {
-      setSessionTakeoverNotice(null);
+    } finally {
+      setAuthLoading(false);
     }
-    setCurrentUser(adminUser);
-    setRole('admin');
-    setActiveTab('admin');
-    setShowAdminLoginModal(false);
-    setAdminLoginId('');
-    setAdminLoginPw('');
-    setAdminLoginError('');
   };
 
   // 로그아웃 핸들러 (Supabase Auth 세션 종료 + 단일 활성 세션 정리)
