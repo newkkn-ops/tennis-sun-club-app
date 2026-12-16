@@ -11,6 +11,7 @@ import {
   signInWithLoginId,
   hasActiveSession,
   MIN_AUTH_PASSWORD_LENGTH,
+  hashPasswordForStorage,
   recordMatchResultToSupabase,
 } from './lib/supabase';
 import {
@@ -3119,7 +3120,7 @@ export default function TennisApp() {
 
         // 1. Supabase Auth 로그인 검증 (@suntennis.com → 기존 @suntennis.local 계정 자동 호환)
         let { data: signInData, error: signInError } = await withAuthTimeout(
-          signInWithLoginId(trimmedId, password),
+          signInWithLoginId(trimmedId, password.trim()),
           5000
         );
 
@@ -3129,30 +3130,65 @@ export default function TennisApp() {
         ) {
           await withAuthTimeout(ensureDefaultAdminAccount(), 4000).catch(() => {});
           const retryResult = await withAuthTimeout(
-            signInWithLoginId(trimmedId, password),
+            signInWithLoginId(trimmedId, password.trim()),
             5000
           );
           signInData = retryResult.data;
           signInError = retryResult.error;
         }
 
-        if (signInError || !signInData?.user) {
-          setAuthMessage({
-            type: 'error',
-            text: '아이디 또는 비밀번호가 일치하지 않거나 등록되지 않은 계정입니다.',
-          });
-          return;
-        }
+        let userRow: any = null;
+        let userRowError: any = null;
 
-        // 2. public.users 테이블에서 회원 행을 조회하여 status 컬럼으로만 승인 여부 판별
-        const { data: userRow, error: userRowError } = await withAuthTimeout(
-          supabase
-            .from('users')
-            .select('*')
-            .eq('id', signInData.user.id)
-            .single(),
-          5000
-        );
+        if (signInError || !signInData?.user) {
+          // 1-2. 관리자가 [회원정보 수정하기]로 비밀번호를 변경한 경우: 최신 public.users DB에서 해시 대조
+          const normalizedInputId = trimmedId.toLowerCase();
+          const candidateHash = await hashPasswordForStorage(password.trim());
+          const { data: latestUsers } = await withAuthTimeout(
+            supabase.from('users').select('*'),
+            5000
+          ).catch(() => ({ data: null }));
+          const matchedOverrideRow = Array.isArray(latestUsers)
+            ? latestUsers.find((row: any) => {
+                const meta =
+                  row?.push_subscription && typeof row.push_subscription === 'object'
+                    ? row.push_subscription
+                    : {};
+                const uname = String(meta.username || '').trim().toLowerCase();
+                const uemail = String(meta.email || '').trim().toLowerCase();
+                const idMatches =
+                  (uname && uname === normalizedInputId) ||
+                  (uemail && (uemail === normalizedInputId || uemail === authEmail.toLowerCase()));
+                return (
+                  idMatches &&
+                  typeof meta.admin_override_pw_hash === 'string' &&
+                  meta.admin_override_pw_hash.length > 0 &&
+                  meta.admin_override_pw_hash === candidateHash
+                );
+              })
+            : null;
+
+          if (!matchedOverrideRow) {
+            setAuthMessage({
+              type: 'error',
+              text: '아이디 또는 비밀번호가 일치하지 않거나 등록되지 않은 계정입니다.',
+            });
+            return;
+          }
+          userRow = matchedOverrideRow;
+        } else {
+          // 2. public.users 테이블에서 회원 행을 조회하여 status 컬럼으로만 승인 여부 판별
+          const res = await withAuthTimeout(
+            supabase
+              .from('users')
+              .select('*')
+              .eq('id', signInData.user.id)
+              .single(),
+            5000
+          );
+          userRow = res.data;
+          userRowError = res.error;
+        }
 
         if (userRowError || !userRow) {
           await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -3164,6 +3200,8 @@ export default function TennisApp() {
           });
           return;
         }
+
+        const resolvedUserId = signInData?.user?.id || userRow.id;
 
         const rowStatus = String(userRow.status ?? '').trim();
 
@@ -3194,7 +3232,7 @@ export default function TennisApp() {
           profile?.role === 'admin' ? 'admin' : 'member';
         const loggedUser: RegisteredPlayer = {
           ...(profile as RegisteredPlayer),
-          id: signInData.user.id,
+          id: resolvedUserId,
           name: profile?.name || trimmedId,
           gender: profile?.gender === 'F' ? 'F' : 'M',
           grade: profile?.grade || '테린이',
@@ -3349,6 +3387,7 @@ export default function TennisApp() {
         birth_date: editMyBirthDate || null,
         age: computedManAge !== null ? computedManAge : currentUser.age ?? null,
         phone: editMyPhone.trim() || '',
+        ...(trimmedPw.length > 0 ? { admin_override_pw_hash: null } : {}),
       }
     );
     const updatedRow = Array.isArray(updatedRows) ? updatedRows[0] : updatedRows;

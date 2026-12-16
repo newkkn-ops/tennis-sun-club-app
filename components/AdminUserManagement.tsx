@@ -7,6 +7,7 @@ import {
   buildSafeUsersPayload,
   updateUserInPublicUsers,
   approveUserInPublicUsers,
+  hashPasswordForStorage,
 } from '../lib/supabase';
 import BirthDateSelector from './BirthDateSelector';
 import {
@@ -225,6 +226,9 @@ export default function AdminUserManagement({
       ? toAuthEmail(trimmedId)
       : editingMember.email || '';
 
+    const adminOverridePwHash =
+      trimmedPw.length > 0 ? await hashPasswordForStorage(trimmedPw) : undefined;
+
     let { data: updatedRows, error } = await updateUserInPublicUsers(editingMember.id, {
       name: editName.trim(),
       username: trimmedId || editingMember.username || '',
@@ -236,12 +240,23 @@ export default function AdminUserManagement({
       grade: editGrade,
       role: editRole,
       status: editingMember.approvalStatus === 'pending' ? 'pending' : 'approved',
+      ...(adminOverridePwHash ? { admin_override_pw_hash: adminOverridePwHash } : {}),
     });
     const updatedRow = Array.isArray(updatedRows) ? updatedRows[0] : updatedRows;
 
     if (error) {
       alert(`회원 정보 수정 중 오류가 발생했습니다: ${error.message}`);
       return;
+    }
+
+    // 현재 로그인한 본인 계정이라면 Supabase Auth 비밀번호도 즉시 동기화
+    if (trimmedPw.length > 0) {
+      try {
+        const { data: authData } = await supabase.auth.getUser();
+        if (authData?.user?.id === editingMember.id) {
+          await supabase.auth.updateUser({ password: trimmedPw });
+        }
+      } catch {}
     }
 
     await fetchUsersFromDb();

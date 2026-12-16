@@ -11,6 +11,7 @@ import {
   signInWithLoginId,
   hasActiveSession,
   MIN_AUTH_PASSWORD_LENGTH,
+  hashPasswordForStorage,
   recordMatchResultToSupabase,
 } from './lib/supabase';
 import {
@@ -29,6 +30,7 @@ import {
   registerActiveSession,
   checkActiveSessionValidity,
   clearActiveSession,
+  clearLocalActiveSessionOnly,
   checkDuplicateLoginId,
   SESSION_REGISTRY_STORAGE_KEY,
 } from './lib/sessionGuard';
@@ -1220,6 +1222,54 @@ export default function TennisApp() {
   useEffect(() => {
     const handleKdkSync = () => {
       setKdkStorageVersion((v) => v + 1);
+      // KDK 스코어 보드(KdkCourtOperations)에서 점수 수정·종료 시 코트현황(courts)에도 실시간 반영
+      try {
+        const raw = localStorage.getItem('sun_tennis_kdk_courts_v3');
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return;
+        setCourts((prevCourts) => {
+          let changed = false;
+          const nextCourts = prevCourts.map((c) => {
+            if (c.status !== 'playing') return c;
+            const sourceNum = c.sourceCourtNumber || c.courtNumber;
+            const kc = parsed.find((k: any) => k.courtNumber === sourceNum);
+            if (!kc || !Array.isArray(kc.games)) return c;
+            const targetGame =
+              c.activeGameNumber != null
+                ? kc.games.find((g: any) => g.gameNumber === c.activeGameNumber)
+                : kc.games.find((g: any) => !g.completed && g.playingOnCourtNumber === c.courtNumber) ||
+                  kc.games.find((g: any) => !g.completed);
+            if (!targetGame) return c;
+            if (targetGame.completed) {
+              changed = true;
+              return {
+                ...c,
+                status: 'waiting' as const,
+                teamA: ['선수 배정 필요', '선수 배정 필요'],
+                teamB: ['선수 배정 필요', '선수 배정 필요'],
+                scoreA: 0,
+                scoreB: 0,
+                activeGroupName: undefined,
+                sourceCourtNumber: undefined,
+                activeGameNumber: undefined,
+              };
+            }
+            const nextA = Number(targetGame.scoreA) || 0;
+            const nextB = Number(targetGame.scoreB) || 0;
+            if (c.scoreA !== nextA || c.scoreB !== nextB) {
+              changed = true;
+              return {
+                ...c,
+                scoreA: nextA,
+                scoreB: nextB,
+              };
+            }
+            return c;
+          });
+          return changed ? nextCourts : prevCourts;
+        });
+      } catch {}
     };
     window.addEventListener('sun-tennis-kdk-sync', handleKdkSync);
     window.addEventListener('storage', handleKdkSync);
@@ -1247,7 +1297,8 @@ export default function TennisApp() {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
           const syncedCourts: CourtMatch[] = parsed.map((kc: any, idx: number) => {
-            const firstActive = (kc.games || []).find((g: any) => !g.completed) || (kc.games || [])[0];
+            // 미완료 대기/진행 경기가 없으면 빈 코트(대기) + 0:0으로 초기화 (이전 완료 경기 점수 잔류 방지)
+            const firstActive = (kc.games || []).find((g: any) => !g.completed);
             if (firstActive && firstActive.teamA?.[0] && firstActive.teamB?.[0]) {
               return {
                 id: idx + 1,
@@ -1337,10 +1388,15 @@ export default function TennisApp() {
         if (rawGroupMap) activeGroupCourtMap = JSON.parse(rawGroupMap);
       } catch {}
 
-      // 현재 모든 코트에서 LIVE(playing) 상태인 경기에서 뛰고 있는 선수 이름 수집
+      // 현재 모든 코트에서 LIVE(playing) 상태인 경기에서 뛰고 있는 선수 이름 및 진행 중인 게임 키 수집
       const busyPlayerNames = new Set<string>();
+      const activeSourceGameKeys = new Set<string>();
       courts.forEach((c) => {
         if (c.status === 'playing') {
+          const srcC = c.sourceCourtNumber || c.courtNumber;
+          if (c.activeGameNumber) {
+            activeSourceGameKeys.add(`${srcC}:${c.activeGameNumber}`);
+          }
           (c.teamA || []).forEach((pStr) => {
             const clean = pStr.split('(')[0].trim();
             if (clean && clean !== '선수 배정 필요') busyPlayerNames.add(clean);
@@ -1427,7 +1483,13 @@ export default function TennisApp() {
         }
 
         const uncompleted = thisCourtKdk.games
-          .filter((g: any) => !g.completed && Array.isArray(g.teamA) && Array.isArray(g.teamB))
+          .filter(
+            (g: any) =>
+              !g.completed &&
+              Array.isArray(g.teamA) &&
+              Array.isArray(g.teamB) &&
+              !activeSourceGameKeys.has(`${courtNum}:${g.gameNumber}`)
+          )
           .sort((a: any, b: any) => {
             const aHasResting = [...a.teamA, ...a.teamB].some((p: any) => restingPlayerIdSet.has(p.id) || p.isResting);
             const bHasResting = [...b.teamA, ...b.teamB].some((p: any) => restingPlayerIdSet.has(p.id) || p.isResting);
@@ -1452,6 +1514,10 @@ export default function TennisApp() {
         }
 
         // 후보 게임 중 동일 코트 내 양 팀 동일 선수 중복 배정 방지 확인
+        // 1차: 타 코트 진행 중 선수와 겹치지 않는 대기 경기 우선 반환
+        // 2차: 8인 그룹이 2개 코트에서 병렬 진행 중이라 모든 잔여 경기가 타 코트 선수와 겹치더라도,
+        //      미완료 대기 경기가 남아 있으면 '남은 대기 경기가 없습니다'로 오표시하지 않고 다음 대기 경기를 반환
+        let fallbackNextGame: any = null;
         for (const g of candidateGames) {
           const a0 = g.teamA[0]?.name || '';
           const a1 = g.teamA[1]?.name || '';
@@ -1460,6 +1526,7 @@ export default function TennisApp() {
           const names = [a0, a1, b0, b1].filter(Boolean);
           const uniqueNames = new Set(names);
           if (uniqueNames.size === 4) {
+            if (!fallbackNextGame) fallbackNextGame = g;
             const isPlayingOnOtherCourt = names.some((n) => {
               const curCourtNames = new Set(
                 [...(curCourt?.teamA || []), ...(curCourt?.teamB || [])].map((s) => s.split('(')[0].trim())
@@ -1472,18 +1539,37 @@ export default function TennisApp() {
               gameNumber: g.gameNumber,
               courtNumber: courtNum,
               teamA: [
-                `${g.teamA[0]?.name || ''} (${g.teamA[0]?.grade || '은배'})`,
-                `${g.teamA[1]?.name || ''} (${g.teamA[1]?.grade || '은배'})`,
+                `${g.teamA[0]?.name || ''} (${g.teamA[0]?.grade === '고령자부' ? '시니어' : g.teamA[0]?.grade || '은배'})`,
+                `${g.teamA[1]?.name || ''} (${g.teamA[1]?.grade === '고령자부' ? '시니어' : g.teamA[1]?.grade || '은배'})`,
               ],
               teamB: [
-                `${g.teamB[0]?.name || ''} (${g.teamB[0]?.grade || '은배'})`,
-                `${g.teamB[1]?.name || ''} (${g.teamB[1]?.grade || '은배'})`,
+                `${g.teamB[0]?.name || ''} (${g.teamB[0]?.grade === '고령자부' ? '시니어' : g.teamB[0]?.grade || '은배'})`,
+                `${g.teamB[1]?.name || ''} (${g.teamB[1]?.grade === '고령자부' ? '시니어' : g.teamB[1]?.grade || '은배'})`,
               ],
               teamAWeight: g.teamAWeight,
               teamBWeight: g.teamBWeight,
               skillDiff: g.skillDiff,
             };
           }
+        }
+
+        if (fallbackNextGame) {
+          const g = fallbackNextGame;
+          return {
+            gameNumber: g.gameNumber,
+            courtNumber: courtNum,
+            teamA: [
+              `${g.teamA[0]?.name || ''} (${g.teamA[0]?.grade === '고령자부' ? '시니어' : g.teamA[0]?.grade || '은배'})`,
+              `${g.teamA[1]?.name || ''} (${g.teamA[1]?.grade === '고령자부' ? '시니어' : g.teamA[1]?.grade || '은배'})`,
+            ],
+            teamB: [
+              `${g.teamB[0]?.name || ''} (${g.teamB[0]?.grade === '고령자부' ? '시니어' : g.teamB[0]?.grade || '은배'})`,
+              `${g.teamB[1]?.name || ''} (${g.teamB[1]?.grade === '고령자부' ? '시니어' : g.teamB[1]?.grade || '은배'})`,
+            ],
+            teamAWeight: g.teamAWeight,
+            teamBWeight: g.teamBWeight,
+            skillDiff: g.skillDiff,
+          };
         }
       }
 
@@ -2229,21 +2315,37 @@ export default function TennisApp() {
         if (Array.isArray(parsedKdk)) {
           let updatedKdk = false;
 
-          // 2-1. 현재 코트의 현재 미완료 게임 중 점수를 기록하고 completed 처리
+          // 2-1. 현재 코트(타 그룹 대기 가져오기 포함)의 정확한 게임에 점수를 기록하고 completed 처리
+          const sourceKdkCourtNum = court.sourceCourtNumber || courtNum;
+          const sourceCourtKdk = parsedKdk.find((kc: any) => kc.courtNumber === sourceKdkCourtNum);
           const targetCourtKdk = parsedKdk.find((kc: any) => kc.courtNumber === courtNum);
-          if (targetCourtKdk && Array.isArray(targetCourtKdk.games)) {
-            const uncompletedIdx = targetCourtKdk.games.findIndex((g: any) => !g.completed);
-            if (uncompletedIdx !== -1) {
-              targetCourtKdk.games[uncompletedIdx] = {
-                ...targetCourtKdk.games[uncompletedIdx],
+          if (sourceCourtKdk && Array.isArray(sourceCourtKdk.games)) {
+            let matchIdx =
+              court.activeGameNumber != null
+                ? sourceCourtKdk.games.findIndex((g: any) => g.gameNumber === court.activeGameNumber)
+                : -1;
+            if (matchIdx === -1) {
+              matchIdx = sourceCourtKdk.games.findIndex(
+                (g: any) => !g.completed && g.playingOnCourtNumber === courtNum
+              );
+            }
+            if (matchIdx === -1) {
+              matchIdx = sourceCourtKdk.games.findIndex((g: any) => !g.completed);
+            }
+            if (matchIdx !== -1) {
+              sourceCourtKdk.games[matchIdx] = {
+                ...sourceCourtKdk.games[matchIdx],
                 scoreA: finalScoreA,
                 scoreB: finalScoreB,
                 completed: true,
+                playingOnCourtNumber: undefined,
               };
               updatedKdk = true;
             }
-            const allDone = targetCourtKdk.games.length >= 2 && targetCourtKdk.games.every((g: any) => g.completed);
-            targetCourtKdk.isFinished = allDone;
+            const allDone =
+              sourceCourtKdk.games.length >= 2 &&
+              sourceCourtKdk.games.every((g: any) => g.completed);
+            sourceCourtKdk.isFinished = allDone;
           }
 
           // 2-2. KDK_V2025 순서표 기준 다음 게임 탐색 규칙:
@@ -2524,16 +2626,16 @@ export default function TennisApp() {
     if (isTournamentLocked || !targetCourt || isCourtOrGroupFinished(targetCourt)) {
       return;
     }
+    const { scoreA: nextScoreA, scoreB: nextScoreB } = clampTennisScoreAdjust(
+      targetCourt.scoreA || 0,
+      targetCourt.scoreB || 0,
+      team,
+      delta
+    );
     setCourts((prev) =>
       prev.map((c) => {
         if (c.id === courtId) {
           if (isCourtOrGroupFinished(c)) return c;
-          const { scoreA: nextScoreA, scoreB: nextScoreB } = clampTennisScoreAdjust(
-            c.scoreA || 0,
-            c.scoreB || 0,
-            team,
-            delta
-          );
           return {
             ...c,
             scoreA: nextScoreA,
@@ -2544,6 +2646,42 @@ export default function TennisApp() {
         return c;
       })
     );
+
+    // KDK 진행 스코어 보드(sun_tennis_kdk_courts_v3)에도 실시간 점수 동기화 (타 그룹 가져온 경기 포함)
+    try {
+      const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+      if (rawKdk) {
+        const parsedKdk = JSON.parse(rawKdk);
+        if (Array.isArray(parsedKdk)) {
+          const sourceNum = targetCourt.sourceCourtNumber || targetCourt.courtNumber;
+          const kc = parsedKdk.find((k: any) => k.courtNumber === sourceNum);
+          if (kc && Array.isArray(kc.games)) {
+            let matchIdx =
+              targetCourt.activeGameNumber != null
+                ? kc.games.findIndex((g: any) => g.gameNumber === targetCourt.activeGameNumber)
+                : -1;
+            if (matchIdx === -1) {
+              matchIdx = kc.games.findIndex(
+                (g: any) => !g.completed && g.playingOnCourtNumber === targetCourt.courtNumber
+              );
+            }
+            if (matchIdx === -1) {
+              matchIdx = kc.games.findIndex((g: any) => !g.completed);
+            }
+            if (matchIdx !== -1 && !kc.games[matchIdx].completed) {
+              kc.games[matchIdx] = {
+                ...kc.games[matchIdx],
+                scoreA: nextScoreA,
+                scoreB: nextScoreB,
+                playingOnCourtNumber: targetCourt.courtNumber,
+              };
+              localStorage.setItem('sun_tennis_kdk_courts_v3', JSON.stringify(parsedKdk));
+              window.dispatchEvent(new CustomEvent('sun-tennis-kdk-sync'));
+            }
+          }
+        }
+      }
+    } catch {}
   };
 
   // ----------------------------------------------------
@@ -2639,29 +2777,46 @@ export default function TennisApp() {
   useEffect(() => {
     let isMounted = true;
 
+    // 최대 2.5초 타임아웃 안전장치: 네트워크 지연·만료 토큰 락 등으로 로딩 화면에 멈추는 현상 원천 차단
+    const hydrationFailsafeTimer = window.setTimeout(() => {
+      if (isMounted) setAuthHydrated(true);
+    }, 2500);
+
+    const withBootstrapTimeout = <T,>(promise: Promise<T>, ms = 2200): Promise<T | null> =>
+      Promise.race([
+        promise,
+        new Promise<null>((resolve) => window.setTimeout(() => resolve(null), ms)),
+      ]);
+
     const hydrateAuthAndUsers = async () => {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+        const sessionRes = await withBootstrapTimeout(supabase.auth.getSession(), 2200);
+        const session = sessionRes?.data?.session ?? null;
 
         // 로그인 세션이 확인된 경우에만 public.users 데이터 조회 (비로그인 401 방지)
         if (session?.user && isMounted) {
-          await fetchUsersFromSupabase();
+          // 전체 회원 목록 조회는 백그라운드로 비동기 실행 (초기 진입 로딩 차단 방지)
+          void fetchUsersFromSupabase().catch(() => {});
 
-          const { data: userRow } = await supabase
-            .from('users')
-            .select('*')
-            .eq('id', session.user.id)
-            .maybeSingle();
+          const userRowRes = await withBootstrapTimeout(
+            supabase
+              .from('users')
+              .select('*')
+              .eq('id', session.user.id)
+              .maybeSingle(),
+            2200
+          );
+          const userRow = userRowRes?.data ?? null;
 
           const norm = mapSupabaseUserRow(userRow);
           // public.users.status 컬럼 기준 승인 판별 (approved 또는 관리자만 세션 유지)
-          if (!userRow || (String(userRow.status ?? '') !== 'approved' && userRow.role !== 'admin')) {
-            await supabase.auth.signOut();
-            setCurrentUser(null);
-            setRole('member');
-          } else if (norm) {
+          if (userRowRes && (!userRow || (String(userRow.status ?? '') !== 'approved' && userRow.role !== 'admin'))) {
+            await withBootstrapTimeout(supabase.auth.signOut({ scope: 'local' }), 1200);
+            if (isMounted) {
+              setCurrentUser(null);
+              setRole('member');
+            }
+          } else if (norm && isMounted) {
             const resolvedRole: 'member' | 'admin' =
               norm.role === 'admin' ? 'admin' : 'member';
             const resolvedBirthDate =
@@ -2676,32 +2831,37 @@ export default function TennisApp() {
             });
             setRole(resolvedRole);
 
-            const savedSessionRaw = localStorage.getItem('sun_tennis_session_state');
-            if (savedSessionRaw) {
-              const parsedSession = JSON.parse(savedSessionRaw);
-              const validTabs = ['courts', 'kdk', 'tournament', 'mypage', 'admin'];
-              if (parsedSession?.activeTab && validTabs.includes(parsedSession.activeTab)) {
-                const safeTab =
-                  parsedSession.activeTab === 'admin' && resolvedRole !== 'admin'
-                    ? 'courts'
-                    : parsedSession.activeTab;
-                setActiveTab(safeTab);
+            try {
+              const savedSessionRaw = localStorage.getItem('sun_tennis_session_state');
+              if (savedSessionRaw) {
+                const parsedSession = JSON.parse(savedSessionRaw);
+                const validTabs = ['courts', 'kdk', 'tournament', 'mypage', 'admin'];
+                if (parsedSession?.activeTab && validTabs.includes(parsedSession.activeTab)) {
+                  const safeTab =
+                    parsedSession.activeTab === 'admin' && resolvedRole !== 'admin'
+                      ? 'courts'
+                      : parsedSession.activeTab;
+                  setActiveTab(safeTab);
+                } else {
+                  setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
+                }
+                if (
+                  parsedSession?.tourPhase === 'qualifying' ||
+                  parsedSession?.tourPhase === 'main'
+                ) {
+                  setTourPhase(parsedSession.tourPhase);
+                }
               } else {
                 setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
               }
-              if (
-                parsedSession?.tourPhase === 'qualifying' ||
-                parsedSession?.tourPhase === 'main'
-              ) {
-                setTourPhase(parsedSession.tourPhase);
-              }
-            } else {
+            } catch {
               setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
             }
           }
         }
       } catch {
       } finally {
+        window.clearTimeout(hydrationFailsafeTimer);
         if (isMounted) setAuthHydrated(true);
       }
     };
@@ -2713,31 +2873,37 @@ export default function TennisApp() {
     const {
       data: { subscription: authSub },
     } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_OUT' || !session?.user) {
-        if (isMounted) {
-          setCurrentUser(null);
-          setRole('member');
+      try {
+        if (event === 'SIGNED_OUT' || !session?.user) {
+          if (isMounted) {
+            setCurrentUser(null);
+            setRole('member');
+            setAuthHydrated(true);
+          }
+          return;
         }
-        return;
-      }
-      if (event === 'SIGNED_IN') {
-        fetchUsersFromSupabase().catch(() => {});
-      }
-      const { data: userRow } = await supabase
-        .from('users')
-        .select('*')
-        .eq('id', session.user.id)
-        .maybeSingle();
+        if (event === 'SIGNED_IN') {
+          fetchUsersFromSupabase().catch(() => {});
+        }
+        const { data: userRow } = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', session.user.id)
+          .maybeSingle();
 
-      const norm = mapSupabaseUserRow(userRow);
-      if (norm && userRow && (String(userRow.status ?? '') === 'approved' || userRow.role === 'admin') && isMounted) {
-        const resolvedBreakBirth =
-          norm.birthDate || DEFAULT_SAMPLE_BIRTHDATES[norm.id];
-        setCurrentUser({
-          ...(norm as RegisteredPlayer),
-          birthDate: resolvedBreakBirth,
-          age: calculateKoreanManAge(resolvedBreakBirth) ?? norm.age,
-        });
+        const norm = mapSupabaseUserRow(userRow);
+        if (norm && userRow && (String(userRow.status ?? '') === 'approved' || userRow.role === 'admin') && isMounted) {
+          const resolvedBreakBirth =
+            norm.birthDate || DEFAULT_SAMPLE_BIRTHDATES[norm.id];
+          setCurrentUser({
+            ...(norm as RegisteredPlayer),
+            birthDate: resolvedBreakBirth,
+            age: calculateKoreanManAge(resolvedBreakBirth) ?? norm.age,
+          });
+        }
+      } catch {
+      } finally {
+        if (isMounted) setAuthHydrated(true);
       }
     });
 
@@ -2755,6 +2921,7 @@ export default function TennisApp() {
 
     return () => {
       isMounted = false;
+      window.clearTimeout(hydrationFailsafeTimer);
       authSub?.unsubscribe();
       supabase.removeChannel(usersChannel);
     };
@@ -2940,40 +3107,91 @@ export default function TennisApp() {
       }
 
       setAuthLoading(true);
+      const withAuthTimeout = <T,>(promise: Promise<T>, ms = 5000): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<never>((_, reject) =>
+            window.setTimeout(() => reject(new Error('AUTH_TIMEOUT')), ms)
+          ),
+        ]);
+
       try {
         const authEmail = toAuthEmail(trimmedId);
 
         // 1. Supabase Auth 로그인 검증 (@suntennis.com → 기존 @suntennis.local 계정 자동 호환)
-        let { data: signInData, error: signInError } =
-          await signInWithLoginId(trimmedId, password);
+        let { data: signInData, error: signInError } = await withAuthTimeout(
+          signInWithLoginId(trimmedId, password.trim()),
+          5000
+        );
 
         if (
           (signInError || !signInData?.user) &&
           (trimmedId.toLowerCase() === 'admin' || authEmail.startsWith('admin@'))
         ) {
-          await ensureDefaultAdminAccount();
-          const retryResult = await signInWithLoginId(trimmedId, password);
+          await withAuthTimeout(ensureDefaultAdminAccount(), 4000).catch(() => {});
+          const retryResult = await withAuthTimeout(
+            signInWithLoginId(trimmedId, password.trim()),
+            5000
+          );
           signInData = retryResult.data;
           signInError = retryResult.error;
         }
 
+        let userRow: any = null;
+        let userRowError: any = null;
+
         if (signInError || !signInData?.user) {
-          setAuthMessage({
-            type: 'error',
-            text: '아이디 또는 비밀번호가 일치하지 않거나 등록되지 않은 계정입니다.',
-          });
-          return;
+          // 1-2. 관리자가 [회원정보 수정하기]로 비밀번호를 변경한 경우: 최신 public.users DB에서 해시 대조
+          const normalizedInputId = trimmedId.toLowerCase();
+          const candidateHash = await hashPasswordForStorage(password.trim());
+          const { data: latestUsers } = await withAuthTimeout(
+            supabase.from('users').select('*'),
+            5000
+          ).catch(() => ({ data: null }));
+          const matchedOverrideRow = Array.isArray(latestUsers)
+            ? latestUsers.find((row: any) => {
+                const meta =
+                  row?.push_subscription && typeof row.push_subscription === 'object'
+                    ? row.push_subscription
+                    : {};
+                const uname = String(meta.username || '').trim().toLowerCase();
+                const uemail = String(meta.email || '').trim().toLowerCase();
+                const idMatches =
+                  (uname && uname === normalizedInputId) ||
+                  (uemail && (uemail === normalizedInputId || uemail === authEmail.toLowerCase()));
+                return (
+                  idMatches &&
+                  typeof meta.admin_override_pw_hash === 'string' &&
+                  meta.admin_override_pw_hash.length > 0 &&
+                  meta.admin_override_pw_hash === candidateHash
+                );
+              })
+            : null;
+
+          if (!matchedOverrideRow) {
+            setAuthMessage({
+              type: 'error',
+              text: '아이디 또는 비밀번호가 일치하지 않거나 등록되지 않은 계정입니다.',
+            });
+            return;
+          }
+          userRow = matchedOverrideRow;
+        } else {
+          // 2. public.users 테이블에서 회원 행을 조회하여 status 컬럼으로만 승인 여부 판별
+          const res = await withAuthTimeout(
+            supabase
+              .from('users')
+              .select('*')
+              .eq('id', signInData.user.id)
+              .single(),
+            5000
+          );
+          userRow = res.data;
+          userRowError = res.error;
         }
 
-        // 2. public.users 테이블에서 회원 행을 조회하여 status 컬럼으로만 승인 여부 판별
-        const { data: userRow, error: userRowError } = await supabase
-          .from('users')
-          .select('*')
-          .eq('id', signInData.user.id)
-          .single();
-
         if (userRowError || !userRow) {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           setAuthMessage({
             type: 'error',
             text: `회원 정보를 불러오지 못했습니다. 운영자에게 문의해 주세요. (${
@@ -2983,11 +3201,13 @@ export default function TennisApp() {
           return;
         }
 
+        const resolvedUserId = signInData?.user?.id || userRow.id;
+
         const rowStatus = String(userRow.status ?? '').trim();
 
         // 3. status === 'pending'일 때만 승인 대기 안내 후 로그아웃
         if (rowStatus === 'pending') {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           setAuthMessage({
             type: 'error',
             text: `⏳ [${userRow.name || trimmedId}] 님의 계정은 현재 운영자 승인 대기 중입니다. 승인 완료 후 로그인하여 접속할 수 있습니다.`,
@@ -2997,7 +3217,7 @@ export default function TennisApp() {
 
         // status가 'approved'가 아닌 기타 값이면 접속 차단 (관리자 계정은 예외 허용)
         if (rowStatus !== 'approved' && userRow.role !== 'admin') {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           setAuthMessage({
             type: 'error',
             text: `접속이 허용되지 않은 계정 상태입니다. (status: ${rowStatus || '없음'}) 운영자에게 문의해 주세요.`,
@@ -3012,7 +3232,7 @@ export default function TennisApp() {
           profile?.role === 'admin' ? 'admin' : 'member';
         const loggedUser: RegisteredPlayer = {
           ...(profile as RegisteredPlayer),
-          id: signInData.user.id,
+          id: resolvedUserId,
           name: profile?.name || trimmedId,
           gender: profile?.gender === 'F' ? 'F' : 'M',
           grade: profile?.grade || '테린이',
@@ -3024,10 +3244,39 @@ export default function TennisApp() {
           isGuest: false,
         };
 
-        await registerActiveSession(loggedUser.id, trimmedId);
+        const sessionResult = await withAuthTimeout(
+          registerActiveSession(loggedUser.id, trimmedId),
+          4000
+        ).catch(() => ({ record: null, previousSession: null }));
+        const previousSession = sessionResult?.previousSession ?? null;
+        if (previousSession) {
+          let timeSuffix = '';
+          if (previousSession.updatedAt) {
+            const d = new Date(previousSession.updatedAt);
+            if (!Number.isNaN(d.getTime())) {
+              const hh = String(d.getHours()).padStart(2, '0');
+              const mm = String(d.getMinutes()).padStart(2, '0');
+              timeSuffix = ` (${hh}:${mm} 접속)`;
+            }
+          }
+          setSessionTakeoverNotice(
+            `기존에 [${previousSession.deviceLabel}]에서 접속 중이던 세션${timeSuffix}이 종료되었습니다. 현재 기기에서 로그인이 유지됩니다.`
+          );
+        } else {
+          setSessionTakeoverNotice(null);
+        }
+        setAuthHydrated(true);
         setCurrentUser(loggedUser);
         setRole(resolvedRole);
         setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
+      } catch (err: any) {
+        setAuthMessage({
+          type: 'error',
+          text:
+            err?.message === 'AUTH_TIMEOUT'
+              ? '서버 응답이 지연되고 있습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.'
+              : '로그인 처리 중 일시적인 오류가 발생했습니다. 다시 시도해 주세요.',
+        });
       } finally {
         setAuthLoading(false);
       }
@@ -3036,6 +3285,8 @@ export default function TennisApp() {
 
   // 관리자 전용 로그인 모달 상태 (관리자 아이디·비번 미입력/불일치 시 입장 불가)
   const [showAdminLoginModal, setShowAdminLoginModal] = useState<boolean>(false);
+  // 새 기기 로그인 시 이전 접속 기기 종료 안내 배너 메시지
+  const [sessionTakeoverNotice, setSessionTakeoverNotice] = useState<string | null>(null);
   const [adminLoginId, setAdminLoginId] = useState<string>('');
   const [adminLoginPw, setAdminLoginPw] = useState<string>('');
   const [adminLoginError, setAdminLoginError] = useState<string>('');
@@ -3136,6 +3387,7 @@ export default function TennisApp() {
         birth_date: editMyBirthDate || null,
         age: computedManAge !== null ? computedManAge : currentUser.age ?? null,
         phone: editMyPhone.trim() || '',
+        ...(trimmedPw.length > 0 ? { admin_override_pw_hash: null } : {}),
       }
     );
     const updatedRow = Array.isArray(updatedRows) ? updatedRows[0] : updatedRows;
@@ -3196,78 +3448,130 @@ export default function TennisApp() {
       return;
     }
 
-    const resolvedAdminEmail = toAuthEmail(trimmedAdminId);
+    const withAdminTimeout = <T,>(promise: Promise<T>, ms = 5000): Promise<T> =>
+      Promise.race([
+        promise,
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error('ADMIN_AUTH_TIMEOUT')), ms)
+        ),
+      ]);
 
-    let { data: signInData, error: signInError } =
-      await signInWithLoginId(trimmedAdminId, trimmedAdminPw);
+    setAuthLoading(true);
+    try {
+      const resolvedAdminEmail = toAuthEmail(trimmedAdminId);
 
-    // 기본 admin 계정이 아직 Supabase에 등록되지 않은 경우 즉시 생성 후 1회 재시도
-    if (
-      (signInError || !signInData?.user) &&
-      (trimmedAdminId === 'admin' || resolvedAdminEmail.startsWith('admin@'))
-    ) {
-      await ensureDefaultAdminAccount();
-      const retryResult = await signInWithLoginId(trimmedAdminId, trimmedAdminPw);
-      signInData = retryResult.data;
-      signInError = retryResult.error;
-    }
-
-    if (signInError || !signInData?.user) {
-      setAdminLoginError(
-        '❌ 관리자 아이디 또는 비밀번호가 일치하지 않습니다. 관리자 인증 없이는 입장할 수 없습니다.'
+      let { data: signInData, error: signInError } = await withAdminTimeout(
+        signInWithLoginId(trimmedAdminId, trimmedAdminPw),
+        5000
       );
-      return;
-    }
 
-    const { data: adminRow } = await supabase
-      .from('users')
-      .select('*')
-      .eq('id', signInData.user.id)
-      .maybeSingle();
-
-    const adminProfile = mapSupabaseUserRow(
-      adminRow || {
-        id: signInData.user.id,
-        name: '관리자',
-        role: 'admin',
-        ...signInData.user.user_metadata,
+      // 기본 admin 계정이 아직 Supabase에 등록되지 않은 경우 즉시 생성 후 1회 재시도
+      if (
+        (signInError || !signInData?.user) &&
+        (trimmedAdminId === 'admin' || resolvedAdminEmail.startsWith('admin@'))
+      ) {
+        await withAdminTimeout(ensureDefaultAdminAccount(), 4000).catch(() => {});
+        const retryResult = await withAdminTimeout(
+          signInWithLoginId(trimmedAdminId, trimmedAdminPw),
+          5000
+        );
+        signInData = retryResult.data;
+        signInError = retryResult.error;
       }
-    );
 
-    // Auth에는 admin이 있으나 public.users 레코드가 없는 경우 실제 컬럼만으로 자동 보완
-    if (!adminRow && adminProfile?.role === 'admin') {
-      saveUserToPublicUsers({
+      if (signInError || !signInData?.user) {
+        setAdminLoginError(
+          '❌ 관리자 아이디 또는 비밀번호가 일치하지 않습니다. 관리자 인증 없이는 입장할 수 없습니다.'
+        );
+        return;
+      }
+
+      const { data: adminRow } = await withAdminTimeout(
+        supabase
+          .from('users')
+          .select('*')
+          .eq('id', signInData.user.id)
+          .maybeSingle(),
+        5000
+      );
+
+      const adminProfile = mapSupabaseUserRow(
+        adminRow || {
+          id: signInData.user.id,
+          name: '관리자',
+          role: 'admin',
+          ...signInData.user.user_metadata,
+        }
+      );
+
+      // Auth에는 admin이 있으나 public.users 레코드가 없는 경우 실제 컬럼만으로 자동 보완
+      if (!adminRow && adminProfile?.role === 'admin') {
+        saveUserToPublicUsers({
+          id: signInData.user.id,
+          name: adminProfile.name || '관리자',
+          gender: adminProfile.gender || 'M',
+          grade: adminProfile.grade || '금배',
+          role: 'admin',
+          status: 'approved',
+          username: trimmedAdminId,
+          email: resolvedAdminEmail,
+        }).catch(() => {});
+      }
+
+      if (!adminProfile || adminProfile.role !== 'admin') {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        setAdminLoginError('❌ 관리자(admin) 권한이 부여되지 않은 계정입니다.');
+        return;
+      }
+
+      const adminUser: RegisteredPlayer = {
+        ...(adminProfile as RegisteredPlayer),
         id: signInData.user.id,
-        name: adminProfile.name || '관리자',
-        gender: adminProfile.gender || 'M',
-        grade: adminProfile.grade || '금배',
-        role: 'admin',
-        status: 'approved',
         username: trimmedAdminId,
         email: resolvedAdminEmail,
-      }).catch(() => {});
+        role: 'admin',
+        status: 'approved',
+        approvalStatus: 'approved',
+      };
+
+      const sessionResult = await withAdminTimeout(
+        registerActiveSession(adminUser.id, trimmedAdminId),
+        4000
+      ).catch(() => ({ record: null, previousSession: null }));
+      const previousSession = sessionResult?.previousSession ?? null;
+      if (previousSession) {
+        let timeSuffix = '';
+        if (previousSession.updatedAt) {
+          const d = new Date(previousSession.updatedAt);
+          if (!Number.isNaN(d.getTime())) {
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            timeSuffix = ` (${hh}:${mm} 접속)`;
+          }
+        }
+        setSessionTakeoverNotice(
+          `기존에 [${previousSession.deviceLabel}]에서 접속 중이던 세션${timeSuffix}이 종료되었습니다. 현재 기기에서 로그인이 유지됩니다.`
+        );
+      } else {
+        setSessionTakeoverNotice(null);
+      }
+      setAuthHydrated(true);
+      setCurrentUser(adminUser);
+      setRole('admin');
+      setActiveTab('admin');
+      setShowAdminLoginModal(false);
+      setAdminLoginId('');
+      setAdminLoginPw('');
+      setAdminLoginError('');
+    } catch (err: any) {
+      setAdminLoginError(
+        err?.message === 'ADMIN_AUTH_TIMEOUT'
+          ? '⏱️ 관리자 인증 응답이 지연되었습니다. 다시 시도해 주세요.'
+          : '❌ 관리자 로그인 처리 중 오류가 발생했습니다. 다시 시도해 주세요.'
+      );
+    } finally {
+      setAuthLoading(false);
     }
-
-    if (!adminProfile || adminProfile.role !== 'admin') {
-      await supabase.auth.signOut();
-      setAdminLoginError('❌ 관리자(admin) 권한이 부여되지 않은 계정입니다.');
-      return;
-    }
-
-    const adminUser: RegisteredPlayer = {
-      ...(adminProfile as RegisteredPlayer),
-      role: 'admin',
-      approvalStatus: 'approved',
-    };
-
-    await registerActiveSession(adminUser.id, trimmedAdminId);
-    setCurrentUser(adminUser);
-    setRole('admin');
-    setActiveTab('admin');
-    setShowAdminLoginModal(false);
-    setAdminLoginId('');
-    setAdminLoginPw('');
-    setAdminLoginError('');
   };
 
   // 로그아웃 핸들러 (Supabase Auth 세션 종료 + 단일 활성 세션 정리)
@@ -3277,9 +3581,10 @@ export default function TennisApp() {
         currentUser?.id,
         currentUser?.username || currentUser?.email
       );
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
       localStorage.removeItem('sun_tennis_session_state');
     } catch {}
+    setSessionTakeoverNotice(null);
     setCurrentUser(null);
     setRole('member');
     setActiveTab('courts');
@@ -3288,7 +3593,7 @@ export default function TennisApp() {
     setAuthMessage(null);
   };
 
-  // 동일 아이디 동시 로그인 방지: 다른 기기/브라우저에서 로그인 시 현재 기기 세션 즉시 종료
+  // 동일 아이디 동시 로그인 방지: 다른 기기/브라우저에서 더 최신 로그인이 발생하면 이전 기기 세션만 즉시 종료
   useEffect(() => {
     if (!currentUser?.id) return;
     let cancelled = false;
@@ -3301,11 +3606,14 @@ export default function TennisApp() {
       if (cancelled || result.valid) return;
 
       const reason =
-        result.reason || '다른 기기에서 로그인되어 현재 기기 세션이 종료되었습니다.';
+        result.reason || '다른 기기에서 새로 접속하여 현재 기기에서 자동 로그아웃되었습니다.';
       try {
-        await supabase.auth.signOut();
+        // 새 기기의 원격 active_session_id는 건드리지 않고 현재(이전) 기기만 로컬 로그아웃
+        clearLocalActiveSessionOnly();
+        await supabase.auth.signOut({ scope: 'local' });
         localStorage.removeItem('sun_tennis_session_state');
       } catch {}
+      setSessionTakeoverNotice(null);
       setCurrentUser(null);
       setRole('member');
       setActiveTab('courts');
@@ -4150,6 +4458,25 @@ export default function TennisApp() {
 
           {/* 메인 탭 컨텐츠 영역 */}
           <div className="p-4 space-y-4 flex-1">
+            {/* 새 기기 로그인 시 이전 접속 기기 종료 안내 배너 */}
+            {sessionTakeoverNotice && (
+              <div className="bg-sky-950/85 border border-sky-500/40 rounded-2xl p-3 shadow-lg flex items-start justify-between gap-2.5">
+                <div className="flex items-start gap-2 min-w-0">
+                  <span className="text-base shrink-0 mt-0.5">🔐</span>
+                  <p className="text-xs font-bold text-sky-200 leading-relaxed break-keep">
+                    {sessionTakeoverNotice}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSessionTakeoverNotice(null)}
+                  className="px-2 py-0.5 rounded-lg text-[11px] font-black bg-sky-900/80 hover:bg-sky-800 text-sky-200 border border-sky-500/30 shrink-0 cursor-pointer"
+                >
+                  확인
+                </button>
+              </div>
+            )}
+
             {/* 1) 개설된 대회가 없을 때의 간결한 상단 안내 배너 */}
             {hasNoTournament && activeTab !== 'mypage' && (
               <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 shadow-md flex items-center gap-2.5">
@@ -5292,24 +5619,37 @@ export default function TennisApp() {
                                         (m) => !m || m.includes('배정 필요') || m.includes('배정 대기')
                                       );
 
-                                    // 현재 다른 코트에서 실제로 경기 중인 선수 이름 집합 (중복 투입 방지)
+                                    // 현재 다른 코트에서 실제로 경기 중인 선수 이름 집합 (중복 투입 방지 · 대상 코트 제외)
                                     const liveBusyNames = new Set<string>();
+                                    const livePlayingCourtGameKeys = new Set<string>();
                                     courts.forEach((c) => {
-                                      if (c.status === 'playing') {
+                                      if (c.status === 'playing' && c.courtNumber !== court.courtNumber) {
+                                        const srcC = c.sourceCourtNumber || c.courtNumber;
+                                        if (c.activeGameNumber) {
+                                          livePlayingCourtGameKeys.add(`${srcC}:${c.activeGameNumber}`);
+                                        }
                                         [...(c.teamA || []), ...(c.teamB || [])].forEach((s) => {
                                           const clean = s.split('(')[0].trim();
-                                          if (clean && !clean.includes('배정')) liveBusyNames.add(clean);
+                                          if (clean && !clean.includes('배정')) {
+                                            liveBusyNames.add(clean);
+                                            const stripped = clean.replace(/^테스트_/, '').replace(/\d+$/, '').trim();
+                                            if (stripped) liveBusyNames.add(stripped);
+                                          }
                                         });
                                       }
                                     });
 
-                                    // 전체 보기(null) 또는 선택한 타 그룹의 미완료 대기 매치 전체 수집
+                                    // 전체 보기(null) 또는 선택한 타 그룹의 미완료 대기 매치 전체 수집 (타 코트 진행 중 경기 제외)
                                     const targetGroupsForList = activeOther ? [activeOther] : otherGroups;
                                     const waitingGamesWithGroup: any[] = [];
                                     targetGroupsForList.forEach((og: any) => {
                                       (og.games || [])
                                         .filter(
-                                          (g: any) => !g.completed && Array.isArray(g.teamA) && Array.isArray(g.teamB)
+                                          (g: any) =>
+                                            !g.completed &&
+                                            Array.isArray(g.teamA) &&
+                                            Array.isArray(g.teamB) &&
+                                            !livePlayingCourtGameKeys.has(`${og.courtNumber}:${g.gameNumber}`)
                                         )
                                         .forEach((g: any) => {
                                           const names = [
@@ -5318,7 +5658,10 @@ export default function TennisApp() {
                                             g.teamB[0]?.name,
                                             g.teamB[1]?.name,
                                           ].filter(Boolean);
-                                          const hasBusy = names.some((n) => liveBusyNames.has(n));
+                                          const hasBusy = names.some((n: string) => {
+                                            const stripped = n.replace(/^테스트_/, '').replace(/\d+$/, '').trim();
+                                            return liveBusyNames.has(n) || (stripped && liveBusyNames.has(stripped));
+                                          });
                                           waitingGamesWithGroup.push({
                                             ...g,
                                             sourceCourtNumber: og.courtNumber,
@@ -5355,6 +5698,31 @@ export default function TennisApp() {
                                       skillDiff?: number;
                                     }) => {
                                       if (isTargetCourtEmpty) {
+                                        // 원본 KDK 게임에 현재 투입된 코트 번호(playingOnCourtNumber) 기록 및 0:0 동기화
+                                        try {
+                                          const rawKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+                                          if (rawKdk) {
+                                            const parsedKdk = JSON.parse(rawKdk);
+                                            if (Array.isArray(parsedKdk)) {
+                                              const srcKc = parsedKdk.find((k: any) => k.courtNumber === payload.courtNumber);
+                                              if (srcKc && Array.isArray(srcKc.games)) {
+                                                const gIdx = srcKc.games.findIndex(
+                                                  (g: any) => g.id === payload.gameId || g.gameNumber === payload.gameNumber
+                                                );
+                                                if (gIdx !== -1) {
+                                                  srcKc.games[gIdx] = {
+                                                    ...srcKc.games[gIdx],
+                                                    scoreA: 0,
+                                                    scoreB: 0,
+                                                    playingOnCourtNumber: court.courtNumber,
+                                                  };
+                                                  localStorage.setItem('sun_tennis_kdk_courts_v3', JSON.stringify(parsedKdk));
+                                                  window.dispatchEvent(new CustomEvent('sun-tennis-kdk-sync'));
+                                                }
+                                              }
+                                            }
+                                          }
+                                        } catch {}
                                         setCourts((prev) =>
                                           prev.map((c) => {
                                             if (c.courtNumber !== court.courtNumber) return c;
@@ -5380,8 +5748,6 @@ export default function TennisApp() {
                                           delete next[court.courtNumber];
                                           return next;
                                         });
-                                        // 빈 코트에 타 그룹 대기 경기 즉시 투입 시 '타 그룹 대기 자동 연계'를 기본 켜짐으로 활성화
-                                        setAllowCrossGroupNext(true);
                                       } else {
                                         setManualCrossGroupNext((prev) => ({
                                           ...prev,
