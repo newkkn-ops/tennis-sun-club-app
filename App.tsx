@@ -2750,6 +2750,16 @@ export default function TennisApp() {
 
     if (!error && Array.isArray(data)) {
       const mapped: RegisteredPlayer[] = data
+        .filter((row: any) => {
+          const st = String(row?.status ?? '').trim().toLowerCase();
+          if (st === 'withdrawn' || st === 'deleted') return false;
+          const meta =
+            row?.push_subscription && typeof row.push_subscription === 'object'
+              ? (row.push_subscription as Record<string, unknown>)
+              : null;
+          if (meta?.is_withdrawn === true) return false;
+          return true;
+        })
         .map((row) => {
           const norm = mapSupabaseUserRow(row);
           if (!norm) return null;
@@ -3205,7 +3215,17 @@ export default function TennisApp() {
 
         const rowStatus = String(userRow.status ?? '').trim();
 
-        // 3. status === 'pending'일 때만 승인 대기 안내 후 로그아웃
+        // 3. status === 'withdrawn' 탈퇴 계정 차단
+        if (rowStatus === 'withdrawn' || rowStatus === 'deleted') {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          setAuthMessage({
+            type: 'error',
+            text: `🚫 [${userRow.name || trimmedId}] 계정은 탈퇴 처리되어 로그인할 수 없습니다.`,
+          });
+          return;
+        }
+
+        // 3-1. status === 'pending'일 때만 승인 대기 안내 후 로그아웃
         if (rowStatus === 'pending') {
           await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           setAuthMessage({

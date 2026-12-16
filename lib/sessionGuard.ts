@@ -457,15 +457,17 @@ export async function checkDuplicateLoginId(
     try {
       const { data: rows, error } = await supabase
         .from('users')
-        .select('id, push_subscription');
+        .select('id, status, push_subscription');
 
       if (!error && Array.isArray(rows)) {
-        const cloudMatch = rows.some((row) => {
+        const cloudMatch = rows.some((row: any) => {
+          const st = String(row?.status ?? '').trim().toLowerCase();
+          if (st === 'withdrawn' || st === 'deleted') return false;
           const meta =
             row?.push_subscription && typeof row.push_subscription === 'object'
               ? (row.push_subscription as Record<string, unknown>)
               : null;
-          if (!meta) return false;
+          if (!meta || meta.is_withdrawn === true) return false;
           const uname = normalizeLoginId(String(meta.username || ''));
           const email = normalizeLoginId(String(meta.email || ''));
           if (uname && uname === normalized) return true;

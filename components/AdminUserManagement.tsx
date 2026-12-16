@@ -119,6 +119,16 @@ export default function AdminUserManagement({
       }
       if (Array.isArray(data)) {
         const normalized = data
+          .filter((row: any) => {
+            const st = String(row?.status ?? '').trim().toLowerCase();
+            if (st === 'withdrawn' || st === 'deleted') return false;
+            const meta =
+              row?.push_subscription && typeof row.push_subscription === 'object'
+                ? (row.push_subscription as Record<string, unknown>)
+                : null;
+            if (meta?.is_withdrawn === true) return false;
+            return true;
+          })
           .map((row) => mapSupabaseUserRow(row) as ManagedMember | null)
           .filter((u): u is ManagedMember => Boolean(u && u.id));
         setUsers(normalized);
@@ -393,19 +403,76 @@ export default function AdminUserManagement({
     );
   };
 
-  // 회원가입 신청 거절(취소) 핸들러 (Supabase users 테이블에서 삭제)
+  // 공통 영구 삭제 / 탈퇴 반영 헬퍼 (RLS로 DELETE가 0건 반환될 경우 status='withdrawn' 영구 업데이트 폴백)
+  const permanentlyRemoveOrWithdrawMember = async (
+    memberId: string
+  ): Promise<{ ok: boolean; errorMsg?: string }> => {
+    // 1) 영구 DELETE 시도 (.select('id')로 실제 삭제 건수 확인)
+    const { data: deletedRows, error: deleteError } = await supabase
+      .from('users')
+      .delete()
+      .eq('id', memberId)
+      .select('id');
+
+    if (!deleteError && Array.isArray(deletedRows) && deletedRows.length > 0) {
+      return { ok: true };
+    }
+
+    // 2) RLS 정책 등으로 DELETE가 0건이거나 차단된 경우, 공유 DB에 status='withdrawn'으로 영구 업데이트
+    const { data: existingRow } = await supabase
+      .from('users')
+      .select('push_subscription')
+      .eq('id', memberId)
+      .maybeSingle();
+
+    const prevMeta =
+      existingRow?.push_subscription &&
+      typeof existingRow.push_subscription === 'object' &&
+      !Array.isArray(existingRow.push_subscription)
+        ? (existingRow.push_subscription as Record<string, unknown>)
+        : {};
+
+    const nextMeta = {
+      ...prevMeta,
+      is_withdrawn: true,
+      withdrawn_at: new Date().toISOString(),
+      active_session_id: null,
+    };
+
+    const { data: updatedRows, error: updateError } = await supabase
+      .from('users')
+      .update({
+        status: 'withdrawn',
+        role: 'member',
+        push_subscription: nextMeta,
+      })
+      .eq('id', memberId)
+      .select('id');
+
+    if (!updateError && Array.isArray(updatedRows) && updatedRows.length > 0) {
+      return { ok: true };
+    }
+
+    return {
+      ok: false,
+      errorMsg: updateError?.message || deleteError?.message || 'DB 권한 또는 행 미존재로 삭제에 실패했습니다.',
+    };
+  };
+
+  // 회원가입 신청 거절(취소) 핸들러 (Supabase users 테이블에서 영구 삭제 또는 탈퇴 상태 반영)
   const handleRejectMember = async (member: ManagedMember) => {
     const confirmed = window.confirm(
       `⚠️ [${member.name} (ID: ${member.username || member.email || '미등록'})] 님의 회원가입 신청을 거절(취소)하시겠습니까?`
     );
     if (!confirmed) return;
 
-    const { error } = await supabase.from('users').delete().eq('id', member.id);
-    if (error) {
-      alert(`가입 거절 처리 실패: ${error.message}`);
+    const result = await permanentlyRemoveOrWithdrawMember(member.id);
+    if (!result.ok) {
+      alert(`가입 거절 처리 실패: ${result.errorMsg}`);
       return;
     }
 
+    setUsers((prev) => prev.filter((u) => u.id !== member.id));
     await fetchUsersFromDb();
     if (onRejectMember) {
       onRejectMember(member.id, member.name);
@@ -416,19 +483,20 @@ export default function AdminUserManagement({
     alert(`❌ [${member.name}] 님의 회원가입 신청이 거절(삭제)되었습니다.`);
   };
 
-  // 회원가입 취소 (강제 탈퇴 / 계정 삭제) 핸들러 (Supabase users 테이블에서 삭제)
+  // 회원가입 취소 (강제 탈퇴 / 계정 삭제) 핸들러 (Supabase users 테이블에서 영구 삭제 또는 탈퇴 상태 반영)
   const handleCancelUserMembership = async (member: ManagedMember) => {
     const confirmed = window.confirm(
-      `⚠️ 정말 [${member.name} (${member.grade})] 회원의 회원가입을 취소(탈퇴 처리)하시겠습니까?\n\n취소 시 Supabase 클럽 회원 명부에서 즉시 삭제됩니다.`
+      `⚠️ 정말 [${member.name} (${member.grade})] 회원의 회원가입을 취소(탈퇴 처리)하시겠습니까?\n\n취소 시 Supabase 클럽 회원 명부에서 즉시 영구 제외되며 재로그인할 수 없습니다.`
     );
     if (!confirmed) return;
 
-    const { error } = await supabase.from('users').delete().eq('id', member.id);
-    if (error) {
-      alert(`회원 탈퇴 처리 실패: ${error.message}`);
+    const result = await permanentlyRemoveOrWithdrawMember(member.id);
+    if (!result.ok) {
+      alert(`회원 탈퇴 처리 실패: ${result.errorMsg}`);
       return;
     }
 
+    setUsers((prev) => prev.filter((u) => u.id !== member.id));
     await fetchUsersFromDb();
     if (onCancelMembership) {
       onCancelMembership(member.id, member.name);
