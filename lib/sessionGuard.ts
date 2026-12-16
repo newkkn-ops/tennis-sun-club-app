@@ -299,8 +299,9 @@ export async function checkActiveSessionValidity(
           remoteSessionId.length > 0 &&
           remoteSessionId !== local.sessionId
         ) {
-          // 같은 기기(clientDeviceId 동일)에서의 새로고침·재로그인은 오인 로그아웃 금지
-          if (remoteDeviceId && remoteDeviceId === myDeviceId) {
+          // 같은 기기(clientDeviceId 동일)에서의 새로고침·재로그인은 절대 오인 로그아웃 금지
+          // 또한 원격에 active_device_id가 아직 기록되지 않은 구버전 세션도 현재 기기로 안전하게 동기화
+          if (!remoteDeviceId || remoteDeviceId === myDeviceId) {
             try {
               const synced: ActiveSessionRecord = {
                 ...local,

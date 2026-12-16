@@ -2799,8 +2799,42 @@ export default function TennisApp() {
       ]);
 
     const hydrateAuthAndUsers = async () => {
+      // 1) 새로고침 시 로그인 튕김 방지: localStorage에 저장된 로그인·관리자 세션을 동기적으로 먼저 복원
+      let restoredLocalUser: RegisteredPlayer | null = null;
+      let restoredLocalRole: 'member' | 'admin' = 'member';
       try {
-        const sessionRes = await withBootstrapTimeout(supabase.auth.getSession(), 2200);
+        const savedRaw = localStorage.getItem('sun_tennis_session_state');
+        if (savedRaw) {
+          const parsed = JSON.parse(savedRaw);
+          if (parsed?.user && typeof parsed.user === 'object' && parsed.user.id) {
+            restoredLocalUser = parsed.user as RegisteredPlayer;
+            restoredLocalRole =
+              parsed.role === 'admin' || parsed.isAdmin === true || parsed.user.role === 'admin'
+                ? 'admin'
+                : 'member';
+            if (isMounted) {
+              setCurrentUser({ ...restoredLocalUser, role: restoredLocalRole });
+              setRole(restoredLocalRole);
+              const validTabs = ['courts', 'kdk', 'tournament', 'mypage', 'admin'];
+              if (parsed.activeTab && validTabs.includes(parsed.activeTab)) {
+                const safeTab =
+                  parsed.activeTab === 'admin' && restoredLocalRole !== 'admin'
+                    ? 'courts'
+                    : parsed.activeTab;
+                setActiveTab(safeTab);
+              } else {
+                setActiveTab(restoredLocalRole === 'admin' ? 'admin' : 'courts');
+              }
+              if (parsed.tourPhase === 'qualifying' || parsed.tourPhase === 'main') {
+                setTourPhase(parsed.tourPhase);
+              }
+            }
+          }
+        }
+      } catch {}
+
+      try {
+        const sessionRes = await withBootstrapTimeout(supabase.auth.getSession(), 2500);
         const session = sessionRes?.data?.session ?? null;
 
         // 로그인 세션이 확인된 경우에만 public.users 데이터 조회 (비로그인 401 방지)
@@ -2814,14 +2848,25 @@ export default function TennisApp() {
               .select('*')
               .eq('id', session.user.id)
               .maybeSingle(),
-            2200
+            2500
           );
           const userRow = userRowRes?.data ?? null;
+          const userRowErr = userRowRes?.error ?? null;
 
           const norm = mapSupabaseUserRow(userRow);
-          // public.users.status 컬럼 기준 승인 판별 (approved 또는 관리자만 세션 유지)
-          if (userRowRes && (!userRow || (String(userRow.status ?? '') !== 'approved' && userRow.role !== 'admin'))) {
+          // public.users.status 컬럼 기준 승인 판별:
+          // 네트워크 지연/타임아웃/일시 오류 시에는 절대 강제 로그아웃하지 않고 기존 로컬 복원 세션 유지
+          if (
+            userRowRes &&
+            !userRowErr &&
+            userRow &&
+            String(userRow.status ?? '') !== 'approved' &&
+            userRow.role !== 'admin'
+          ) {
             await withBootstrapTimeout(supabase.auth.signOut({ scope: 'local' }), 1200);
+            try {
+              localStorage.removeItem('sun_tennis_session_state');
+            } catch {}
             if (isMounted) {
               setCurrentUser(null);
               setRole('member');
@@ -2868,6 +2913,9 @@ export default function TennisApp() {
               setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
             }
           }
+        } else if (restoredLocalUser && isMounted) {
+          // 로컬 저장 세션(관리자/회원) 복원 유지 시에도 백그라운드로 회원 목록 동기화 시도
+          void fetchUsersFromSupabase().catch(() => {});
         }
       } catch {
       } finally {
@@ -2884,12 +2932,16 @@ export default function TennisApp() {
       data: { subscription: authSub },
     } = supabase.auth.onAuthStateChange(async (event, session) => {
       try {
-        if (event === 'SIGNED_OUT' || !session?.user) {
+        // 명시적 로그아웃(SIGNED_OUT)일 때만 세션 초기화 (새로고침 INITIAL_SESSION의 일시적 null로 튕김 방지)
+        if (event === 'SIGNED_OUT') {
           if (isMounted) {
             setCurrentUser(null);
             setRole('member');
             setAuthHydrated(true);
           }
+          return;
+        }
+        if (!session?.user) {
           return;
         }
         if (event === 'SIGNED_IN') {
@@ -2903,13 +2955,16 @@ export default function TennisApp() {
 
         const norm = mapSupabaseUserRow(userRow);
         if (norm && userRow && (String(userRow.status ?? '') === 'approved' || userRow.role === 'admin') && isMounted) {
+          const resolvedRole: 'member' | 'admin' = norm.role === 'admin' ? 'admin' : 'member';
           const resolvedBreakBirth =
             norm.birthDate || DEFAULT_SAMPLE_BIRTHDATES[norm.id];
           setCurrentUser({
             ...(norm as RegisteredPlayer),
+            role: resolvedRole,
             birthDate: resolvedBreakBirth,
             age: calculateKoreanManAge(resolvedBreakBirth) ?? norm.age,
           });
+          setRole(resolvedRole);
         }
       } catch {
       } finally {
@@ -2952,16 +3007,23 @@ export default function TennisApp() {
     }
   }, [registeredPlayers, currentUser?.id, currentUser?.role, role, activeTab]);
 
-  // 로그인 상태에서 현재 탭/토너먼트 단계 자동 저장 (새로고침 시 동일 화면 유지)
+  // 로그인 상태에서 사용자 정보·권한(관리자 여부)·현재 탭/토너먼트 단계 자동 저장 (새로고침 시 동일 로그인·화면 유지)
   useEffect(() => {
     if (!authHydrated || !currentUser) return;
     try {
       localStorage.setItem(
         'sun_tennis_session_state',
-        JSON.stringify({ activeTab, tourPhase })
+        JSON.stringify({
+          user: currentUser,
+          role,
+          isAdmin: role === 'admin',
+          activeTab,
+          tourPhase,
+          updatedAt: Date.now(),
+        })
       );
     } catch {}
-  }, [authHydrated, currentUser, activeTab, tourPhase]);
+  }, [authHydrated, currentUser, role, activeTab, tourPhase]);
 
   // 로그인 & 회원가입 제출 핸들러 (Supabase Auth + public.users 실시간 연동 · 회원가입은 pending 승인 대기 후 접속)
   const handleAuthSubmit = async (e: React.FormEvent) => {

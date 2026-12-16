@@ -2750,6 +2750,16 @@ export default function TennisApp() {
 
     if (!error && Array.isArray(data)) {
       const mapped: RegisteredPlayer[] = data
+        .filter((row: any) => {
+          const st = String(row?.status ?? '').trim().toLowerCase();
+          if (st === 'withdrawn' || st === 'deleted') return false;
+          const meta =
+            row?.push_subscription && typeof row.push_subscription === 'object'
+              ? (row.push_subscription as Record<string, unknown>)
+              : null;
+          if (meta?.is_withdrawn === true) return false;
+          return true;
+        })
         .map((row) => {
           const norm = mapSupabaseUserRow(row);
           if (!norm) return null;
@@ -2789,8 +2799,42 @@ export default function TennisApp() {
       ]);
 
     const hydrateAuthAndUsers = async () => {
+      // 1) 새로고침 시 로그인 튕김 방지: localStorage에 저장된 로그인·관리자 세션을 동기적으로 먼저 복원
+      let restoredLocalUser: RegisteredPlayer | null = null;
+      let restoredLocalRole: 'member' | 'admin' = 'member';
       try {
-        const sessionRes = await withBootstrapTimeout(supabase.auth.getSession(), 2200);
+        const savedRaw = localStorage.getItem('sun_tennis_session_state');
+        if (savedRaw) {
+          const parsed = JSON.parse(savedRaw);
+          if (parsed?.user && typeof parsed.user === 'object' && parsed.user.id) {
+            restoredLocalUser = parsed.user as RegisteredPlayer;
+            restoredLocalRole =
+              parsed.role === 'admin' || parsed.isAdmin === true || parsed.user.role === 'admin'
+                ? 'admin'
+                : 'member';
+            if (isMounted) {
+              setCurrentUser({ ...restoredLocalUser, role: restoredLocalRole });
+              setRole(restoredLocalRole);
+              const validTabs = ['courts', 'kdk', 'tournament', 'mypage', 'admin'];
+              if (parsed.activeTab && validTabs.includes(parsed.activeTab)) {
+                const safeTab =
+                  parsed.activeTab === 'admin' && restoredLocalRole !== 'admin'
+                    ? 'courts'
+                    : parsed.activeTab;
+                setActiveTab(safeTab);
+              } else {
+                setActiveTab(restoredLocalRole === 'admin' ? 'admin' : 'courts');
+              }
+              if (parsed.tourPhase === 'qualifying' || parsed.tourPhase === 'main') {
+                setTourPhase(parsed.tourPhase);
+              }
+            }
+          }
+        }
+      } catch {}
+
+      try {
+        const sessionRes = await withBootstrapTimeout(supabase.auth.getSession(), 2500);
         const session = sessionRes?.data?.session ?? null;
 
         // 로그인 세션이 확인된 경우에만 public.users 데이터 조회 (비로그인 401 방지)
@@ -2804,14 +2848,25 @@ export default function TennisApp() {
               .select('*')
               .eq('id', session.user.id)
               .maybeSingle(),
-            2200
+            2500
           );
           const userRow = userRowRes?.data ?? null;
+          const userRowErr = userRowRes?.error ?? null;
 
           const norm = mapSupabaseUserRow(userRow);
-          // public.users.status 컬럼 기준 승인 판별 (approved 또는 관리자만 세션 유지)
-          if (userRowRes && (!userRow || (String(userRow.status ?? '') !== 'approved' && userRow.role !== 'admin'))) {
+          // public.users.status 컬럼 기준 승인 판별:
+          // 네트워크 지연/타임아웃/일시 오류 시에는 절대 강제 로그아웃하지 않고 기존 로컬 복원 세션 유지
+          if (
+            userRowRes &&
+            !userRowErr &&
+            userRow &&
+            String(userRow.status ?? '') !== 'approved' &&
+            userRow.role !== 'admin'
+          ) {
             await withBootstrapTimeout(supabase.auth.signOut({ scope: 'local' }), 1200);
+            try {
+              localStorage.removeItem('sun_tennis_session_state');
+            } catch {}
             if (isMounted) {
               setCurrentUser(null);
               setRole('member');
@@ -2858,6 +2913,9 @@ export default function TennisApp() {
               setActiveTab(resolvedRole === 'admin' ? 'admin' : 'courts');
             }
           }
+        } else if (restoredLocalUser && isMounted) {
+          // 로컬 저장 세션(관리자/회원) 복원 유지 시에도 백그라운드로 회원 목록 동기화 시도
+          void fetchUsersFromSupabase().catch(() => {});
         }
       } catch {
       } finally {
@@ -2874,12 +2932,16 @@ export default function TennisApp() {
       data: { subscription: authSub },
     } = supabase.auth.onAuthStateChange(async (event, session) => {
       try {
-        if (event === 'SIGNED_OUT' || !session?.user) {
+        // 명시적 로그아웃(SIGNED_OUT)일 때만 세션 초기화 (새로고침 INITIAL_SESSION의 일시적 null로 튕김 방지)
+        if (event === 'SIGNED_OUT') {
           if (isMounted) {
             setCurrentUser(null);
             setRole('member');
             setAuthHydrated(true);
           }
+          return;
+        }
+        if (!session?.user) {
           return;
         }
         if (event === 'SIGNED_IN') {
@@ -2893,13 +2955,16 @@ export default function TennisApp() {
 
         const norm = mapSupabaseUserRow(userRow);
         if (norm && userRow && (String(userRow.status ?? '') === 'approved' || userRow.role === 'admin') && isMounted) {
+          const resolvedRole: 'member' | 'admin' = norm.role === 'admin' ? 'admin' : 'member';
           const resolvedBreakBirth =
             norm.birthDate || DEFAULT_SAMPLE_BIRTHDATES[norm.id];
           setCurrentUser({
             ...(norm as RegisteredPlayer),
+            role: resolvedRole,
             birthDate: resolvedBreakBirth,
             age: calculateKoreanManAge(resolvedBreakBirth) ?? norm.age,
           });
+          setRole(resolvedRole);
         }
       } catch {
       } finally {
@@ -2942,16 +3007,23 @@ export default function TennisApp() {
     }
   }, [registeredPlayers, currentUser?.id, currentUser?.role, role, activeTab]);
 
-  // 로그인 상태에서 현재 탭/토너먼트 단계 자동 저장 (새로고침 시 동일 화면 유지)
+  // 로그인 상태에서 사용자 정보·권한(관리자 여부)·현재 탭/토너먼트 단계 자동 저장 (새로고침 시 동일 로그인·화면 유지)
   useEffect(() => {
     if (!authHydrated || !currentUser) return;
     try {
       localStorage.setItem(
         'sun_tennis_session_state',
-        JSON.stringify({ activeTab, tourPhase })
+        JSON.stringify({
+          user: currentUser,
+          role,
+          isAdmin: role === 'admin',
+          activeTab,
+          tourPhase,
+          updatedAt: Date.now(),
+        })
       );
     } catch {}
-  }, [authHydrated, currentUser, activeTab, tourPhase]);
+  }, [authHydrated, currentUser, role, activeTab, tourPhase]);
 
   // 로그인 & 회원가입 제출 핸들러 (Supabase Auth + public.users 실시간 연동 · 회원가입은 pending 승인 대기 후 접속)
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -3005,9 +3077,10 @@ export default function TennisApp() {
           return;
         }
 
-        // 1. Supabase Auth 회원가입 요청 (supabase.auth.signUp)
-        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-          email: authEmail,
+        // 1. Supabase Auth 회원가입 요청 (탈퇴 회원의 동일 아이디 재가입 시 Auth 이메일 충돌 자동 우회)
+        let finalAuthEmail = authEmail;
+        let { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+          email: finalAuthEmail,
           password,
           options: {
             data: {
@@ -3020,6 +3093,36 @@ export default function TennisApp() {
             },
           },
         });
+
+        const isAlreadyRegisteredInAuth =
+          Boolean(
+            signUpError &&
+              ((signUpError.message || '').toLowerCase().includes('already registered') ||
+                (signUpError.message || '').toLowerCase().includes('already exists'))
+          ) ||
+          (Array.isArray(signUpData?.user?.identities) && signUpData.user.identities.length === 0);
+
+        // dupCheck에서 활성/대기 중복이 없음이 확인되었는데 Auth에만 기존 탈퇴 이메일이 남아 있는 경우:
+        // 새 재가입 전용 Auth 이메일로 계정을 신규 생성하여 동일 아이디 재가입을 허용
+        if (isAlreadyRegisteredInAuth) {
+          finalAuthEmail = toAuthEmail(`${trimmedId}__re_${Date.now().toString(36)}`);
+          const retrySignUp = await supabase.auth.signUp({
+            email: finalAuthEmail,
+            password,
+            options: {
+              data: {
+                name: signUpName.trim(),
+                gender: signUpGender,
+                grade: signUpGrade,
+                role: 'member',
+                status: 'pending',
+                username: trimmedId,
+              },
+            },
+          });
+          signUpData = retrySignUp.data;
+          signUpError = retrySignUp.error;
+        }
 
         if (signUpError) {
           const rawMsg = signUpError.message || '';
@@ -3050,6 +3153,16 @@ export default function TennisApp() {
           return;
         }
 
+        // 재가입 별칭 이메일을 사용한 경우 로컬 매핑 캐시에도 기록
+        if (finalAuthEmail !== authEmail) {
+          try {
+            const rawMap = localStorage.getItem('sun_tennis_rereg_email_map_v1');
+            const map = rawMap ? JSON.parse(rawMap) : {};
+            map[trimmedId.toLowerCase()] = finalAuthEmail;
+            localStorage.setItem('sun_tennis_rereg_email_map_v1', JSON.stringify(map));
+          } catch {}
+        }
+
         const createdUserId = signUpData?.user?.id;
 
         // 2. public.users 테이블에 승인 대기(status: 'pending', role: 'member') 상태로 실시간 저장
@@ -3062,7 +3175,7 @@ export default function TennisApp() {
             role: 'member',
             status: 'pending',
             username: trimmedId,
-            email: authEmail,
+            email: finalAuthEmail,
             birth_date: signUpBirthDate || null,
             age: signUpManAge,
             phone: (signUpPhone || '').trim(),
@@ -3205,7 +3318,17 @@ export default function TennisApp() {
 
         const rowStatus = String(userRow.status ?? '').trim();
 
-        // 3. status === 'pending'일 때만 승인 대기 안내 후 로그아웃
+        // 3. status === 'withdrawn' 탈퇴 계정 차단
+        if (rowStatus === 'withdrawn' || rowStatus === 'deleted') {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          setAuthMessage({
+            type: 'error',
+            text: `🚫 [${userRow.name || trimmedId}] 계정은 탈퇴 처리되어 로그인할 수 없습니다.`,
+          });
+          return;
+        }
+
+        // 3-1. status === 'pending'일 때만 승인 대기 안내 후 로그아웃
         if (rowStatus === 'pending') {
           await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           setAuthMessage({
