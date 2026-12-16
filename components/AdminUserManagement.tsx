@@ -432,10 +432,23 @@ export default function AdminUserManagement({
         ? (existingRow.push_subscription as Record<string, unknown>)
         : {};
 
+    const withdrawnTs = Date.now();
+    const prevUsername =
+      typeof prevMeta.username === 'string' && prevMeta.username.trim()
+        ? prevMeta.username.trim()
+        : '';
+    const prevEmail =
+      typeof prevMeta.email === 'string' && prevMeta.email.trim()
+        ? prevMeta.email.trim()
+        : '';
+
     const nextMeta = {
       ...prevMeta,
       is_withdrawn: true,
-      withdrawn_at: new Date().toISOString(),
+      withdrawn_at: new Date(withdrawnTs).toISOString(),
+      withdrawn_original_username: prevUsername || undefined,
+      username: prevUsername ? `${prevUsername}__withdrawn_${withdrawnTs}` : prevMeta.username,
+      email: prevEmail ? `${prevEmail}__withdrawn_${withdrawnTs}` : prevMeta.email,
       active_session_id: null,
     };
 

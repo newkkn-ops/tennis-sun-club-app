@@ -3015,9 +3015,10 @@ export default function TennisApp() {
           return;
         }
 
-        // 1. Supabase Auth 회원가입 요청 (supabase.auth.signUp)
-        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-          email: authEmail,
+        // 1. Supabase Auth 회원가입 요청 (탈퇴 회원의 동일 아이디 재가입 시 Auth 이메일 충돌 자동 우회)
+        let finalAuthEmail = authEmail;
+        let { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+          email: finalAuthEmail,
           password,
           options: {
             data: {
@@ -3030,6 +3031,36 @@ export default function TennisApp() {
             },
           },
         });
+
+        const isAlreadyRegisteredInAuth =
+          Boolean(
+            signUpError &&
+              ((signUpError.message || '').toLowerCase().includes('already registered') ||
+                (signUpError.message || '').toLowerCase().includes('already exists'))
+          ) ||
+          (Array.isArray(signUpData?.user?.identities) && signUpData.user.identities.length === 0);
+
+        // dupCheck에서 활성/대기 중복이 없음이 확인되었는데 Auth에만 기존 탈퇴 이메일이 남아 있는 경우:
+        // 새 재가입 전용 Auth 이메일로 계정을 신규 생성하여 동일 아이디 재가입을 허용
+        if (isAlreadyRegisteredInAuth) {
+          finalAuthEmail = toAuthEmail(`${trimmedId}__re_${Date.now().toString(36)}`);
+          const retrySignUp = await supabase.auth.signUp({
+            email: finalAuthEmail,
+            password,
+            options: {
+              data: {
+                name: signUpName.trim(),
+                gender: signUpGender,
+                grade: signUpGrade,
+                role: 'member',
+                status: 'pending',
+                username: trimmedId,
+              },
+            },
+          });
+          signUpData = retrySignUp.data;
+          signUpError = retrySignUp.error;
+        }
 
         if (signUpError) {
           const rawMsg = signUpError.message || '';
@@ -3060,6 +3091,16 @@ export default function TennisApp() {
           return;
         }
 
+        // 재가입 별칭 이메일을 사용한 경우 로컬 매핑 캐시에도 기록
+        if (finalAuthEmail !== authEmail) {
+          try {
+            const rawMap = localStorage.getItem('sun_tennis_rereg_email_map_v1');
+            const map = rawMap ? JSON.parse(rawMap) : {};
+            map[trimmedId.toLowerCase()] = finalAuthEmail;
+            localStorage.setItem('sun_tennis_rereg_email_map_v1', JSON.stringify(map));
+          } catch {}
+        }
+
         const createdUserId = signUpData?.user?.id;
 
         // 2. public.users 테이블에 승인 대기(status: 'pending', role: 'member') 상태로 실시간 저장
@@ -3072,7 +3113,7 @@ export default function TennisApp() {
             role: 'member',
             status: 'pending',
             username: trimmedId,
-            email: authEmail,
+            email: finalAuthEmail,
             birth_date: signUpBirthDate || null,
             age: signUpManAge,
             phone: (signUpPhone || '').trim(),
