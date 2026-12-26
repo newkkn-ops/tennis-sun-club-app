@@ -459,6 +459,61 @@ export default function AdminTournamentManager({
   };
 
   // 전체 참여 선수를 지정된(활성) 그룹들에만 실력 균등(스네이크) 자동 분배
+  // 미지정 선수만 선택된 활성 그룹들에 정원·실력 균형으로 자동 채우기 (기존 그룹 배정 및 시드 유지)
+  const handleAutoFillUnassignedToGroups = () => {
+    if (selectedParticipants.length < 4) {
+      alert('참여선수를 최소 4명 이상 선택해 주세요.');
+      return;
+    }
+    const targetGroups = activeTargetGroups.length > 0 ? activeTargetGroups : groups;
+    if (targetGroups.length === 0) {
+      alert('배치할 활성 그룹이 없습니다. 최소 1개 이상의 그룹을 지정해 주세요.');
+      return;
+    }
+
+    const assignedSet = new Set<string>();
+    groups.forEach((g) => {
+      (groupPlayerMap[g] || []).forEach((id) => assignedSet.add(id));
+    });
+
+    const unassigned = selectedParticipants
+      .filter((p) => !assignedSet.has(p.id))
+      .sort((a, b) => getCompositeSkillScore(b) - getCompositeSkillScore(a));
+
+    if (unassigned.length === 0) {
+      alert('모든 참여선수가 이미 그룹에 배정되어 있습니다.');
+      return;
+    }
+
+    const nextGroupMap: Record<string, string[]> = {};
+    groups.forEach((g) => {
+      nextGroupMap[g] = [...(groupPlayerMap[g] || [])];
+    });
+
+    // 현재 인원이 가장 적은 활성 그룹 우선으로 미지정 선수를 균등 채우기
+    unassigned.forEach((p) => {
+      let bestGroup = targetGroups[0];
+      let minCount = (nextGroupMap[bestGroup] || []).length;
+      for (const g of targetGroups) {
+        const cnt = (nextGroupMap[g] || []).length;
+        if (cnt < minCount) {
+          minCount = cnt;
+          bestGroup = g;
+        }
+      }
+      nextGroupMap[bestGroup].push(p.id);
+    });
+
+    setGroupPlayerMap(nextGroupMap);
+    if (!targetGroups.includes(activeGroupTab)) {
+      setActiveGroupTab(targetGroups[0]);
+    }
+    const summary = targetGroups
+      .map((g) => `${g}: ${(nextGroupMap[g] || []).length}명`)
+      .join(' / ');
+    alert(`✅ 미지정 선수 ${unassigned.length}명이 기존 시드·배정을 유지한 채 자동 배치되었습니다.\n(${summary})`);
+  };
+
   const handleAutoDistributeParticipantsToGroups = () => {
     if (selectedParticipants.length < 4) {
       alert('참여선수를 최소 4명 이상 선택해 주세요.');
@@ -2700,69 +2755,39 @@ export default function AdminTournamentManager({
           );
         })()}
 
-        {/* 자동 방식 vs 수동 방식 전환 탭 버튼 (대회 방식에 따라 KDK 전용 / 토너먼트 복식 전용 분기) */}
-        <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
-          {tournamentMode === 'TOURNAMENT' ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setAssignmentType('AUTO')}
-                className={`py-2.5 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  assignmentType === 'AUTO'
-                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <span>⚡</span>
-                <span>실력균등 팀구성 자동배치</span>
-              </button>
+        {/* 토너먼트 전용: 자동 방식 vs 수동 방식 전환 탭 버튼 (KDK는 단일 통합 화면으로 제공) */}
+        {tournamentMode === 'TOURNAMENT' && (
+          <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+            <button
+              type="button"
+              onClick={() => setAssignmentType('AUTO')}
+              className={`py-2.5 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                assignmentType === 'AUTO'
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>⚡</span>
+              <span>실력균등 팀구성 자동배치</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={() => setAssignmentType('MANUAL')}
-                className={`py-2.5 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  assignmentType === 'MANUAL'
-                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-md'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <span>🏆</span>
-                <span>수동배치 & 시드선정</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => setAssignmentType('AUTO')}
-                className={`py-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                  assignmentType === 'AUTO'
-                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-md'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <span>👥</span>
-                <span>그룹별(A~D) 참여선수 등록 & KDK 대진</span>
-              </button>
+            <button
+              type="button"
+              onClick={() => setAssignmentType('MANUAL')}
+              className={`py-2.5 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                assignmentType === 'MANUAL'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-md'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>🏆</span>
+              <span>수동배치 & 시드선정</span>
+            </button>
+          </div>
+        )}
 
-              <button
-                type="button"
-                onClick={() => setAssignmentType('MANUAL')}
-                className={`py-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                  assignmentType === 'MANUAL'
-                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-md'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <span>🖐️</span>
-                <span>코트별 선수 수동배치 &amp; KDK 생성</span>
-              </button>
-            </>
-          )}
-        </div>
-
-        {/* [A] 그룹별(A그룹~D그룹) 참여선수 등록 및 KDK 순서표 생성 패널 */}
-        {assignmentType === 'AUTO' && (
+        {/* [A] KDK 단일 통합(그룹별 선수 배정 & KDK 대진 생성) 또는 토너먼트 자동배치 패널 */}
+        {(tournamentMode === 'KDK' || assignmentType === 'AUTO') && (
           <div className="bg-slate-950/90 border border-emerald-500/30 rounded-2xl p-3.5 space-y-4">
             {tournamentMode === 'KDK' ? (
               <div className="space-y-4">
@@ -2771,7 +2796,7 @@ export default function AdminTournamentManager({
                   <div>
                     <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
                       <span>🎾</span>
-                      <span>그룹별(A~D) 참여선수 등록 및 코트 지정</span>
+                      <span>그룹별 선수 배정 &amp; KDK 대진 생성</span>
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -3047,19 +3072,31 @@ export default function AdminTournamentManager({
                   </div>
                 </div>
 
-                {/* 자동 분배 & 대진표 생성 컨트롤 액션 버튼 */}
+                {/* 자동 분배 & 미지정 선수 자동배치 & KDK 대진표 생성 컨트롤 액션 버튼 */}
                 <div className="space-y-2 pt-1">
                   {!isDistributionConfirmed ? (
-                    <button
-                      type="button"
-                      onClick={handleAutoDistributeParticipantsToGroups}
-                      className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-black rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
-                    >
-                      <span>⚖️</span>
-                      <span>
-                        실력 균등 자동 분배 ({selectedParticipants.length}명 ➔ 지정된 {activeTargetGroups.length}개 그룹 스네이크 배치)
-                      </span>
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleAutoFillUnassignedToGroups}
+                        className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 border border-emerald-500/40 text-emerald-300 font-black rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                      >
+                        <span>🧩</span>
+                        <span>
+                          미지정 선수 자동배치 (시드 유지)
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAutoDistributeParticipantsToGroups}
+                        className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-black rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                      >
+                        <span>⚖️</span>
+                        <span>
+                          전체 실력 균등 자동 분배 ({selectedParticipants.length}명 ➔ {activeTargetGroups.length}개 그룹)
+                        </span>
+                      </button>
+                    </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                       <button
@@ -3091,9 +3128,6 @@ export default function AdminTournamentManager({
                       그룹별 KDK 대진표 자동 생성 (지정된 {activeTargetGroups.length}개 그룹 · 1인 최소 {minGamesPerPlayer}게임 보장)
                     </span>
                   </button>
-                  <p className="text-[10px] text-center text-slate-400">
-                    💡 각 그룹에 배정된 선수를 기준으로 KDK 표준 파트너 순환 대진표가 자동 편성되며, 경기 진행 중 관리자가 지정한 코트로 자동 투입됩니다.
-                  </p>
                 </div>
               </div>
             ) : (
@@ -3302,8 +3336,8 @@ export default function AdminTournamentManager({
           </div>
         )}
 
-        {/* [B] 수동 방식 설정 패널 */}
-        {assignmentType === 'MANUAL' && (
+        {/* [B] 토너먼트 수동 방식 설정 패널 (KDK는 상단 단일 통합 패널 사용) */}
+        {tournamentMode === 'TOURNAMENT' && assignmentType === 'MANUAL' && (
           <div className="bg-slate-950/90 border border-amber-500/30 rounded-2xl p-3.5 space-y-3.5">
             {tournamentMode === 'KDK' ? (
               /* KDK 수동 모드: 코트별 선수 지정 + 상위 시드 지정 + [나머지 미배정 선수 자동 채우기 & KDK 대진표 생성] */
