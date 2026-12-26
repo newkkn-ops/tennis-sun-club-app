@@ -768,6 +768,13 @@ export default function TennisApp() {
   // 진행중 대회 수정 모달 상태 (선수 추가, 그룹/코트 재조정)
   const [showEditTourModal, setShowEditTourModal] = useState<boolean>(false);
   const [editingTournamentRecord, setEditingTournamentRecord] = useState<TournamentRecord | null>(null);
+  // 대회 수정 저장 시 반영 방식 선택 모달 상태 (기존 진행 상태 고정 vs 수정 반영대로 처음부터 재시작)
+  const [pendingEditApplyChoice, setPendingEditApplyChoice] = useState<{
+    config: TournamentConfig;
+    editingRecord: TournamentRecord;
+    playingCount: number;
+    completedCount: number;
+  } | null>(null);
   // 전체 게임현황 및 KDK 기록표 전용 공용 모달 상태 (회원/관리자 공용)
   const [showKdkOverallBoard, setShowKdkOverallBoard] = useState<boolean>(false);
   // 코트 경기종료 실수 방지 확인 모달 상태
@@ -7466,31 +7473,67 @@ export default function TennisApp() {
 
             <SafeBoundary title="진행중 대회 수정 콘솔">
               {(() => {
-                // 기존 KDK 데이터에서 현재 대회의 참여자 목록 및 그룹 매핑 역추출
+                // 기존 KDK 데이터에서 현재 대회의 참여자 목록, 그룹별 인원 및 코트 매핑 역추출
                 let existingParticipants: ParticipantPlayer[] = [];
                 let existingMatches: AssignedMatch[] = [];
                 let existingCourts: number[] = [];
+                let existingMinGames = editingTournamentRecord.minGamesPerPlayer || 3;
+                const existingGroupMap: Record<string, { groupName: string; playerIds: string[]; assignedCourts: number[] }> = {};
+                const resolvedGroupCourtMap: Record<string, number[]> = { ...(groupCourtMapping || {}) };
+
                 try {
                   const storedKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
                   if (storedKdk) {
                     const parsedCourts = JSON.parse(storedKdk);
                     if (Array.isArray(parsedCourts)) {
-                      parsedCourts.forEach((c: any) => {
-                        existingCourts.push(c.courtNumber);
+                      parsedCourts.forEach((c: any, idx: number) => {
+                        const cNum = Number(c.courtNumber) || idx + 1;
+                        existingCourts.push(cNum);
+                        if (c.minGamesPerPlayer && Number(c.minGamesPerPlayer) > 0) {
+                          existingMinGames = Number(c.minGamesPerPlayer);
+                        }
+                        const rawGName =
+                          typeof c.groupName === 'string' && c.groupName.trim()
+                            ? c.groupName.trim()
+                            : `${String.fromCharCode(65 + idx)}그룹`;
+                        const gName = rawGName.endsWith('그룹') ? rawGName : `${rawGName}그룹`;
+
+                        if (!existingGroupMap[gName]) {
+                          const mappedCourts =
+                            resolvedGroupCourtMap[gName] ||
+                            resolvedGroupCourtMap[gName.replace(/그룹$/, '')] ||
+                            [cNum];
+                          existingGroupMap[gName] = {
+                            groupName: gName,
+                            playerIds: [],
+                            assignedCourts: Array.from(new Set([...mappedCourts, cNum])).sort((a, b) => a - b),
+                          };
+                          resolvedGroupCourtMap[gName] = existingGroupMap[gName].assignedCourts;
+                        } else if (!existingGroupMap[gName].assignedCourts.includes(cNum)) {
+                          existingGroupMap[gName].assignedCourts.push(cNum);
+                          existingGroupMap[gName].assignedCourts.sort((a, b) => a - b);
+                          resolvedGroupCourtMap[gName] = existingGroupMap[gName].assignedCourts;
+                        }
+
                         if (Array.isArray(c.players)) {
                           c.players.forEach((p: any) => {
-                            if (p && p.id && !existingParticipants.some((ep) => ep.id === p.id)) {
-                              existingParticipants.push({
-                                id: p.id,
-                                name: p.name,
-                                grade: p.grade || '은배',
-                                gender: p.gender === '여' || p.gender === 'F' ? '여' : '남',
-                                birthDate: p.birthDate,
-                                age: resolvePlayerAge(p, 46),
-                                experienceYears: p.experienceYears,
-                                isGuest: Boolean(p.isGuest),
-                                isLoggedInUser: !p.isGuest,
-                              });
+                            if (p && p.id) {
+                              if (!existingGroupMap[gName].playerIds.includes(p.id)) {
+                                existingGroupMap[gName].playerIds.push(p.id);
+                              }
+                              if (!existingParticipants.some((ep) => ep.id === p.id)) {
+                                existingParticipants.push({
+                                  id: p.id,
+                                  name: p.name,
+                                  grade: p.grade || '은배',
+                                  gender: p.gender === '여' || p.gender === 'F' ? '여' : '남',
+                                  birthDate: p.birthDate,
+                                  age: resolvePlayerAge(p, 46),
+                                  experienceYears: p.experienceYears,
+                                  isGuest: Boolean(p.isGuest),
+                                  isLoggedInUser: !p.isGuest,
+                                });
+                              }
                             }
                           });
                         }
@@ -7499,8 +7542,8 @@ export default function TennisApp() {
                             existingMatches.push({
                               id: g.id,
                               round: g.gameNumber || 1,
-                              roundName: `${c.courtNumber}코트 제 ${g.gameNumber || 1}경기`,
-                              courtNumber: c.courtNumber,
+                              roundName: `${cNum}코트 제 ${g.gameNumber || 1}경기`,
+                              courtNumber: cNum,
                               teamA: g.teamA,
                               teamB: g.teamB,
                               teamAWeight: g.teamAWeight,
@@ -7517,22 +7560,319 @@ export default function TennisApp() {
                   }
                 } catch {}
 
+                const existingGroups = Object.values(existingGroupMap);
+                const sortedUniqueCourts =
+                  existingCourts.length > 0
+                    ? Array.from(new Set(existingCourts)).sort((a, b) => a - b)
+                    : Array.from({ length: editingTournamentRecord.courtCount || 3 }, (_, i) => i + 1);
+
                 const activeConfig: TournamentConfig = {
                   id: editingTournamentRecord.id,
                   title: editingTournamentRecord.name,
                   mode: editingTournamentRecord.format === 'kdk' ? 'KDK' : 'TOURNAMENT',
                   assignmentType: 'AUTO',
-                  courtsCount: editingTournamentRecord.courtCount || 3,
-                  selectedCourts: existingCourts.length > 0 ? Array.from(new Set(existingCourts)).sort((a, b) => a - b) : [1, 2, 3],
-                  minGamesPerPlayer: editingTournamentRecord.minGamesPerPlayer || 4,
+                  courtsCount: Math.max(editingTournamentRecord.courtCount || 3, sortedUniqueCourts.length),
+                  selectedCourts: sortedUniqueCourts,
+                  minGamesPerPlayer: existingMinGames,
                   participants: existingParticipants.length > 0 ? existingParticipants : approvedPlayers.slice(0, 8),
                   matches: existingMatches,
-                  groupCourtMap: groupCourtMapping,
+                  groups: existingGroups.length > 0 ? existingGroups : undefined,
+                  groupCourtMap: resolvedGroupCourtMap,
                   status: editingTournamentRecord.status === 'completed' ? 'finished' : 'ongoing',
                   createdAt: editingTournamentRecord.date || new Date().toISOString(),
                 };
 
+                const executeApplyEditedTournament = (
+                  config: TournamentConfig,
+                  editingRecord: TournamentRecord,
+                  applyMode: 'preserve' | 'restart'
+                ) => {
+                  // 1. 대회 정보 갱신
+                  const updatedTour: TournamentRecord = {
+                    ...editingRecord,
+                    name: config.title,
+                    format: config.mode === 'KDK' ? 'kdk' : 'tournament',
+                    matchDiscipline: config.matchDiscipline || editingRecord.matchDiscipline || 'DOUBLES',
+                    useGroupQualifying:
+                      config.useGroupQualifying !== undefined
+                        ? config.useGroupQualifying
+                        : editingRecord.useGroupQualifying,
+                    qualifyingAdvanceCount:
+                      config.qualifyingAdvanceCount || editingRecord.qualifyingAdvanceCount || 2,
+                    qualifyingAssignMode:
+                      config.qualifyingAssignMode || editingRecord.qualifyingAssignMode || 'SNAKE_AUTO',
+                    qualifyingGroupCount: config.qualifyingGroupCount,
+                    qualifyingTeamsPerGroup: config.qualifyingTeamsPerGroup,
+                    participants: Array.isArray(config.participants)
+                      ? config.participants.map((p) => ({
+                          id: p.id,
+                          name: p.name,
+                          grade: p.grade,
+                          age: p.age,
+                        }))
+                      : editingRecord.participants,
+                    courtCount: config.selectedCourts.length || editingRecord.courtCount,
+                    minGamesPerPlayer: config.minGamesPerPlayer || editingRecord.minGamesPerPlayer || 3,
+                    status: 'in_progress',
+                  };
+
+                  let nextTourList: TournamentRecord[] = [];
+                  setTournamentHistory((prev) => {
+                    nextTourList = prev.map((t) => (t.id === updatedTour.id ? updatedTour : t));
+                    persistTournamentHistory(nextTourList);
+                    return nextTourList;
+                  });
+
+                  if (currentTournament.id === updatedTour.id) {
+                    setCurrentTournament(updatedTour);
+                  }
+
+                  // 2. 그룹별 코트 매핑 갱신
+                  const nextGroupCourtMap =
+                    config.groupCourtMap && Object.keys(config.groupCourtMap).length > 0
+                      ? config.groupCourtMap
+                      : groupCourtMapping;
+                  if (nextGroupCourtMap && Object.keys(nextGroupCourtMap).length > 0) {
+                    saveGroupCourtMapping(nextGroupCourtMap);
+                  }
+
+                  // 3. KDK 대진표 및 실시간 코트 현황 반영 ('preserve' 부분 반영 vs 'restart' 처음부터 재시작)
+                  let nextLiveCourts: CourtMatch[] = courts;
+                  if (config.mode === 'KDK') {
+                    try {
+                      const storedKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
+                      const existingKdkCourts: any[] = storedKdk ? JSON.parse(storedKdk) : [];
+                      const courtNums =
+                        config.selectedCourts && config.selectedCourts.length > 0
+                          ? [...config.selectedCourts].sort((a, b) => a - b)
+                          : [1, 2];
+                      const participantById = new Map<string, ParticipantPlayer>();
+                      (config.participants || []).forEach((p) => {
+                        if (p && p.id) participantById.set(p.id, p);
+                      });
+
+                      const resolveGroupForCourt = (cNum: number, idx: number) => {
+                        if (Array.isArray(config.groups) && config.groups.length > 0) {
+                          const matchedGroup = config.groups.find(
+                            (g) => Array.isArray(g.assignedCourts) && g.assignedCourts.includes(cNum)
+                          );
+                          if (matchedGroup) return matchedGroup;
+                        }
+                        const mappedEntry = Object.entries(nextGroupCourtMap || {}).find(
+                          ([, nums]) => Array.isArray(nums) && nums.includes(cNum)
+                        );
+                        if (mappedEntry) {
+                          const gName = mappedEntry[0].endsWith('그룹')
+                            ? mappedEntry[0]
+                            : `${mappedEntry[0]}그룹`;
+                          return { groupName: gName, playerIds: [], assignedCourts: [cNum] };
+                        }
+                        return {
+                          groupName: `${String.fromCharCode(65 + idx)}그룹`,
+                          playerIds: [],
+                          assignedCourts: [cNum],
+                        };
+                      };
+
+                      const liveCourtNums = courts
+                        .filter((c) => c.status === 'playing')
+                        .map((c) => c.courtNumber);
+
+                      const updatedKdkCourts = courtNums.map((cNum, idx) => {
+                        const groupInfo = resolveGroupForCourt(cNum, idx);
+                        const oldCourt = existingKdkCourts.find((c) => c.courtNumber === cNum);
+                        const newCourtMatches = (config.matches || []).filter(
+                          (m) => m.courtNumber === cNum
+                        );
+
+                        // 새 그룹에 배정된 선수 목록 구성
+                        const editedGroupPlayers: any[] = [];
+                        const editedPlayerIds = new Set<string>();
+                        (groupInfo.playerIds || []).forEach((pid) => {
+                          const found = participantById.get(pid);
+                          if (found && !editedPlayerIds.has(found.id)) {
+                            editedPlayerIds.add(found.id);
+                            editedGroupPlayers.push(found);
+                          }
+                        });
+                        if (editedGroupPlayers.length === 0) {
+                          newCourtMatches.forEach((m) => {
+                            [...(m.teamA || []), ...(m.teamB || [])].forEach((p: any) => {
+                              if (p && p.id && !editedPlayerIds.has(p.id)) {
+                                editedPlayerIds.add(p.id);
+                                editedGroupPlayers.push(p);
+                              }
+                            });
+                          });
+                        }
+
+                        if (applyMode === 'restart') {
+                          const freshGames = newCourtMatches.map((m, gIdx) => ({
+                            id: m.id || `c${cNum}_g${gIdx + 1}`,
+                            courtNumber: cNum,
+                            gameNumber: gIdx + 1,
+                            teamA: m.teamA,
+                            teamB: m.teamB,
+                            teamAWeight: m.teamAWeight || 0,
+                            teamBWeight: m.teamBWeight || 0,
+                            skillDiff: m.skillDiff || 0,
+                            scoreA: 0,
+                            scoreB: 0,
+                            completed: false,
+                            resting: [],
+                          }));
+
+                          return {
+                            courtNumber: cNum,
+                            groupName: groupInfo.groupName,
+                            targetPlayerCount: editedGroupPlayers.length,
+                            minGamesPerPlayer: config.minGamesPerPlayer || 3,
+                            gameCount: freshGames.length,
+                            assignMode: 'AUTO',
+                            seedPlayerIds: [],
+                            players: editedGroupPlayers,
+                            games: freshGames,
+                            isFinished: false,
+                          };
+                        }
+
+                        // 'preserve' 모드: 완료된 경기 및 현재 진행중 경기 고정 + 대기 경기만 새 대진으로 반영
+                        const oldGames: any[] =
+                          oldCourt && Array.isArray(oldCourt.games) ? oldCourt.games : [];
+                        const preservedGames = oldGames.filter((g) => {
+                          if (g.completed) return true;
+                          if (liveCourtNums.includes(cNum) && g.gameNumber === 1) return true;
+                          return false;
+                        });
+
+                        let nextGameNum = preservedGames.length + 1;
+                        const appendedWaitingGames: any[] = [];
+
+                        newCourtMatches.forEach((m) => {
+                          const isAlreadyPreserved = preservedGames.some((pg) => {
+                            const sameA =
+                              (pg.teamA?.[0]?.id === m.teamA?.[0]?.id &&
+                                pg.teamA?.[1]?.id === m.teamA?.[1]?.id) ||
+                              (pg.teamA?.[0]?.id === m.teamA?.[1]?.id &&
+                                pg.teamA?.[1]?.id === m.teamA?.[0]?.id);
+                            const sameB =
+                              (pg.teamB?.[0]?.id === m.teamB?.[0]?.id &&
+                                pg.teamB?.[1]?.id === m.teamB?.[1]?.id) ||
+                              (pg.teamB?.[0]?.id === m.teamB?.[1]?.id &&
+                                pg.teamB?.[1]?.id === m.teamB?.[0]?.id);
+                            return sameA && sameB;
+                          });
+                          if (!isAlreadyPreserved) {
+                            appendedWaitingGames.push({
+                              id: m.id || `c${cNum}_g${nextGameNum}`,
+                              courtNumber: cNum,
+                              gameNumber: nextGameNum,
+                              teamA: m.teamA,
+                              teamB: m.teamB,
+                              teamAWeight: m.teamAWeight || 0,
+                              teamBWeight: m.teamBWeight || 0,
+                              skillDiff: m.skillDiff || 0,
+                              scoreA: 0,
+                              scoreB: 0,
+                              completed: false,
+                              resting: [],
+                            });
+                            nextGameNum++;
+                          }
+                        });
+
+                        const finalCourtGames = [...preservedGames, ...appendedWaitingGames];
+                        const playerMap: Record<string, any> = {};
+                        editedGroupPlayers.forEach((p) => {
+                          if (p && p.id) playerMap[p.id] = p;
+                        });
+                        preservedGames.forEach((g) => {
+                          [...(g.teamA || []), ...(g.teamB || [])].forEach((p: any) => {
+                            if (p && p.id && !playerMap[p.id]) playerMap[p.id] = p;
+                          });
+                        });
+                        const courtPlayersList = Object.values(playerMap);
+
+                        return {
+                          courtNumber: cNum,
+                          groupName: groupInfo.groupName,
+                          targetPlayerCount: courtPlayersList.length,
+                          minGamesPerPlayer: config.minGamesPerPlayer || 3,
+                          gameCount: finalCourtGames.length,
+                          assignMode: oldCourt?.assignMode || 'AUTO',
+                          seedPlayerIds: oldCourt?.seedPlayerIds || [],
+                          players: courtPlayersList,
+                          games: finalCourtGames,
+                          isFinished: false,
+                        };
+                      });
+
+                      localStorage.setItem(
+                        'sun_tennis_kdk_courts_v3',
+                        JSON.stringify(updatedKdkCourts)
+                      );
+
+                      // 실시간 코트 현황(courts) 상태도 선택한 모드에 맞춰 즉시 동기화
+                      const formatNames = (team: any[]) =>
+                        (team || []).map((p: any) =>
+                          p?.grade ? `${p.name}(${p.grade})` : String(p?.name || '')
+                        );
+
+                      nextLiveCourts = updatedKdkCourts.map((kc) => {
+                        const prevLive = courts.find((c) => c.courtNumber === kc.courtNumber);
+                        if (applyMode === 'preserve' && prevLive && prevLive.status === 'playing') {
+                          return {
+                            ...prevLive,
+                            activeGroupName: kc.groupName || prevLive.activeGroupName,
+                          };
+                        }
+                        const firstPending = (kc.games || []).find((g: any) => !g.completed);
+                        if (firstPending) {
+                          return {
+                            id: kc.courtNumber,
+                            courtNumber: kc.courtNumber,
+                            teamA: formatNames(firstPending.teamA),
+                            teamB: formatNames(firstPending.teamB),
+                            scoreA: 0,
+                            scoreB: 0,
+                            status: 'playing' as const,
+                            activeGroupName: kc.groupName,
+                          };
+                        }
+                        return {
+                          id: kc.courtNumber,
+                          courtNumber: kc.courtNumber,
+                          teamA: [],
+                          teamB: [],
+                          scoreA: 0,
+                          scoreB: 0,
+                          status: 'waiting' as const,
+                          activeGroupName: kc.groupName,
+                        };
+                      });
+
+                      setCourts(nextLiveCourts);
+                      window.dispatchEvent(new Event('sun-tennis-kdk-sync'));
+                      void pushCloudSnapshotNow(true, {
+                        tournaments: nextTourList.length > 0 ? nextTourList : tournamentHistory,
+                        groupCourtMapping: nextGroupCourtMap,
+                        liveCourts: nextLiveCourts,
+                      });
+                    } catch {}
+                  }
+
+                  setPendingEditApplyChoice(null);
+                  setShowEditTourModal(false);
+                  setEditingTournamentRecord(null);
+                  alert(
+                    applyMode === 'restart'
+                      ? `✅ [${updatedTour.name}] 수정된 그룹·인원 구성으로 처음부터 새로 시작되었습니다!`
+                      : `✅ [${updatedTour.name}] 기존 진행 경기를 유지하며 수정 내용이 반영되었습니다!`
+                  );
+                };
+
                 return (
+                  <>
                   <AdminTournamentManager
                     registeredUsers={approvedPlayers}
                     currentUser={currentUser}
@@ -7544,146 +7884,39 @@ export default function TennisApp() {
                       setEditingTournamentRecord(null);
                     }}
                     onApplyTournament={(config: TournamentConfig) => {
-                      // 1. 대회 정보 갱신
-                      const updatedTour: TournamentRecord = {
-                        ...editingTournamentRecord,
-                        name: config.title,
-                        format: config.mode === 'KDK' ? 'kdk' : 'tournament',
-                        matchDiscipline: config.matchDiscipline || editingTournamentRecord.matchDiscipline || 'DOUBLES',
-                        useGroupQualifying: config.useGroupQualifying !== undefined ? config.useGroupQualifying : editingTournamentRecord.useGroupQualifying,
-                        qualifyingAdvanceCount: config.qualifyingAdvanceCount || editingTournamentRecord.qualifyingAdvanceCount || 2,
-                        qualifyingAssignMode: config.qualifyingAssignMode || editingTournamentRecord.qualifyingAssignMode || 'SNAKE_AUTO',
-                        qualifyingGroupCount: config.qualifyingGroupCount,
-                        qualifyingTeamsPerGroup: config.qualifyingTeamsPerGroup,
-                        participants: Array.isArray(config.participants)
-                          ? config.participants.map((p) => ({
-                              id: p.id,
-                              name: p.name,
-                              grade: p.grade,
-                              age: p.age,
-                            }))
-                          : editingTournamentRecord.participants,
-                        courtCount: config.selectedCourts.length || editingTournamentRecord.courtCount,
-                        minGamesPerPlayer: config.minGamesPerPlayer || editingTournamentRecord.minGamesPerPlayer,
-                        status: 'in_progress',
-                      };
-
-                      setTournamentHistory((prev) => {
-                        const next = prev.map((t) => (t.id === updatedTour.id ? updatedTour : t));
-                        persistTournamentHistory(next);
-                        return next;
-                      });
-
-                      if (currentTournament.id === updatedTour.id) {
-                        setCurrentTournament(updatedTour);
-                      }
-
-                      // 2. 그룹별 코트 매핑 갱신
-                      if (config.groupCourtMap && Object.keys(config.groupCourtMap).length > 0) {
-                        saveGroupCourtMapping(config.groupCourtMap);
-                      }
-
-                      // 3. 핵심 데이터 보존: 기존 완료 경기(completed) 및 라이브 진행 중인 경기(playing) 100% 보존
-                      if (config.mode === 'KDK') {
-                        try {
-                          const storedKdk = localStorage.getItem('sun_tennis_kdk_courts_v3');
-                          const existingKdkCourts: any[] = storedKdk ? JSON.parse(storedKdk) : [];
-
-                          const courtNums = config.selectedCourts && config.selectedCourts.length > 0 ? config.selectedCourts : [1, 2];
-                          const liveCourtNums = courts.filter((c) => c.status === 'playing').map((c) => c.courtNumber);
-
-                          const updatedKdkCourts = courtNums.map((cNum) => {
-                            const oldCourt = existingKdkCourts.find((c) => c.courtNumber === cNum);
-                            const oldGames: any[] = oldCourt && Array.isArray(oldCourt.games) ? oldCourt.games : [];
-
-                            // 보존할 경기: 이미 점수가 입력되어 완료된 경기(completed === true)
-                            // 또는 현재 실시간으로 플레이 중인 첫 번째 게임
-                            const preservedGames = oldGames.filter((g) => {
-                              if (g.completed) return true;
-                              if (liveCourtNums.includes(cNum) && g.gameNumber === 1) return true;
-                              return false;
-                            });
-
-                            // 새 대진표에서 가져올 대기(waiting) 경기들
-                            const newCourtMatches = (config.matches || []).filter((m) => m.courtNumber === cNum);
-                            
-                            // 보존된 경기 번호 이후의 새 경기들을 순번 재부여하여 추가
-                            let nextGameNum = preservedGames.length + 1;
-                            const appendedWaitingGames: any[] = [];
-
-                            newCourtMatches.forEach((m) => {
-                              // 이미 완료되었거나 플레이 중으로 보존된 매치는 중복 배정 방지
-                              const isAlreadyPreserved = preservedGames.some((pg) => {
-                                const sameA = (pg.teamA?.[0]?.id === m.teamA?.[0]?.id && pg.teamA?.[1]?.id === m.teamA?.[1]?.id) ||
-                                              (pg.teamA?.[0]?.id === m.teamA?.[1]?.id && pg.teamA?.[1]?.id === m.teamA?.[0]?.id);
-                                const sameB = (pg.teamB?.[0]?.id === m.teamB?.[0]?.id && pg.teamB?.[1]?.id === m.teamB?.[1]?.id) ||
-                                              (pg.teamB?.[0]?.id === m.teamB?.[1]?.id && pg.teamB?.[1]?.id === m.teamB?.[0]?.id);
-                                return sameA && sameB;
-                              });
-
-                              if (!isAlreadyPreserved) {
-                                appendedWaitingGames.push({
-                                  id: m.id || `c${cNum}_g${nextGameNum}`,
-                                  courtNumber: cNum,
-                                  gameNumber: nextGameNum,
-                                  teamA: m.teamA,
-                                  teamB: m.teamB,
-                                  teamAWeight: m.teamAWeight || 0,
-                                  teamBWeight: m.teamBWeight || 0,
-                                  skillDiff: m.skillDiff || 0,
-                                  scoreA: 0,
-                                  scoreB: 0,
-                                  completed: false,
-                                  resting: [],
-                                });
-                                nextGameNum++;
+                      // 이미 진행중이거나 완료된 경기가 있으면 반영 방식 선택 창(기존 진행 고정 vs 처음부터 재시작) 표시
+                      let completedCount = 0;
+                      try {
+                        const raw = localStorage.getItem('sun_tennis_kdk_courts_v3');
+                        if (raw) {
+                          const parsed = JSON.parse(raw);
+                          if (Array.isArray(parsed)) {
+                            parsed.forEach((c: any) => {
+                              if (Array.isArray(c.games)) {
+                                completedCount += c.games.filter((g: any) => g.completed).length;
                               }
                             });
+                          }
+                        }
+                      } catch {}
 
-                            const finalCourtGames = [...preservedGames, ...appendedWaitingGames];
+                      const playingCount = courts.filter(
+                        (c) =>
+                          c.status === 'playing' &&
+                          (c.scoreA > 0 || c.scoreB > 0 || (c.teamA && c.teamA.length > 0))
+                      ).length;
 
-                            // 해당 코트의 전체 선수 목록 (기존 참여자 + 신규 추가자)
-                            const playerMap: Record<string, any> = {};
-                            if (oldCourt && Array.isArray(oldCourt.players)) {
-                              oldCourt.players.forEach((p: any) => {
-                                if (p && p.id) playerMap[p.id] = p;
-                              });
-                            }
-                            finalCourtGames.forEach((g) => {
-                              [...g.teamA, ...g.teamB].forEach((p) => {
-                                if (p && p.id) playerMap[p.id] = p;
-                              });
-                            });
-                            const courtPlayersList = Object.values(playerMap);
-
-                            return {
-                              courtNumber: cNum,
-                              targetPlayerCount: courtPlayersList.length,
-                              minGamesPerPlayer: config.minGamesPerPlayer || 3,
-                              gameCount: finalCourtGames.length,
-                              assignMode: oldCourt?.assignMode || 'AUTO',
-                              seedPlayerIds: oldCourt?.seedPlayerIds || [],
-                              players: courtPlayersList,
-                              games: finalCourtGames,
-                              isFinished: false,
-                            };
-                          });
-
-                          localStorage.setItem('sun_tennis_kdk_courts_v3', JSON.stringify(updatedKdkCourts));
-                          window.dispatchEvent(new Event('sun-tennis-kdk-sync'));
-                        } catch {}
+                      if (config.mode === 'KDK' && (playingCount > 0 || completedCount > 0)) {
+                        setPendingEditApplyChoice({
+                          config,
+                          editingRecord: editingTournamentRecord,
+                          playingCount,
+                          completedCount,
+                        });
+                        return;
                       }
 
-                      setShowEditTourModal(false);
-                      setEditingTournamentRecord(null);
-                      alert(
-                        `✅ [${updatedTour.name}] 대회가 성공적으로 수정되었습니다!
-
-` +
-                        `• 이미 완료 및 진행 중인 경기는 100% 안전하게 유지되었습니다.
-` +
-                        `• 새롭게 추가/조정된 선수와 코트를 반영하여 대기 중인 대진표가 업데이트되었습니다.`
-                      );
+                      executeApplyEditedTournament(config, editingTournamentRecord, 'restart');
                     }}
                     onAddCustomUserToClub={(newGuest: ParticipantPlayer) => {
                       setRegisteredPlayers((prev) => [
@@ -7702,6 +7935,92 @@ export default function TennisApp() {
                       ]);
                     }}
                   />
+
+                  {/* 대회 수정 반영 방식 선택 모달 (기존 진행 상태 고정 vs 수정 반영대로 처음부터 재시작) */}
+                  {pendingEditApplyChoice && (
+                    <div
+                      className="fixed inset-0 z-[140] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+                      onClick={() => setPendingEditApplyChoice(null)}
+                    >
+                      <div
+                        className="bg-slate-900 border border-amber-500/45 w-full max-w-md rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                          <h3 className="text-sm font-black text-amber-300 flex items-center gap-1.5">
+                            <span>⚙️</span>
+                            <span>대회 수정 반영 방식 선택</span>
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => setPendingEditApplyChoice(null)}
+                            className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black cursor-pointer shrink-0"
+                            aria-label="닫기"
+                          >
+                            ✕
+                          </button>
+                        </div>
+
+                        <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 space-y-1">
+                          <p className="font-bold text-white">
+                            현재 진행 중({pendingEditApplyChoice.playingCount}코트) · 완료({pendingEditApplyChoice.completedCount}경기) 기록이 있습니다.
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            수정된 그룹·인원 구성을 어떤 방식으로 반영할지 선택해 주세요.
+                          </p>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              executeApplyEditedTournament(
+                                pendingEditApplyChoice.config,
+                                pendingEditApplyChoice.editingRecord,
+                                'preserve'
+                              )
+                            }
+                            className="w-full text-left p-3 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/70 border border-emerald-500/40 transition cursor-pointer space-y-0.5"
+                          >
+                            <div className="text-xs font-black text-emerald-300">
+                              🔒 기존 진행 상태 고정 (부분 반영)
+                            </div>
+                            <p className="text-[11px] text-slate-300 leading-snug">
+                              완료된 경기와 현재 코트에서 경기중인 스코어·팀은 유지하고, 대기 경기 및 새 그룹/코트만 반영합니다.
+                            </p>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              executeApplyEditedTournament(
+                                pendingEditApplyChoice.config,
+                                pendingEditApplyChoice.editingRecord,
+                                'restart'
+                              )
+                            }
+                            className="w-full text-left p-3 rounded-xl bg-amber-950/40 hover:bg-amber-950/70 border border-amber-500/45 transition cursor-pointer space-y-0.5"
+                          >
+                            <div className="text-xs font-black text-amber-300">
+                              🔄 수정 반영대로 처음부터 재시작
+                            </div>
+                            <p className="text-[11px] text-slate-300 leading-snug">
+                              기존 스코어와 코트 진행 상태를 초기화(0:0)하고, 수정한 그룹·인원·최소게임수 기준으로 KDK 대진표를 새로 시작합니다.
+                            </p>
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setPendingEditApplyChoice(null)}
+                          className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer transition"
+                        >
+                          취소 (수정 화면으로 돌아가기)
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  </>
                 );
               })()}
             </SafeBoundary>
