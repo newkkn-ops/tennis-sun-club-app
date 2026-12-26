@@ -18,6 +18,7 @@ import { calculateKoreanManAge } from '../lib/age';
 import { recordMatchResultToSupabase } from '../lib/supabase';
 import {
   GradeBadge,
+  PlayerAvatar,
   formatPlayerCleanName,
   formatPlayerNameWithAge,
 } from '../lib/playerFormat';
@@ -516,12 +517,12 @@ export default function KdkCourtOperations({
           ? ('completed' as const)
           : ('playing' as const),
         teamA: [
-          `${currentGame.teamA[0].name} (${currentGame.teamA[0].grade}·만 ${resolvePlayerAge(currentGame.teamA[0], 40)}세)`,
-          `${currentGame.teamA[1].name} (${currentGame.teamA[1].grade}·만 ${resolvePlayerAge(currentGame.teamA[1], 40)}세)`,
+          `${currentGame.teamA[0].name} (${currentGame.teamA[0].grade})`,
+          `${currentGame.teamA[1].name} (${currentGame.teamA[1].grade})`,
         ],
         teamB: [
-          `${currentGame.teamB[0].name} (${currentGame.teamB[0].grade}·만 ${resolvePlayerAge(currentGame.teamB[0], 40)}세)`,
-          `${currentGame.teamB[1].name} (${currentGame.teamB[1].grade}·만 ${resolvePlayerAge(currentGame.teamB[1], 40)}세)`,
+          `${currentGame.teamB[0].name} (${currentGame.teamB[0].grade})`,
+          `${currentGame.teamB[1].name} (${currentGame.teamB[1].grade})`,
         ],
         teamAWeight: currentGame.teamAWeight,
         teamBWeight: currentGame.teamBWeight,
@@ -1976,7 +1977,7 @@ export default function KdkCourtOperations({
                             >
                               {activeCourt.players.map((p) => (
                                 <option key={p.id} value={p.id}>
-                                  {p.name} ({p.grade}·만 {resolvePlayerAge(p, 40)}세)
+                                  {p.name} ({p.grade})
                                 </option>
                               ))}
                             </select>
@@ -2001,7 +2002,7 @@ export default function KdkCourtOperations({
                             >
                               {activeCourt.players.map((p) => (
                                 <option key={p.id} value={p.id}>
-                                  {p.name} ({p.grade}·만 {resolvePlayerAge(p, 40)}세)
+                                  {p.name} ({p.grade})
                                 </option>
                               ))}
                             </select>
@@ -2210,13 +2211,21 @@ export default function KdkCourtOperations({
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[0].id) && <span className="shrink-0">🌟</span>}
                           <GradeBadge grade={g.teamA[0].grade} size="sm" />
                           <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamA[0].name)}</span>
-                          <span className="text-[10px] text-slate-400 font-normal shrink-0">만 {ageA0}세</span>
+                          <PlayerAvatar
+                            avatarUrl={(g.teamA[0] as any).avatarUrl || (clubPlayers.find((cp: any) => cp.id === g.teamA[0].id || cp.name === g.teamA[0].name) as any)?.avatarUrl}
+                            name={g.teamA[0].name}
+                            size="sm"
+                          />
                         </div>
                         <div className="font-bold text-emerald-300 flex items-center gap-1.5 whitespace-nowrap shrink-0">
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[1].id) && <span className="shrink-0">🌟</span>}
                           <GradeBadge grade={g.teamA[1].grade} size="sm" />
                           <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamA[1].name)}</span>
-                          <span className="text-[10px] text-slate-400 font-normal shrink-0">만 {ageA1}세</span>
+                          <PlayerAvatar
+                            avatarUrl={(g.teamA[1] as any).avatarUrl || (clubPlayers.find((cp: any) => cp.id === g.teamA[1].id || cp.name === g.teamA[1].name) as any)?.avatarUrl}
+                            name={g.teamA[1].name}
+                            size="sm"
+                          />
                         </div>
                       </div>
 
@@ -2237,13 +2246,21 @@ export default function KdkCourtOperations({
                             {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[0].id) && <span className="shrink-0">🌟</span>}
                             <GradeBadge grade={g.teamB[0].grade} size="sm" />
                             <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamB[0].name)}</span>
-                            <span className="text-[10px] text-slate-400 font-normal shrink-0">만 {ageB0}세</span>
+                            <PlayerAvatar
+                              avatarUrl={(g.teamB[0] as any).avatarUrl || (clubPlayers.find((cp: any) => cp.id === g.teamB[0].id || cp.name === g.teamB[0].name) as any)?.avatarUrl}
+                              name={g.teamB[0].name}
+                              size="sm"
+                            />
                           </div>
                           <div className="font-bold text-amber-300 flex items-center gap-1.5 whitespace-nowrap shrink-0">
                             {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[1].id) && <span className="shrink-0">🌟</span>}
                             <GradeBadge grade={g.teamB[1].grade} size="sm" />
                             <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamB[1].name)}</span>
-                            <span className="text-[10px] text-slate-400 font-normal shrink-0">만 {ageB1}세</span>
+                            <PlayerAvatar
+                              avatarUrl={(g.teamB[1] as any).avatarUrl || (clubPlayers.find((cp: any) => cp.id === g.teamB[1].id || cp.name === g.teamB[1].name) as any)?.avatarUrl}
+                              name={g.teamB[1].name}
+                              size="sm"
+                            />
                           </div>
                         </div>
                       </div>
@@ -2335,7 +2352,6 @@ export default function KdkCourtOperations({
                       : activeCourtStandings[0].pointDiff}
                   </p>
                   <p className="text-[10px] text-slate-300 font-normal">
-                    만 {activeCourtStandings[0].age}세
                   </p>
                 </div>
 
@@ -2356,7 +2372,6 @@ export default function KdkCourtOperations({
                       : activeCourtStandings[1].pointDiff}
                   </p>
                   <p className="text-[10px] text-slate-300 font-normal">
-                    만 {activeCourtStandings[1].age}세
                   </p>
                 </div>
 
@@ -2377,7 +2392,6 @@ export default function KdkCourtOperations({
                       : activeCourtStandings[2].pointDiff}
                   </p>
                   <p className="text-[10px] text-slate-300 font-normal">
-                    만 {activeCourtStandings[2].age}세
                   </p>
                 </div>
               </div>
@@ -2416,7 +2430,6 @@ export default function KdkCourtOperations({
                           <GradeBadge grade={s.grade} size="sm" />
                           <span className="font-bold truncate">{formatPlayerCleanName(s.name)}</span>
                           <span className="text-[10px] text-slate-400 font-normal whitespace-nowrap">
-                            만 {s.age}세
                           </span>
                         </div>
                         {s.tieBreakApplied && (
@@ -2433,7 +2446,6 @@ export default function KdkCourtOperations({
                       </td>
                       <td className="py-2 text-white font-bold">{s.pointsFor}</td>
                       <td className="py-2 font-black text-amber-400">
-                        만 {s.age}세
                       </td>
                     </tr>
                   ))}
@@ -2519,7 +2531,7 @@ export default function KdkCourtOperations({
                     )
                     .map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} ({p.grade}·만 {resolvePlayerAge(p, 45)}세) {p.isGuest ? '[미가입/임의]' : '[가입회원]'}
+                        {p.name} ({p.grade}) {p.isGuest ? '[미가입/임의]' : '[가입회원]'}
                       </option>
                     ))}
                 </select>

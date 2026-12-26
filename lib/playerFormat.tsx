@@ -259,68 +259,127 @@ export function GradeBadge({ grade, size = 'md' }: { grade?: string; size?: 'xs'
 }
 
 /**
- * '5글자 이내 이름 + 만 나이' 텍스트 헬퍼
- * - 예: '나지환 39세' 또는 '나지환 만 39세'
+ * 클라이언트 측 프로필 사진 정사각형(160x160) 중앙 크롭 및 JPEG 압축 유틸
+ */
+export async function compressAvatarImageFile(file: File, targetSize = 160): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('이미지 파일을 읽을 수 없습니다.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('지원하지 않는 이미지 형식입니다.'));
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = targetSize;
+        canvas.height = targetSize;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('이미지 캔버스를 초기화할 수 없습니다.'));
+          return;
+        }
+        const side = Math.min(img.width, img.height);
+        const sx = Math.floor((img.width - side) / 2);
+        const sy = Math.floor((img.height - side) / 2);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * 컴팩트 프로필 아바타 (업로드된 사진이 있으면 원형 썸네일, 없으면 이니셜 원형 배지)
+ */
+export function PlayerAvatar({
+  avatarUrl,
+  name,
+  size = 'sm',
+  className = '',
+}: {
+  avatarUrl?: string | null;
+  name?: string;
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  className?: string;
+}) {
+  const dim =
+    size === 'xs'
+      ? 'w-4 h-4 text-[9px]'
+      : size === 'sm'
+      ? 'w-5 h-5 text-[10px]'
+      : size === 'md'
+      ? 'w-8 h-8 text-xs'
+      : 'w-14 h-14 text-lg';
+
+  const clean = formatPlayerCleanName(name || '');
+  const initial = clean ? clean.slice(0, 1) : '🎾';
+
+  if (avatarUrl && typeof avatarUrl === 'string' && avatarUrl.trim().length > 10) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={clean || '프로필'}
+        className={`${dim} rounded-full object-cover shrink-0 border border-slate-600/80 bg-slate-800 ${className}`}
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`${dim} rounded-full shrink-0 inline-flex items-center justify-center font-black bg-slate-800 text-amber-300 border border-slate-700 select-none ${className}`}
+    >
+      {initial}
+    </span>
+  );
+}
+
+/**
+ * 5글자 이내 정제된 선수 이름 헬퍼 (만나이 표기 제거)
  */
 export function formatPlayerNameWithAge(
   player: Player | { name: string; age?: number; birthDate?: string } | string,
-  options?: { prefixMan?: boolean }
+  _options?: { prefixMan?: boolean }
 ): string {
   if (!player) return '';
-  if (typeof player === 'string') {
-    // 문자열에서 이름과 나이 추출 시도 (예: '나지환 (은배·만 40세)' 또는 '나지환 39세')
-    const cleanName = formatPlayerCleanName(player);
-    const ageMatch = player.match(/(?:만\s*)?(\d{1,2})\s*세/);
-    if (ageMatch) {
-      const ageNum = ageMatch[1];
-      return options?.prefixMan ? `${cleanName} 만 ${ageNum}세` : `${cleanName} ${ageNum}세`;
-    }
-    return cleanName;
-  }
-  const cleanName = formatPlayerCleanName(player.name);
-  const age = resolvePlayerAge(player, 40);
-  return options?.prefixMan ? `${cleanName} 만 ${age}세` : `${cleanName} ${age}세`;
+  return formatPlayerCleanName(player);
 }
 
 /**
  * 통합 선수 표시 렌더러 컴포넌트
- * [부수 배지 마크] + [5글자 이내 이름 + 나이]
+ * [부수 배지 마크] + [프로필 사진(선택)] + [5글자 이내 이름]
  */
 export function PlayerDisplayTag({
   player,
   grade,
   name,
-  age,
+  avatarUrl,
   showGrade = true,
+  showAvatar = false,
   className = '',
 }: {
-  player?: Player | { name: string; grade?: string; age?: number; birthDate?: string };
+  player?: Player | { name: string; grade?: string; age?: number; birthDate?: string; avatarUrl?: string };
   grade?: string;
   name?: string;
   age?: number;
+  avatarUrl?: string;
   showGrade?: boolean;
+  showAvatar?: boolean;
   className?: string;
 }) {
   const resolvedGrade = grade || (player as any)?.grade || '일반';
   const resolvedName = name || (player ? formatPlayerCleanName(player.name) : '');
-  const resolvedAge =
-    typeof age === 'number'
-      ? age
-      : player
-      ? resolvePlayerAge(player, 40)
-      : undefined;
+  const resolvedAvatar = avatarUrl || (player as any)?.avatarUrl;
 
   return (
     <span className={`inline-flex items-center gap-1 min-w-0 max-w-full ${className}`}>
       {showGrade && <GradeBadge grade={resolvedGrade} size="sm" />}
-      <span className="truncate whitespace-nowrap font-bold">
-        {resolvedName}
-        {typeof resolvedAge === 'number' && (
-          <span className="text-slate-400 font-normal ml-1 text-[11px] whitespace-nowrap">
-            만 {resolvedAge}세
-          </span>
-        )}
-      </span>
+      {(showAvatar || resolvedAvatar) && (
+        <PlayerAvatar avatarUrl={resolvedAvatar} name={resolvedName} size="sm" />
+      )}
+      <span className="truncate whitespace-nowrap font-bold">{resolvedName}</span>
     </span>
   );
 }

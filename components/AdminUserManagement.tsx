@@ -625,7 +625,7 @@ export default function AdminUserManagement({
     setNewPhone('');
     setNewBirthDate('');
     setShowAddForm(false);
-    const ageSuffix = computedAge !== null ? ` · 만 ${computedAge}세` : '';
+    const ageSuffix = '';
     alert(`🎉 [${created.name} (${created.grade}${ageSuffix})] 회원이 Supabase DB에 정회원으로 등록되었습니다.`);
   };
 

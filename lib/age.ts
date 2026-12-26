@@ -86,14 +86,10 @@ export function formatBirthDateDisplay(birthDate?: string | null): string {
 }
 
 export function formatManAgeLabel(
-  birthDate?: string | null,
-  fallbackAge?: number
+  _birthDate?: string | null,
+  _fallbackAge?: number
 ): string {
-  const manAge = calculateKoreanManAge(birthDate);
-  if (manAge !== null) return `만 ${manAge}세`;
-  if (typeof fallbackAge === 'number' && !isNaN(fallbackAge) && fallbackAge > 0) {
-    return `만 ${Math.round(fallbackAge)}세`;
-  }
+  // 화면상 '만 XX세' 표기 숨김 정책 (생년월일·만나이 계산 데이터는 내부 순위/밸런싱용으로 유지)
   return '';
 }
 

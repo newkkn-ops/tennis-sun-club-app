@@ -116,7 +116,7 @@ export default function BirthDateSelector({
         {manAge !== null ? (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-black">
             <span>🎂</span>
-            <span>만 {manAge}세</span>
+            <span>{formatBirthDateDisplay(value)}</span>
           </span>
         ) : (
           <span className="text-[10px] text-slate-500 font-medium">

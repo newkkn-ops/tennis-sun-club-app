@@ -62,6 +62,8 @@ import {
 } from './lib/age';
 import {
   GradeBadge,
+  PlayerAvatar,
+  compressAvatarImageFile,
   formatPlayerCleanName,
   formatPlayerNameWithAge,
 } from './lib/playerFormat';
@@ -892,7 +894,7 @@ export default function TennisApp() {
 
     const subAge = resolvePlayerAge(subPlayer, 40);
     const subGrade = subPlayer.grade === '고령자부' ? '시니어' : subPlayer.grade || '은배';
-    const subFormattedLabel = `${subPlayer.name} (${subGrade}·만 ${subAge}세)`;
+    const subFormattedLabel = `${subPlayer.name} (${subGrade})`;
 
     // 1) 진행중 코트 경기인 경우 라이브 코트 카드(courts)의 해당 슬롯을 대타 선수로 교체
     if (targetType !== 'next') {
@@ -3431,6 +3433,8 @@ export default function TennisApp() {
   const [editMyGrade, setEditMyGrade] = useState<string>('은배');
   const [editMyBirthDate, setEditMyBirthDate] = useState<string>('');
   const [editMyPhone, setEditMyPhone] = useState<string>('');
+  const [editMyAvatarUrl, setEditMyAvatarUrl] = useState<string>('');
+  const [isUploadingMyAvatar, setIsUploadingMyAvatar] = useState<boolean>(false);
   const [editMyPassword, setEditMyPassword] = useState<string>('');
   const [editMyConfirmPassword, setEditMyConfirmPassword] = useState<string>('');
   const [showMyPassword, setShowMyPassword] = useState<boolean>(false);
@@ -3443,9 +3447,29 @@ export default function TennisApp() {
     setEditMyGrade(user.grade || '은배');
     setEditMyBirthDate(user.birthDate || '');
     setEditMyPhone(user.phone || '');
+    setEditMyAvatarUrl((user as any).avatarUrl || '');
     setEditMyPassword('');
     setEditMyConfirmPassword('');
     setShowMyPassword(false);
+  };
+
+  const handleSelectMyAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('이미지 파일만 업로드할 수 있습니다.');
+      return;
+    }
+    setIsUploadingMyAvatar(true);
+    try {
+      const compressedDataUrl = await compressAvatarImageFile(file, 160);
+      setEditMyAvatarUrl(compressedDataUrl);
+    } catch (err: any) {
+      alert(err?.message || '사진 처리 중 오류가 발생했습니다.');
+    } finally {
+      setIsUploadingMyAvatar(false);
+      e.target.value = '';
+    }
   };
 
   useEffect(() => {
@@ -3517,6 +3541,7 @@ export default function TennisApp() {
         birth_date: editMyBirthDate || null,
         age: computedManAge !== null ? computedManAge : currentUser.age ?? null,
         phone: editMyPhone.trim() || '',
+        avatar_url: editMyAvatarUrl || null,
         ...(trimmedPw.length > 0 ? { admin_override_pw_hash: null } : {}),
       }
     );
@@ -3550,7 +3575,8 @@ export default function TennisApp() {
       birthDate: editMyBirthDate || undefined,
       age: computedManAge !== null ? computedManAge : currentUser.age,
       phone: editMyPhone.trim(),
-    };
+      avatarUrl: editMyAvatarUrl || undefined,
+    } as RegisteredPlayer;
 
     setCurrentUser(updatedUser);
     await fetchUsersFromSupabase();
@@ -6398,7 +6424,13 @@ export default function TennisApp() {
                   <div className="flex items-start justify-between gap-2">
                     {/* 좌측: 이름 + 내 정보 수정 + 메타 배지 (min-w-0 flex-1로 겹침·잘림 방지) */}
                     <div className="space-y-1.5 min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <PlayerAvatar
+                          avatarUrl={(currentUser as any).avatarUrl}
+                          name={currentUser.name}
+                          size="md"
+                          className="border-2 border-slate-950/80 shadow-sm"
+                        />
                         <h2 className="text-base sm:text-xl font-black tracking-tight text-slate-950 flex items-center gap-1 truncate leading-tight">
                           <span>{isAdmin ? '👑' : '☀️'}</span> {currentUser.name} {isAdmin ? '관리자님' : '회원님'}
                         </h2>
@@ -6420,7 +6452,7 @@ export default function TennisApp() {
                         </button>
                       </div>
 
-                      {/* 배지 1~2줄 콤팩트 묶음: 부수, 권한/성별, 만 나이, 생년월일 */}
+                      {/* 배지 1~2줄 콤팩트 묶음: 부수, 권한/성별 */}
                       <div className="flex flex-wrap items-center gap-1">
                         <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-slate-950 text-amber-300 shadow-xs whitespace-nowrap shrink-0">
                           {currentUser.grade}
@@ -6428,20 +6460,6 @@ export default function TennisApp() {
                         <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white/40 text-slate-950 whitespace-nowrap shrink-0">
                           {isAdmin ? '관리자' : '정회원'} ({currentUser.gender === 'F' ? '여' : '남'})
                         </span>
-                        {formatManAgeLabel(currentUser.birthDate, currentUser.age) ? (
-                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-slate-950/85 text-emerald-300 shadow-xs whitespace-nowrap shrink-0">
-                            🎂 {formatManAgeLabel(currentUser.birthDate, currentUser.age)}
-                          </span>
-                        ) : (
-                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-950/50 text-amber-200 whitespace-nowrap shrink-0">
-                            생일 미입력
-                          </span>
-                        )}
-                        {currentUser.birthDate && (
-                          <span className="text-[10px] font-extrabold text-slate-950/80 whitespace-nowrap shrink-0">
-                            ({formatBirthDateDisplay(currentUser.birthDate)})
-                          </span>
-                        )}
                       </div>
                     </div>
 
@@ -6516,6 +6534,42 @@ export default function TennisApp() {
                     </div>
 
                     <form onSubmit={handleSaveMyProfile} className="space-y-3 text-xs">
+                      {/* 프로필 사진 업로드 / 변경 / 기본 이미지 복원 */}
+                      <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <PlayerAvatar
+                            avatarUrl={editMyAvatarUrl}
+                            name={editMyName || currentUser.name}
+                            size="lg"
+                            className="border-2 border-amber-400/60"
+                          />
+                          <div className="space-y-1 min-w-0">
+                            <span className="block text-xs font-black text-amber-300">프로필 사진</span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <label className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] cursor-pointer transition whitespace-nowrap">
+                                {isUploadingMyAvatar ? '처리중...' : editMyAvatarUrl ? '📷 사진 변경' : '📷 사진 업로드'}
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={handleSelectMyAvatarFile}
+                                  disabled={isUploadingMyAvatar}
+                                  className="hidden"
+                                />
+                              </label>
+                              {editMyAvatarUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditMyAvatarUrl('')}
+                                  className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold text-[11px] cursor-pointer transition whitespace-nowrap"
+                                >
+                                  기본 이미지로 복원
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
                       <div className="bg-slate-950/90 border border-amber-500/35 rounded-xl p-3 space-y-2.5">
                         <span className="text-[11px] font-black text-amber-300 flex items-center gap-1">
                           <span>🔐</span> 아이디 · 비밀번호 확인 및 변경
@@ -8870,7 +8924,7 @@ export default function TennisApp() {
                   <option value="">-- 대타 선수 선택 --</option>
                   {availableSubs.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({p.grade === '고령자부' ? '시니어' : p.grade}·만 {resolvePlayerAge(p, 40)}세)
+                      {p.name} ({p.grade === '고령자부' ? '시니어' : p.grade})
                     </option>
                   ))}
                 </select>
