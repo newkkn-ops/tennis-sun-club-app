@@ -5499,73 +5499,73 @@ export default function TennisApp() {
                                       onClick={() => {
                                         if (isAdmin && !isCourtLocked) openCourtPlayerEditModal(court);
                                       }}
-                                      className={`w-full min-w-0 flex-1 min-h-[32px] bg-slate-900/85 px-2 py-1.5 rounded-lg border border-amber-500/30 flex items-center justify-evenly gap-1.5 sm:gap-2 overflow-hidden transition ${
-                                        isAdmin && !isCourtLocked ? 'cursor-pointer hover:border-amber-400/70' : ''
-                                      }`}
-                                    >
-                                      {hasAssignedPlayers && validTeamA.length > 0 ? (
-                                        validTeamA.map((m, idx) => {
-                                          const clean = formatPlayerNameWithAge(m) || m;
-                                          const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
-                                          const grade = gradeMatch ? gradeMatch[1] : undefined;
-                                          const rawName = m.split('(')[0].trim();
-                                          const matchedMember = safeRegisteredPlayers.find(
-                                            (rp) =>
-                                              rp.name === rawName ||
-                                              rp.name === clean ||
-                                              formatPlayerNameWithAge(rp.name) === clean
-                                          );
-                                          const avatarUrl =
-                                            (matchedMember as any)?.avatarUrl ||
-                                            (matchedMember as any)?.photoUrl;
-                                          return (
-                                            <div key={idx} className="inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap shrink-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-tight">
-                                              <GradeBadge grade={grade} size="xs" />
-                                              <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
-                                              <span className="whitespace-nowrap">{clean}</span>
-                                            </div>
-                                          );
-                                        })
-                                      ) : (
-                                        <span className="text-[11px] text-slate-500 font-medium whitespace-nowrap">
-                                          미배정 (대기)
-                                        </span>
-                                      )}
-                                    </div>
+                                        className={`w-full min-w-0 flex-1 min-h-[34px] bg-slate-900/85 px-2.5 py-1.5 rounded-lg border border-amber-500/30 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 transition ${
+                                          isAdmin && !isCourtLocked ? 'cursor-pointer hover:border-amber-400/70' : ''
+                                        }`}
+                                      >
+                                        {hasAssignedPlayers && validTeamA.length > 0 ? (
+                                          validTeamA.map((m, idx) => {
+                                            const clean = formatPlayerNameWithAge(m) || m;
+                                            const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
+                                            const grade = gradeMatch ? gradeMatch[1] : undefined;
+                                            const rawName = m.split('(')[0].trim();
+                                            const matchedMember = safeRegisteredPlayers.find(
+                                              (rp) =>
+                                                rp.name === rawName ||
+                                                rp.name === clean ||
+                                                formatPlayerNameWithAge(rp.name) === clean
+                                            );
+                                            const avatarUrl =
+                                              (matchedMember as any)?.avatarUrl ||
+                                              (matchedMember as any)?.photoUrl;
+                                            return (
+                                              <div key={idx} className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-tight">
+                                                <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
+                                                <span className="whitespace-nowrap">{clean}</span>
+                                                <GradeBadge grade={grade} size="xs" />
+                                              </div>
+                                            );
+                                          })
+                                        ) : (
+                                          <span className="text-[11px] text-slate-500 font-medium whitespace-nowrap">
+                                            미배정 (대기)
+                                          </span>
+                                        )}
+                                      </div>
 
-                                    {/* 우측 팀 B */}
-                                    <div
-                                      onClick={() => {
-                                        if (isAdmin && !isCourtLocked) openCourtPlayerEditModal(court);
-                                      }}
-                                      className={`w-full min-w-0 flex-1 min-h-[32px] bg-slate-900/85 px-2 py-1.5 rounded-lg border border-emerald-500/30 flex items-center justify-evenly gap-1.5 sm:gap-2 overflow-hidden transition ${
-                                        isAdmin && !isCourtLocked ? 'cursor-pointer hover:border-emerald-400/70' : ''
-                                      }`}
-                                    >
-                                      {hasAssignedPlayers && validTeamB.length > 0 ? (
-                                        validTeamB.map((m, idx) => {
-                                          const clean = formatPlayerNameWithAge(m) || m;
-                                          const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
-                                          const grade = gradeMatch ? gradeMatch[1] : undefined;
-                                          const rawName = m.split('(')[0].trim();
-                                          const matchedMember = safeRegisteredPlayers.find(
-                                            (rp) =>
-                                              rp.name === rawName ||
-                                              rp.name === clean ||
-                                              formatPlayerNameWithAge(rp.name) === clean
-                                          );
-                                          const avatarUrl =
-                                            (matchedMember as any)?.avatarUrl ||
-                                            (matchedMember as any)?.photoUrl;
-                                          return (
-                                            <div key={idx} className="inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap shrink-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-tight">
-                                              <GradeBadge grade={grade} size="xs" />
-                                              <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
-                                              <span className="whitespace-nowrap">{clean}</span>
-                                            </div>
-                                          );
-                                        })
-                                      ) : (
+                                      {/* 우측 팀 B */}
+                                      <div
+                                        onClick={() => {
+                                          if (isAdmin && !isCourtLocked) openCourtPlayerEditModal(court);
+                                        }}
+                                        className={`w-full min-w-0 flex-1 min-h-[34px] bg-slate-900/85 px-2.5 py-1.5 rounded-lg border border-emerald-500/30 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 transition ${
+                                          isAdmin && !isCourtLocked ? 'cursor-pointer hover:border-emerald-400/70' : ''
+                                        }`}
+                                      >
+                                        {hasAssignedPlayers && validTeamB.length > 0 ? (
+                                          validTeamB.map((m, idx) => {
+                                            const clean = formatPlayerNameWithAge(m) || m;
+                                            const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
+                                            const grade = gradeMatch ? gradeMatch[1] : undefined;
+                                            const rawName = m.split('(')[0].trim();
+                                            const matchedMember = safeRegisteredPlayers.find(
+                                              (rp) =>
+                                                rp.name === rawName ||
+                                                rp.name === clean ||
+                                                formatPlayerNameWithAge(rp.name) === clean
+                                            );
+                                            const avatarUrl =
+                                              (matchedMember as any)?.avatarUrl ||
+                                              (matchedMember as any)?.photoUrl;
+                                            return (
+                                              <div key={idx} className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-tight">
+                                                <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
+                                                <span className="whitespace-nowrap">{clean}</span>
+                                                <GradeBadge grade={grade} size="xs" />
+                                              </div>
+                                            );
+                                          })
+                                        ) : (
                                         <span className="text-[11px] text-slate-500 font-medium whitespace-nowrap">
                                           미배정 (대기)
                                         </span>
@@ -5606,30 +5606,52 @@ export default function TennisApp() {
                                     </span>
                                   </div>
                                   {nextMatch ? (
-                                    <div className="bg-slate-900/90 border border-slate-800 rounded-lg p-2 space-y-1">
-                                      <div className="text-slate-200 font-bold text-xs flex items-center justify-between gap-2">
-                                        <div className="text-emerald-300 truncate flex items-center gap-1 min-w-0">
+                                    <div className="bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-2 space-y-1">
+                                      <div className="text-slate-200 font-bold text-xs flex flex-wrap items-center justify-between gap-2">
+                                        <div className="text-emerald-300 flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0">
                                           {nextMatch.teamA.map((pStr: string, pIdx: number) => {
                                             const clean = formatPlayerNameWithAge(pStr);
                                             const gMatch = pStr.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
+                                            const rawName = pStr.split('(')[0].trim();
+                                            const matchedMember = safeRegisteredPlayers.find(
+                                              (rp) =>
+                                                rp.name === rawName ||
+                                                rp.name === clean ||
+                                                formatPlayerNameWithAge(rp.name) === clean
+                                            );
+                                            const avatarUrl =
+                                              (matchedMember as any)?.avatarUrl ||
+                                              (matchedMember as any)?.photoUrl;
                                             return (
-                                              <span key={pIdx} className="inline-flex items-center gap-1 shrink-0">
-                                                <GradeBadge grade={gMatch ? gMatch[1] : undefined} size="sm" />
-                                                <span className="truncate">{clean}</span>
+                                              <span key={pIdx} className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+                                                <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
+                                                <span>{clean}</span>
+                                                <GradeBadge grade={gMatch ? gMatch[1] : undefined} size="xs" />
                                                 {pIdx < nextMatch.teamA.length - 1 && <span className="text-slate-500 mx-0.5">/</span>}
                                               </span>
                                             );
                                           })}
                                         </div>
                                         <span className="text-slate-600 font-black text-[10px] shrink-0">VS</span>
-                                        <div className="text-amber-300 text-right truncate flex items-center justify-end gap-1 min-w-0">
+                                        <div className="text-amber-300 flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 min-w-0">
                                           {nextMatch.teamB.map((pStr: string, pIdx: number) => {
                                             const clean = formatPlayerNameWithAge(pStr);
                                             const gMatch = pStr.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
+                                            const rawName = pStr.split('(')[0].trim();
+                                            const matchedMember = safeRegisteredPlayers.find(
+                                              (rp) =>
+                                                rp.name === rawName ||
+                                                rp.name === clean ||
+                                                formatPlayerNameWithAge(rp.name) === clean
+                                            );
+                                            const avatarUrl =
+                                              (matchedMember as any)?.avatarUrl ||
+                                              (matchedMember as any)?.photoUrl;
                                             return (
-                                              <span key={pIdx} className="inline-flex items-center gap-1 shrink-0">
-                                                <GradeBadge grade={gMatch ? gMatch[1] : undefined} size="sm" />
-                                                <span className="truncate">{clean}</span>
+                                              <span key={pIdx} className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+                                                <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
+                                                <span>{clean}</span>
+                                                <GradeBadge grade={gMatch ? gMatch[1] : undefined} size="xs" />
                                                 {pIdx < nextMatch.teamB.length - 1 && <span className="text-slate-500 mx-0.5">/</span>}
                                               </span>
                                             );
