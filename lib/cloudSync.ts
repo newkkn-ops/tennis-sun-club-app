@@ -132,13 +132,21 @@ export function collectLocalSnapshot(overrides?: Partial<ClubCloudSnapshot>): Cl
 
 /**
  * 클라우드에서 받은 스냅샷을 로컬 캐시(localStorage)에 반영하고 앱 전역 이벤트 발행
+ * - force = true(로그인 직후, 탭 전환, 수동 재조회) 시 로컬 버전과 다르거나 로컬이 비어 있으면 즉시 갱신
  */
-export function applyCloudSnapshotToLocal(snapshot: ClubCloudSnapshot): boolean {
+export function applyCloudSnapshotToLocal(snapshot: ClubCloudSnapshot, force = false): boolean {
   if (typeof window === 'undefined' || !snapshot || typeof snapshot !== 'object') return false;
 
   const localVer = getLocalCloudVersion();
   const remoteVer = Number(snapshot.version) || 0;
-  if (remoteVer > 0 && remoteVer <= localVer) {
+  const localTours = safeParseJson<any[]>(localStorage.getItem(KEY_TOURNAMENTS), []);
+  const remoteHasTours = Array.isArray(snapshot.tournaments) && snapshot.tournaments.length > 0;
+  const localIsEmpty = localTours.length === 0 && remoteHasTours;
+
+  if (!force && !localIsEmpty && remoteVer > 0 && remoteVer <= localVer) {
+    return false;
+  }
+  if (force && !localIsEmpty && remoteVer > 0 && remoteVer === localVer) {
     return false;
   }
 
@@ -229,8 +237,24 @@ function mergeSnapshots(remote: ClubCloudSnapshot | null, local: ClubCloudSnapsh
   };
 }
 
-async function findAdminRowForFallback(): Promise<{ id: string; push_subscription: any } | null> {
+async function findAdminRowForFallback(preferCurrentAuthUser = false): Promise<{ id: string; push_subscription: any } | null> {
   try {
+    if (preferCurrentAuthUser) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const authUid = sessionData?.session?.user?.id;
+      if (authUid) {
+        const { data: selfRow } = await supabase
+          .from('users')
+          .select('id, role, push_subscription')
+          .eq('id', authUid)
+          .maybeSingle();
+        if (selfRow?.id && selfRow.role === 'admin') {
+          cachedAdminRowId = selfRow.id;
+          return selfRow;
+        }
+      }
+    }
+
     if (cachedAdminRowId) {
       const { data } = await supabase
         .from('users')
@@ -245,11 +269,23 @@ async function findAdminRowForFallback(): Promise<{ id: string; push_subscriptio
       .select('id, push_subscription, created_at')
       .eq('role', 'admin')
       .order('created_at', { ascending: true })
-      .limit(1);
+      .limit(10);
 
-    if (Array.isArray(rows) && rows.length > 0 && rows[0]?.id) {
-      cachedAdminRowId = rows[0].id;
-      return rows[0];
+    if (Array.isArray(rows) && rows.length > 0) {
+      // 가장 최신 __club_sync_state를 가진 관리자 행 우선 선택
+      let best = rows[0];
+      let bestVer = Number(best?.push_subscription?.__club_sync_state?.version) || 0;
+      for (const r of rows) {
+        const v = Number(r?.push_subscription?.__club_sync_state?.version) || 0;
+        if (v > bestVer) {
+          best = r;
+          bestVer = v;
+        }
+      }
+      if (best?.id) {
+        cachedAdminRowId = best.id;
+        return best;
+      }
     }
   } catch {}
   return null;
@@ -257,6 +293,8 @@ async function findAdminRowForFallback(): Promise<{ id: string; push_subscriptio
 
 /**
  * Supabase 클라우드에서 최신 통합 스냅샷 조회
+ * - 1차: 전용 app_sync_state 테이블
+ * - 2차(자동 폴백): 모든 관리자 행 중 가장 최신 version의 __club_sync_state 선택
  */
 export async function fetchCloudSnapshot(): Promise<ClubCloudSnapshot | null> {
   if (!isSupabaseConfigured) return null;
@@ -285,12 +323,26 @@ export async function fetchCloudSnapshot(): Promise<ClubCloudSnapshot | null> {
     }
   }
 
-  // 2차(자동 폴백): 기존 public.users 관리자 행의 push_subscription.__club_sync_state 조회
+  // 2차(자동 폴백): 모든 관리자 행 중 가장 최신 version의 push_subscription.__club_sync_state 조회
   try {
-    const adminRow = await findAdminRowForFallback();
-    const snap = adminRow?.push_subscription?.__club_sync_state;
-    if (snap && typeof snap === 'object' && snap.version) {
-      return snap as ClubCloudSnapshot;
+    const { data: adminRows } = await supabase
+      .from('users')
+      .select('id, push_subscription')
+      .eq('role', 'admin')
+      .limit(10);
+
+    if (Array.isArray(adminRows) && adminRows.length > 0) {
+      let latestSnap: ClubCloudSnapshot | null = null;
+      let latestVer = 0;
+      for (const row of adminRows) {
+        const snap = row?.push_subscription?.__club_sync_state;
+        const v = Number(snap?.version) || 0;
+        if (snap && typeof snap === 'object' && v > latestVer) {
+          latestSnap = snap as ClubCloudSnapshot;
+          latestVer = v;
+        }
+      }
+      if (latestSnap) return latestSnap;
     }
   } catch (err) {
     console.warn('fetchCloudSnapshot fallback error:', err);
@@ -336,8 +388,8 @@ export async function pushCloudSnapshotNow(
       useUsersFallback = true;
     }
 
-    // 2차(자동 폴백): public.users 관리자 행의 push_subscription.__club_sync_state에 병합 저장
-    const adminRow = await findAdminRowForFallback();
+    // 2차(자동 폴백): 현재 로그인한 관리자 본인 행(RLS 확실히 통과) 우선으로 push_subscription.__club_sync_state에 병합 저장
+    const adminRow = await findAdminRowForFallback(true);
     if (!adminRow?.id) return false;
 
     const prevMeta =
@@ -448,12 +500,12 @@ export function subscribeCloudSync(onSynced?: (snap: ClubCloudSnapshot) => void)
   document.addEventListener('visibilitychange', handleVisibility);
   window.addEventListener('focus', handleFocus);
 
-  // Realtime 연결이 일시 끊긴 모바일 네트워크 대비 10초 주기 경량 체크
+  // Realtime 연결이 일시 끊긴 모바일 네트워크 대비 5초 주기 경량 체크
   const pollTimer = setInterval(() => {
     if (document.visibilityState === 'visible') {
       pullAndApply();
     }
-  }, 10000);
+  }, 5000);
 
   return () => {
     disposed = true;
@@ -462,4 +514,26 @@ export function subscribeCloudSync(onSynced?: (snap: ClubCloudSnapshot) => void)
     window.removeEventListener('focus', handleFocus);
     supabase.removeChannel(channel);
   };
+}
+
+/**
+ * 로그인 직후 / 탭 전환 / 수동 재조회 시 클라우드 최신 스냅샷을 즉시 강제 풀링
+ */
+export async function forcePullCloudSnapshot(
+  onSynced?: (snap: ClubCloudSnapshot) => void
+): Promise<ClubCloudSnapshot | null> {
+  if (!isSupabaseConfigured || typeof window === 'undefined') return null;
+  try {
+    const remote = await fetchCloudSnapshot();
+    if (remote) {
+      const applied = applyCloudSnapshotToLocal(remote, true);
+      if (applied && onSynced) {
+        onSynced(remote);
+      }
+      return remote;
+    }
+  } catch (err) {
+    console.warn('forcePullCloudSnapshot error:', err);
+  }
+  return null;
 }

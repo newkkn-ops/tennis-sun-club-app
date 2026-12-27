@@ -18,6 +18,7 @@ import {
   subscribeCloudSync,
   scheduleCloudPush,
   pushCloudSnapshotNow,
+  forcePullCloudSnapshot,
   ClubCloudSnapshot,
 } from './lib/cloudSync';
 import {
@@ -723,31 +724,33 @@ export default function TennisApp() {
     }
   };
 
+  const applyRemoteSnapshotToAppState = useCallback((snap: ClubCloudSnapshot) => {
+    isRemoteSyncingRef.current = true;
+    try {
+      if (Array.isArray(snap.tournaments)) {
+        setTournamentHistory(snap.tournaments);
+        const activeInCloud = snap.tournaments.find((t: any) => t.status === 'in_progress');
+        setCurrentTournament(activeInCloud || EMPTY_TOURNAMENT);
+      }
+      if (snap.pastTourStats && typeof snap.pastTourStats === 'object') {
+        setPastTourStats({ ...DEFAULT_PAST_TOURNAMENT_STATS, ...snap.pastTourStats });
+      }
+      if (snap.groupCourtMapping && typeof snap.groupCourtMapping === 'object') {
+        setGroupCourtMapping(snap.groupCourtMapping);
+      }
+      if (Array.isArray(snap.liveCourts) && snap.liveCourts.length > 0) {
+        setCourts(snap.liveCourts);
+      }
+    } finally {
+      setTimeout(() => {
+        isRemoteSyncingRef.current = false;
+      }, 120);
+    }
+  }, []);
+
   // PC ↔ 모바일(PWA/브라우저) 실시간 양방향 클라우드 동기화 구독
   useEffect(() => {
-    const unsubscribe = subscribeCloudSync((snap: ClubCloudSnapshot) => {
-      isRemoteSyncingRef.current = true;
-      try {
-        if (Array.isArray(snap.tournaments)) {
-          setTournamentHistory(snap.tournaments);
-          const activeInCloud = snap.tournaments.find((t: any) => t.status === 'in_progress');
-          setCurrentTournament(activeInCloud || EMPTY_TOURNAMENT);
-        }
-        if (snap.pastTourStats && typeof snap.pastTourStats === 'object') {
-          setPastTourStats({ ...DEFAULT_PAST_TOURNAMENT_STATS, ...snap.pastTourStats });
-        }
-        if (snap.groupCourtMapping && typeof snap.groupCourtMapping === 'object') {
-          setGroupCourtMapping(snap.groupCourtMapping);
-        }
-        if (Array.isArray(snap.liveCourts) && snap.liveCourts.length > 0) {
-          setCourts(snap.liveCourts);
-        }
-      } finally {
-        setTimeout(() => {
-          isRemoteSyncingRef.current = false;
-        }, 120);
-      }
-    });
+    const unsubscribe = subscribeCloudSync(applyRemoteSnapshotToAppState);
 
     // 하위 컴포넌트(KDK 대진표, 토너먼트 브래킷/코트 배정 등) 로컬 수정 시 관리자 자동 클라우드 푸시
     const handleLocalModuleSync = () => {
@@ -763,7 +766,13 @@ export default function TennisApp() {
       window.removeEventListener('sun-tennis-kdk-sync', handleLocalModuleSync);
       window.removeEventListener('sun-tennis-tournament-bracket-sync', handleLocalModuleSync);
     };
-  }, []);
+  }, [applyRemoteSnapshotToAppState]);
+
+  // 로그인 직후 및 탭 전환 시 공유 DB에서 최신 대회·코트·KDK 스냅샷 즉시 재조회 (기기 간 캐시 역전 방지)
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    void forcePullCloudSnapshot(applyRemoteSnapshotToAppState);
+  }, [currentUser?.id, activeTab, applyRemoteSnapshotToAppState]);
 
   // 새 대회 개설 모달 상태 (가입회원/미가입회원 선택 + 임의선수 등록 + 실력균형 자동/수동 배정)
   const [showNewTourModal, setShowNewTourModal] = useState<boolean>(false);
@@ -5499,9 +5508,20 @@ export default function TennisApp() {
                                           const clean = formatPlayerNameWithAge(m) || m;
                                           const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
                                           const grade = gradeMatch ? gradeMatch[1] : undefined;
+                                          const rawName = m.split('(')[0].trim();
+                                          const matchedMember = safeRegisteredPlayers.find(
+                                            (rp) =>
+                                              rp.name === rawName ||
+                                              rp.name === clean ||
+                                              formatPlayerNameWithAge(rp.name) === clean
+                                          );
+                                          const avatarUrl =
+                                            (matchedMember as any)?.avatarUrl ||
+                                            (matchedMember as any)?.photoUrl;
                                           return (
                                             <div key={idx} className="inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap shrink-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-tight">
                                               <GradeBadge grade={grade} size="xs" />
+                                              <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
                                               <span className="whitespace-nowrap">{clean}</span>
                                             </div>
                                           );
@@ -5527,9 +5547,20 @@ export default function TennisApp() {
                                           const clean = formatPlayerNameWithAge(m) || m;
                                           const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
                                           const grade = gradeMatch ? gradeMatch[1] : undefined;
+                                          const rawName = m.split('(')[0].trim();
+                                          const matchedMember = safeRegisteredPlayers.find(
+                                            (rp) =>
+                                              rp.name === rawName ||
+                                              rp.name === clean ||
+                                              formatPlayerNameWithAge(rp.name) === clean
+                                          );
+                                          const avatarUrl =
+                                            (matchedMember as any)?.avatarUrl ||
+                                            (matchedMember as any)?.photoUrl;
                                           return (
                                             <div key={idx} className="inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap shrink-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-tight">
                                               <GradeBadge grade={grade} size="xs" />
+                                              <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
                                               <span className="whitespace-nowrap">{clean}</span>
                                             </div>
                                           );
