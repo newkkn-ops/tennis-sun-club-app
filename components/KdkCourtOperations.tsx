@@ -2219,64 +2219,64 @@ export default function KdkCourtOperations({
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 text-xs min-w-0">
-                      {/* 좌측 팀: 세로 스택 정렬 */}
-                      <div className="flex-1 min-w-0 flex flex-col gap-1.5" title={`${g.teamA[0].name} (${g.teamA[0].grade}), ${g.teamA[1].name} (${g.teamA[1].grade})`}>
-                        <div className="font-bold text-emerald-300 flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                    <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs min-w-0">
+                      {/* 좌측 팀: 가로 1줄 압축 */}
+                      <div className="flex-1 min-w-0 flex flex-nowrap items-center gap-1 overflow-hidden" title={`${g.teamA[0].name} (${g.teamA[0].grade}), ${g.teamA[1].name} (${g.teamA[1].grade})`}>
+                        <div className="font-bold text-emerald-300 inline-flex items-center gap-0.5 min-w-0">
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[0].id) && <span className="shrink-0">🌟</span>}
                           <PlayerAvatar
                             avatarUrl={resolvePlayerAvatarUrl(g.teamA[0])}
                             name={g.teamA[0].name}
-                            size="sm"
+                            size="xs"
                           />
-                          <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamA[0].name)}</span>
-                          <GradeBadge grade={g.teamA[0].grade} size="sm" />
+                          <span className="truncate">{formatPlayerCleanName(g.teamA[0].name)}</span>
+                          <GradeBadge grade={g.teamA[0].grade} size="xs" />
                         </div>
-                        <div className="font-bold text-emerald-300 flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                        <span className="text-slate-600 text-[10px] shrink-0">/</span>
+                        <div className="font-bold text-emerald-300 inline-flex items-center gap-0.5 min-w-0">
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[1].id) && <span className="shrink-0">🌟</span>}
                           <PlayerAvatar
                             avatarUrl={resolvePlayerAvatarUrl(g.teamA[1])}
                             name={g.teamA[1].name}
-                            size="sm"
+                            size="xs"
                           />
-                          <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamA[1].name)}</span>
-                          <GradeBadge grade={g.teamA[1].grade} size="sm" />
+                          <span className="truncate">{formatPlayerCleanName(g.teamA[1].name)}</span>
+                          <GradeBadge grade={g.teamA[1].grade} size="xs" />
                         </div>
                       </div>
 
-                      <div className="shrink-0 flex items-center gap-1.5 mx-1 bg-slate-900 px-3 py-1 rounded-xl border border-slate-800">
-                        <span className="text-sm sm:text-base font-black text-white w-4 sm:w-5 text-center shrink-0 font-mono">
+                      <div className="shrink-0 flex items-center gap-1 bg-slate-900 px-2 py-0.5 rounded-lg border border-slate-800">
+                        <span className="text-xs sm:text-sm font-black text-white w-3.5 text-center shrink-0 font-mono">
                           {g.scoreA}
                         </span>
                         <span className="text-[10px] font-black text-slate-500 shrink-0">:</span>
-                        <span className="text-sm sm:text-base font-black text-white w-4 sm:w-5 text-center shrink-0 font-mono">
+                        <span className="text-xs sm:text-sm font-black text-white w-3.5 text-center shrink-0 font-mono">
                           {g.scoreB}
                         </span>
                       </div>
 
-                      {/* 우측 팀: 좌측 팀과 동일한 순서·높이의 세로 스택 정렬 */}
-                      <div className="flex-1 min-w-0 flex justify-end" title={`${g.teamB[0].name} (${g.teamB[0].grade}), ${g.teamB[1].name} (${g.teamB[1].grade})`}>
-                        <div className="flex flex-col gap-1.5 min-w-0">
-                          <div className="font-bold text-amber-300 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-                            {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[0].id) && <span className="shrink-0">🌟</span>}
-                            <PlayerAvatar
-                              avatarUrl={resolvePlayerAvatarUrl(g.teamB[0])}
-                              name={g.teamB[0].name}
-                              size="sm"
-                            />
-                            <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamB[0].name)}</span>
-                            <GradeBadge grade={g.teamB[0].grade} size="sm" />
-                          </div>
-                          <div className="font-bold text-amber-300 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-                            {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[1].id) && <span className="shrink-0">🌟</span>}
-                            <PlayerAvatar
-                              avatarUrl={resolvePlayerAvatarUrl(g.teamB[1])}
-                              name={g.teamB[1].name}
-                              size="sm"
-                            />
-                            <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamB[1].name)}</span>
-                            <GradeBadge grade={g.teamB[1].grade} size="sm" />
-                          </div>
+                      {/* 우측 팀: 가로 1줄 압축 */}
+                      <div className="flex-1 min-w-0 flex flex-nowrap items-center justify-end gap-1 overflow-hidden" title={`${g.teamB[0].name} (${g.teamB[0].grade}), ${g.teamB[1].name} (${g.teamB[1].grade})`}>
+                        <div className="font-bold text-amber-300 inline-flex items-center gap-0.5 min-w-0">
+                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[0].id) && <span className="shrink-0">🌟</span>}
+                          <PlayerAvatar
+                            avatarUrl={resolvePlayerAvatarUrl(g.teamB[0])}
+                            name={g.teamB[0].name}
+                            size="xs"
+                          />
+                          <span className="truncate">{formatPlayerCleanName(g.teamB[0].name)}</span>
+                          <GradeBadge grade={g.teamB[0].grade} size="xs" />
+                        </div>
+                        <span className="text-slate-600 text-[10px] shrink-0">/</span>
+                        <div className="font-bold text-amber-300 inline-flex items-center gap-0.5 min-w-0">
+                          {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[1].id) && <span className="shrink-0">🌟</span>}
+                          <PlayerAvatar
+                            avatarUrl={resolvePlayerAvatarUrl(g.teamB[1])}
+                            name={g.teamB[1].name}
+                            size="xs"
+                          />
+                          <span className="truncate">{formatPlayerCleanName(g.teamB[1].name)}</span>
+                          <GradeBadge grade={g.teamB[1].grade} size="xs" />
                         </div>
                       </div>
                     </div>

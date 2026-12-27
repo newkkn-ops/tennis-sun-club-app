@@ -22,6 +22,14 @@ import {
   ClubCloudSnapshot,
 } from './lib/cloudSync';
 import {
+  TournamentAnnouncement,
+  readLocalAnnouncements,
+  readDismissedAnnouncementIds,
+  dismissAnnouncementTemporarily,
+  respondToAnnouncement,
+  ANNOUNCEMENTS_SYNC_EVENT,
+} from './lib/tournamentAnnouncements';
+import {
   clampTennisScoreAdjust,
   isValidTennisCompletedScore,
   isTiebreakDeuce,
@@ -338,6 +346,36 @@ export default function TennisApp() {
   const [activeTab, setActiveTab] = useState<'courts' | 'kdk' | 'tournament' | 'mypage' | 'admin'>('courts');
   const [role, setRole] = useState<'member' | 'admin'>('member');
   const isAdmin = role === 'admin';
+  const [announcements, setAnnouncements] = useState<TournamentAnnouncement[]>(() =>
+    readLocalAnnouncements()
+  );
+  const [dismissedAnnouncementIds, setDismissedAnnouncementIds] = useState<string[]>(() =>
+    readDismissedAnnouncementIds()
+  );
+
+  useEffect(() => {
+    const syncAnn = () => setAnnouncements(readLocalAnnouncements());
+    window.addEventListener(ANNOUNCEMENTS_SYNC_EVENT, syncAnn);
+    window.addEventListener('storage', syncAnn);
+    window.addEventListener('focus', syncAnn);
+    return () => {
+      window.removeEventListener(ANNOUNCEMENTS_SYNC_EVENT, syncAnn);
+      window.removeEventListener('storage', syncAnn);
+      window.removeEventListener('focus', syncAnn);
+    };
+  }, []);
+
+  const pendingPopupAnnouncement = useMemo(() => {
+    if (!currentUser?.id) return null;
+    return (
+      announcements.find(
+        (a) =>
+          a.status === 'recruiting' &&
+          !a.attendances?.[currentUser.id] &&
+          !dismissedAnnouncementIds.includes(a.id)
+      ) || null
+    );
+  }, [announcements, currentUser?.id, dismissedAnnouncementIds]);
 
   // ----------------------------------------------------
   // 1. 등록된 공식 선수(가입회원 + 승인대기 + 미가입회원/임의선수) 명부 풀 (Supabase public.users 실시간 연동)
@@ -5493,13 +5531,13 @@ export default function TennisApp() {
                                   court.status === 'playing' && (validTeamA.length > 0 || validTeamB.length > 0);
 
                                 return (
-                                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2 w-full min-w-0">
-                                    {/* 좌측 팀 A */}
+                                  <div className="grid grid-cols-2 gap-1.5 w-full min-w-0">
+                                    {/* 좌측 팀 A (가로 1줄 압축) */}
                                     <div
                                       onClick={() => {
                                         if (isAdmin && !isCourtLocked) openCourtPlayerEditModal(court);
                                       }}
-                                      className={`w-full min-w-0 flex-1 min-h-[32px] bg-slate-900/85 px-2 py-1.5 rounded-lg border border-amber-500/30 flex items-center justify-evenly gap-1.5 sm:gap-2 overflow-hidden transition ${
+                                      className={`w-full min-w-0 flex-1 min-h-[30px] bg-slate-900/85 px-1.5 py-1 rounded-lg border border-amber-500/30 flex flex-nowrap items-center justify-center gap-1 overflow-hidden transition ${
                                         isAdmin && !isCourtLocked ? 'cursor-pointer hover:border-amber-400/70' : ''
                                       }`}
                                     >
@@ -5519,11 +5557,16 @@ export default function TennisApp() {
                                             (matchedMember as any)?.avatarUrl ||
                                             (matchedMember as any)?.photoUrl;
                                           return (
-                                            <div key={idx} className="inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap shrink-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-tight">
-                                              <GradeBadge grade={grade} size="xs" />
-                                              <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
-                                              <span className="whitespace-nowrap">{clean}</span>
-                                            </div>
+                                            <React.Fragment key={idx}>
+                                              <div className="inline-flex items-center gap-0.5 min-w-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-none">
+                                                <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
+                                                <span className="truncate">{clean}</span>
+                                                <GradeBadge grade={grade} size="xs" />
+                                              </div>
+                                              {idx < validTeamA.length - 1 && (
+                                                <span className="text-slate-600 text-[10px] shrink-0">/</span>
+                                              )}
+                                            </React.Fragment>
                                           );
                                         })
                                       ) : (
@@ -5533,12 +5576,12 @@ export default function TennisApp() {
                                       )}
                                     </div>
 
-                                    {/* 우측 팀 B */}
+                                    {/* 우측 팀 B (가로 1줄 압축) */}
                                     <div
                                       onClick={() => {
                                         if (isAdmin && !isCourtLocked) openCourtPlayerEditModal(court);
                                       }}
-                                      className={`w-full min-w-0 flex-1 min-h-[32px] bg-slate-900/85 px-2 py-1.5 rounded-lg border border-emerald-500/30 flex items-center justify-evenly gap-1.5 sm:gap-2 overflow-hidden transition ${
+                                      className={`w-full min-w-0 flex-1 min-h-[30px] bg-slate-900/85 px-1.5 py-1 rounded-lg border border-emerald-500/30 flex flex-nowrap items-center justify-center gap-1 overflow-hidden transition ${
                                         isAdmin && !isCourtLocked ? 'cursor-pointer hover:border-emerald-400/70' : ''
                                       }`}
                                     >
@@ -5558,11 +5601,16 @@ export default function TennisApp() {
                                             (matchedMember as any)?.avatarUrl ||
                                             (matchedMember as any)?.photoUrl;
                                           return (
-                                            <div key={idx} className="inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap shrink-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-tight">
-                                              <GradeBadge grade={grade} size="xs" />
-                                              <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
-                                              <span className="whitespace-nowrap">{clean}</span>
-                                            </div>
+                                            <React.Fragment key={idx}>
+                                              <div className="inline-flex items-center gap-0.5 min-w-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-none">
+                                                <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
+                                                <span className="truncate">{clean}</span>
+                                                <GradeBadge grade={grade} size="xs" />
+                                              </div>
+                                              {idx < validTeamB.length - 1 && (
+                                                <span className="text-slate-600 text-[10px] shrink-0">/</span>
+                                              )}
+                                            </React.Fragment>
                                           );
                                         })
                                       ) : (
@@ -5584,9 +5632,9 @@ export default function TennisApp() {
                               const sourceGroupLabel = (nextMatch as any)?.sourceGroup || courtGroupName;
                               const hasManualPull = Boolean(manualCrossGroupNext[court.courtNumber]);
                               return (
-                                <div className="bg-slate-950/80 border border-slate-750/90 rounded-xl p-3 text-[11px] space-y-2 shadow-inner">
+                                <div className="bg-slate-950/80 border border-slate-750/90 rounded-xl p-2 text-[11px] space-y-1.5 shadow-inner">
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="font-black text-amber-400 text-xs flex items-center gap-1.5 min-w-0">
+                                    <span className="font-black text-amber-400 text-[11px] flex items-center gap-1 min-w-0">
                                       <span className="shrink-0">⏳</span>
                                       <span className="truncate">
                                         NEXT 대기 {nextMatch ? `· ${sourceGroupLabel} · ${court.courtNumber}코트 · 경기 ${nextGameNum}` : ''}
@@ -5599,39 +5647,65 @@ export default function TennisApp() {
                                     </span>
                                     <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap shrink-0">
                                       {hasManualPull
-                                        ? '반영하기 버튼으로 즉시 투입'
+                                        ? '반영하기 클릭'
                                         : nextMatch
-                                        ? '경기종료 시 즉시 자동 투입'
+                                        ? '종료 시 자동 투입'
                                         : '대기 없음'}
                                     </span>
                                   </div>
                                   {nextMatch ? (
-                                    <div className="bg-slate-900/90 border border-slate-800 rounded-lg p-2 space-y-1">
-                                      <div className="text-slate-200 font-bold text-xs flex items-center justify-between gap-2">
-                                        <div className="text-emerald-300 truncate flex items-center gap-1 min-w-0">
+                                    <div className="bg-slate-900/90 border border-slate-800 rounded-lg px-2 py-1.5 space-y-1">
+                                      <div className="text-slate-200 font-bold text-[11px] sm:text-xs flex flex-nowrap items-center justify-between gap-1 overflow-hidden">
+                                        <div className="text-emerald-300 flex flex-nowrap items-center gap-0.5 min-w-0 overflow-hidden">
                                           {nextMatch.teamA.map((pStr: string, pIdx: number) => {
                                             const clean = formatPlayerNameWithAge(pStr);
                                             const gMatch = pStr.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
+                                            const rawName = pStr.split('(')[0].trim();
+                                            const matchedMember = safeRegisteredPlayers.find(
+                                              (rp) =>
+                                                rp.name === rawName ||
+                                                rp.name === clean ||
+                                                formatPlayerNameWithAge(rp.name) === clean
+                                            );
+                                            const avatarUrl =
+                                              (matchedMember as any)?.avatarUrl ||
+                                              (matchedMember as any)?.photoUrl;
                                             return (
-                                              <span key={pIdx} className="inline-flex items-center gap-1 shrink-0">
-                                                <GradeBadge grade={gMatch ? gMatch[1] : undefined} size="sm" />
-                                                <span className="truncate">{clean}</span>
-                                                {pIdx < nextMatch.teamA.length - 1 && <span className="text-slate-500 mx-0.5">/</span>}
-                                              </span>
+                                              <React.Fragment key={pIdx}>
+                                                <span className="inline-flex items-center gap-0.5 min-w-0">
+                                                  <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
+                                                  <span className="truncate">{clean}</span>
+                                                  <GradeBadge grade={gMatch ? gMatch[1] : undefined} size="xs" />
+                                                </span>
+                                                {pIdx < nextMatch.teamA.length - 1 && <span className="text-slate-600 text-[10px] shrink-0">/</span>}
+                                              </React.Fragment>
                                             );
                                           })}
                                         </div>
-                                        <span className="text-slate-600 font-black text-[10px] shrink-0">VS</span>
-                                        <div className="text-amber-300 text-right truncate flex items-center justify-end gap-1 min-w-0">
+                                        <span className="text-slate-600 font-black text-[10px] shrink-0 px-0.5">VS</span>
+                                        <div className="text-amber-300 flex flex-nowrap items-center justify-end gap-0.5 min-w-0 overflow-hidden">
                                           {nextMatch.teamB.map((pStr: string, pIdx: number) => {
                                             const clean = formatPlayerNameWithAge(pStr);
                                             const gMatch = pStr.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
+                                            const rawName = pStr.split('(')[0].trim();
+                                            const matchedMember = safeRegisteredPlayers.find(
+                                              (rp) =>
+                                                rp.name === rawName ||
+                                                rp.name === clean ||
+                                                formatPlayerNameWithAge(rp.name) === clean
+                                            );
+                                            const avatarUrl =
+                                              (matchedMember as any)?.avatarUrl ||
+                                              (matchedMember as any)?.photoUrl;
                                             return (
-                                              <span key={pIdx} className="inline-flex items-center gap-1 shrink-0">
-                                                <GradeBadge grade={gMatch ? gMatch[1] : undefined} size="sm" />
-                                                <span className="truncate">{clean}</span>
-                                                {pIdx < nextMatch.teamB.length - 1 && <span className="text-slate-500 mx-0.5">/</span>}
-                                              </span>
+                                              <React.Fragment key={pIdx}>
+                                                <span className="inline-flex items-center gap-0.5 min-w-0">
+                                                  <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
+                                                  <span className="truncate">{clean}</span>
+                                                  <GradeBadge grade={gMatch ? gMatch[1] : undefined} size="xs" />
+                                                </span>
+                                                {pIdx < nextMatch.teamB.length - 1 && <span className="text-slate-600 text-[10px] shrink-0">/</span>}
+                                              </React.Fragment>
                                             );
                                           })}
                                         </div>
@@ -8881,6 +8955,78 @@ export default function TennisApp() {
                 기권 확정 (상대 6점)
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 회원용 새 대회 개설 안내 팝업 모달 (참석 희망 / 불참 / 나중에 결정) */}
+      {pendingPopupAnnouncement && currentUser && (
+        <div className="fixed inset-0 z-[140] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-indigo-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
+            <div className="space-y-1.5">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/40 text-[10px] font-black">
+                📢 새 대회 개설 안내
+              </span>
+              <h3 className="text-base font-black text-white leading-snug">
+                {pendingPopupAnnouncement.name}
+              </h3>
+              <p className="text-xs text-slate-300">
+                일시: <strong className="text-amber-300">{pendingPopupAnnouncement.date}</strong> · 방식:{' '}
+                <strong className="text-emerald-300">
+                  {pendingPopupAnnouncement.format === 'TOURNAMENT'
+                    ? `토너먼트 (${pendingPopupAnnouncement.matchDiscipline === 'SINGLES' ? '단식' : '복식'})`
+                    : 'KDK 순환'}
+                </strong>
+              </p>
+            </div>
+
+            <p className="text-[11px] text-slate-400 bg-slate-950/70 border border-slate-800 rounded-xl p-3 leading-relaxed">
+              참석 희망을 선택하시면 운영진의 대회 참여선수 명단에 <strong className="text-emerald-300">자동으로 출전 희망</strong>으로 반영됩니다.
+            </p>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = await respondToAnnouncement(
+                    pendingPopupAnnouncement.id,
+                    currentUser.id,
+                    'attending'
+                  );
+                  setAnnouncements(next);
+                  await pushCloudSnapshotNow().catch(() => {});
+                }}
+                className="py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs shadow-lg cursor-pointer transition"
+              >
+                ✅ 참석 희망
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = await respondToAnnouncement(
+                    pendingPopupAnnouncement.id,
+                    currentUser.id,
+                    'declined'
+                  );
+                  setAnnouncements(next);
+                  await pushCloudSnapshotNow().catch(() => {});
+                }}
+                className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs cursor-pointer transition"
+              >
+                ❌ 불참
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                dismissAnnouncementTemporarily(pendingPopupAnnouncement.id);
+                setDismissedAnnouncementIds(readDismissedAnnouncementIds());
+              }}
+              className="w-full py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-400 text-[11px] font-bold border border-slate-800 cursor-pointer transition"
+            >
+              나중에 결정 (닫기)
+            </button>
           </div>
         </div>
       )}
