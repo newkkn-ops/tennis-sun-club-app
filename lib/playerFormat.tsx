@@ -262,31 +262,51 @@ export function GradeBadge({ grade, size = 'md' }: { grade?: string; size?: 'xs'
  * 클라이언트 측 프로필 사진 정사각형(160x160) 중앙 크롭 및 JPEG 압축 유틸
  */
 export async function compressAvatarImageFile(file: File, targetSize = 160): Promise<string> {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || typeof FileReader === 'undefined') {
+    throw new Error('현재 브라우저 환경에서는 이미지 업로드를 지원하지 않습니다.');
+  }
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('이미지 파일을 읽을 수 없습니다.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('지원하지 않는 이미지 형식입니다.'));
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = targetSize;
-        canvas.height = targetSize;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('이미지 캔버스를 초기화할 수 없습니다.'));
-          return;
+    try {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('이미지 파일을 읽을 수 없습니다.'));
+      reader.onload = () => {
+        try {
+          const img = new Image();
+          img.onerror = () => reject(new Error('지원하지 않는 이미지 형식입니다.'));
+          img.onload = () => {
+            try {
+              const canvas = document.createElement('canvas');
+              canvas.width = targetSize;
+              canvas.height = targetSize;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) {
+                reject(new Error('이미지 캔버스를 초기화할 수 없습니다.'));
+                return;
+              }
+              const w = img.naturalWidth || img.width || targetSize;
+              const h = img.naturalHeight || img.height || targetSize;
+              const side = Math.max(1, Math.min(w, h));
+              const sx = Math.floor((w - side) / 2);
+              const sy = Math.floor((h - side) / 2);
+              ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+              resolve(dataUrl);
+            } catch (canvasErr) {
+              console.error('[compressAvatarImageFile] canvas error:', canvasErr);
+              reject(new Error('이미지 리사이징 중 오류가 발생했습니다.'));
+            }
+          };
+          img.src = String(reader.result || '');
+        } catch (imgErr) {
+          console.error('[compressAvatarImageFile] image load error:', imgErr);
+          reject(new Error('이미지를 불러오는 중 오류가 발생했습니다.'));
         }
-        const side = Math.min(img.width, img.height);
-        const sx = Math.floor((img.width - side) / 2);
-        const sy = Math.floor((img.height - side) / 2);
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-        resolve(dataUrl);
       };
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
+      reader.readAsDataURL(file);
+    } catch (outerErr) {
+      console.error('[compressAvatarImageFile] outer error:', outerErr);
+      reject(new Error('이미지 파일 처리 중 오류가 발생했습니다.'));
+    }
   });
 }
 

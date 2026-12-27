@@ -6511,6 +6511,7 @@ export default function TennisApp() {
 
                 {/* 상단 회원 이름 옆 [✏️ 내 정보 수정] 버튼을 눌렀을 때만 개인정보 확인 및 수정 창 노출 */}
                 {isEditingMyProfile && (
+                  <SafeBoundary title="내 정보 수정">
                   <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-4 shadow-xl space-y-3">
                     <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
                       <div>
@@ -6706,6 +6707,7 @@ export default function TennisApp() {
                       </div>
                     </form>
                   </div>
+                  </SafeBoundary>
                 )}
 
                 {/* 2. 내 코트 배정 & 실시간 게임 진행사항 / 스코어 (운영자 배정 연동) */}

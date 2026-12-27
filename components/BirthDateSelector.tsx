@@ -5,6 +5,7 @@ import {
   buildBirthDate,
   getDaysInMonth,
   calculateKoreanManAge,
+  formatBirthDateDisplay,
   getBirthYearOptions,
 } from '../lib/age';
 
@@ -21,7 +22,7 @@ interface BirthDateSelectorProps {
 export default function BirthDateSelector({
   value,
   onChange,
-  label = '생년월일 (만 나이 자동 계산)',
+  label = '생년월일',
   required = false,
   compact = false,
   helperText,
@@ -120,7 +121,7 @@ export default function BirthDateSelector({
           </span>
         ) : (
           <span className="text-[10px] text-slate-500 font-medium">
-            년·월·일 선택 시 만 나이 표시
+            년·월·일 선택
           </span>
         )}
       </div>
