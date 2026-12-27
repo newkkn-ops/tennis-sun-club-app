@@ -14,6 +14,7 @@ export interface ClubCloudSnapshot {
   tournamentBrackets: Record<string, any>;
   tournamentCourtAssigns: Record<string, any>;
   tournamentCourtGroups: Record<string, any>;
+  tournamentAnnouncements?: any[];
 }
 
 const SYNC_ROW_ID = 'sun_club_main';
@@ -26,6 +27,7 @@ const KEY_GROUP_COURTS = 'sun_tennis_group_courts';
 const KEY_KDK_COURTS = 'sun_tennis_kdk_courts_v3';
 const KEY_KDK_POOL = 'sun_tennis_kdk_pool_v3';
 const KEY_MANUAL_TOUR_GROUPS = 'sun_tennis_manual_tour_groups_v1';
+const KEY_TOUR_ANNOUNCEMENTS = 'sun_tennis_tour_announcements_v1';
 
 const PREFIX_TOUR_BRACKET = 'sun_tennis_tournament_bracket_v3_';
 const PREFIX_TOUR_ASSIGN = 'sun_tennis_tournament_court_assign_v1_';
@@ -119,6 +121,10 @@ export function collectLocalSnapshot(overrides?: Partial<ClubCloudSnapshot>): Cl
     tournamentBrackets,
     tournamentCourtAssigns,
     tournamentCourtGroups,
+    tournamentAnnouncements: safeParseJson(
+      typeof window !== 'undefined' ? localStorage.getItem(KEY_TOUR_ANNOUNCEMENTS) : null,
+      []
+    ),
   };
 
   return {
@@ -191,6 +197,11 @@ export function applyCloudSnapshotToLocal(snapshot: ClubCloudSnapshot, force = f
           localStorage.setItem(k, JSON.stringify(v));
         }
       });
+    }
+
+    if (Array.isArray(snapshot.tournamentAnnouncements)) {
+      localStorage.setItem(KEY_TOUR_ANNOUNCEMENTS, JSON.stringify(snapshot.tournamentAnnouncements));
+      window.dispatchEvent(new CustomEvent('sun-tennis-announcements-sync', { detail: snapshot.tournamentAnnouncements }));
     }
 
     if (remoteVer > 0) {

@@ -8,6 +8,13 @@ import {
   resolvePlayerAge,
 } from '../lib/kdk';
 import { formatManAgeLabel } from '../lib/age';
+import {
+  TournamentAnnouncement,
+  readLocalAnnouncements,
+  upsertLocalAnnouncement,
+  ANNOUNCEMENTS_SYNC_EVENT,
+} from '../lib/tournamentAnnouncements';
+import { pushCloudSnapshotNow } from '../lib/cloudSync';
 
 export interface ParticipantPlayer {
   id: string;
@@ -109,6 +116,14 @@ export default function AdminTournamentManager({
 
   // 선수 필터 탭: 'ALL' | 'MEMBER' (가입회원) | 'GUEST' (미가입/임의선수)
   const [playerFilterTab, setPlayerFilterTab] = useState<'ALL' | 'MEMBER' | 'GUEST'>('ALL');
+  const [draftTournamentId] = useState<string>(
+    () => activeTournament?.id || `tour_draft_${Date.now()}`
+  );
+  const [announcements, setAnnouncements] = useState<TournamentAnnouncement[]>(() =>
+    readLocalAnnouncements()
+  );
+  const [adminDeselectedIds, setAdminDeselectedIds] = useState<Set<string>>(() => new Set());
+  const [announcementFeedback, setAnnouncementFeedback] = useState<string>('');
 
   // 3단계: 참여선수 선택 상태 (가입회원 + 미가입회원/임의선수 통합)
   const [selectedParticipants, setSelectedParticipants] = useState<ParticipantPlayer[]>(() => {
@@ -975,6 +990,76 @@ export default function AdminTournamentManager({
   const [manualTeamA2, setManualTeamA2] = useState<string>('');
   const [manualTeamB1, setManualTeamB1] = useState<string>('');
   const [manualTeamB2, setManualTeamB2] = useState<string>('');
+
+  // 공지 팝업 및 참석 응답 실시간 동기화 (Supabase Realtime / 포커스 / 주기 재조회)
+  useEffect(() => {
+    const syncAnn = () => setAnnouncements(readLocalAnnouncements());
+    window.addEventListener(ANNOUNCEMENTS_SYNC_EVENT, syncAnn);
+    window.addEventListener('storage', syncAnn);
+    window.addEventListener('focus', syncAnn);
+    const timer = window.setInterval(syncAnn, 5000);
+    return () => {
+      window.removeEventListener(ANNOUNCEMENTS_SYNC_EVENT, syncAnn);
+      window.removeEventListener('storage', syncAnn);
+      window.removeEventListener('focus', syncAnn);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const activeAnnouncement = useMemo(() => {
+    return (
+      announcements.find(
+        (a) =>
+          a.tournamentId === draftTournamentId ||
+          (activeTournament?.id && a.tournamentId === activeTournament.id)
+      ) || null
+    );
+  }, [announcements, draftTournamentId, activeTournament?.id]);
+
+  // 팝업에서 '참석 희망'을 누른 회원을 3번 참여선수 선택에 자동 반영 (관리자가 수동 해제한 경우는 존중)
+  useEffect(() => {
+    if (!activeAnnouncement?.attendances) return;
+    const attendingIds = Object.values(activeAnnouncement.attendances)
+      .filter((r) => r.status === 'attending')
+      .map((r) => r.memberId);
+    if (attendingIds.length === 0) return;
+
+    setSelectedParticipants((prev) => {
+      const prevIds = new Set(prev.map((p) => p.id));
+      const toAdd = allAvailablePlayers.filter(
+        (p) => attendingIds.includes(p.id) && !prevIds.has(p.id) && !adminDeselectedIds.has(p.id)
+      );
+      if (toAdd.length === 0) return prev;
+      return [...prev, ...toAdd];
+    });
+  }, [activeAnnouncement, allAvailablePlayers, adminDeselectedIds]);
+
+  const handleSendTournamentPopup = async () => {
+    if (!tourName.trim()) {
+      alert('먼저 1번에서 새로운 대회명을 입력해 주세요.');
+      setOpenSteps((prev) => ({ ...prev, step1: true }));
+      return;
+    }
+    const now = new Date().toISOString();
+    const ann: TournamentAnnouncement = {
+      id: activeAnnouncement?.id || `ann_${draftTournamentId}`,
+      tournamentId: draftTournamentId,
+      name: tourName.trim(),
+      date: tourDate || new Date().toISOString().split('T')[0],
+      format: tourFormat,
+      matchDiscipline: tourFormat === 'TOURNAMENT' ? matchDiscipline : 'DOUBLES',
+      status: 'recruiting',
+      createdAt: activeAnnouncement?.createdAt || now,
+      updatedAt: now,
+      attendances: activeAnnouncement?.attendances || {},
+    };
+    upsertLocalAnnouncement(ann);
+    setAnnouncements(readLocalAnnouncements());
+    setAnnouncementFeedback(
+      `✅ [${ann.name}] 회원 공지 팝업이 발송되었습니다! 회원이 '참석 희망'을 누르면 3번 참여선수에 자동 반영됩니다.`
+    );
+    await pushCloudSnapshotNow().catch(() => {});
+  };
 
   // 단계별 및 매치별 접기/펼치기 아코디언 상태 (기본값: 모두 접힌 상태 [수정 ▼] 로 시작)
   const [openSteps, setOpenSteps] = useState<Record<'step1' | 'step2' | 'step3' | 'step4', boolean>>({
@@ -2295,6 +2380,59 @@ export default function AdminTournamentManager({
       </div>
 
       {/* ================================================================= */}
+      {/* 중간 액션: 회원 공지 팝업 발송 (참석 희망 / 불참 응답 받기) */}
+      {/* ================================================================= */}
+      <div className="bg-gradient-to-r from-indigo-950/90 via-slate-900 to-emerald-950/80 border border-indigo-500/40 rounded-2xl p-3.5 shadow-xl space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/40 text-[10px] font-black">
+                중간 액션 · 공지 팝업
+              </span>
+              <h4 className="text-xs sm:text-sm font-black text-white truncate">
+                전 회원 새 대회 개설 알림 팝업 발송
+              </h4>
+            </div>
+            <p className="text-[11px] text-slate-300 mt-1">
+              1번(대회명)·2번(방식) 입력 후 팝업을 발송하면, 회원이 누른 <strong className="text-emerald-300">참석 희망</strong>이 3번 참여선수에 자동 반영됩니다.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleSendTournamentPopup}
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-emerald-500 hover:from-indigo-400 hover:to-emerald-400 text-white font-black text-xs shadow-lg cursor-pointer whitespace-nowrap shrink-0 transition"
+          >
+            {activeAnnouncement ? '🔄 공지 팝업 재발송' : '📢 회원 공지 팝업 발송'}
+          </button>
+        </div>
+
+        {activeAnnouncement && (() => {
+          const vals = Object.values(activeAnnouncement.attendances || {});
+          const attCnt = vals.filter((v) => v.status === 'attending').length;
+          const decCnt = vals.filter((v) => v.status === 'declined').length;
+          return (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] pt-1 border-t border-slate-800/80">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
+                ✓ 발송 완료 ({activeAnnouncement.name})
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-500/30 font-bold">
+                참석 희망 {attCnt}명
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                불참 응답 {decCnt}명
+              </span>
+            </div>
+          );
+        })()}
+
+        {announcementFeedback && (
+          <p className="text-[11px] font-bold text-emerald-300 bg-emerald-950/60 border border-emerald-500/30 rounded-lg px-2.5 py-1.5">
+            {announcementFeedback}
+          </p>
+        )}
+      </div>
+
+      {/* ================================================================= */}
       {/* STEP 3. 참여선수 선택 (접기/펼치기) */}
       {/* ================================================================= */}
       <div className="bg-slate-900 border border-slate-750 rounded-2xl p-3.5 shadow-xl space-y-3.5">
@@ -2371,43 +2509,87 @@ export default function AdminTournamentManager({
           </button>
         </div>
 
-        {/* 선수 선택 그리드 (가입회원 + 미가입회원) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-52 overflow-y-auto p-1">
-          {filteredPlayers.map((player) => {
+        {/* 선수 선택 그리드 (참석 희망 → 미응답 → 불참 응답 순 정렬) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto p-1">
+          {[...filteredPlayers]
+            .sort((a, b) => {
+              const stA = activeAnnouncement?.attendances?.[a.id]?.status || 'pending';
+              const stB = activeAnnouncement?.attendances?.[b.id]?.status || 'pending';
+              const rank = (s: string) => (s === 'attending' ? 0 : s === 'pending' ? 1 : 2);
+              return rank(stA) - rank(stB);
+            })
+            .map((player) => {
             const isSelected = selectedParticipants.some((p) => p.id === player.id);
+            const attStatus = activeAnnouncement?.attendances?.[player.id]?.status || 'pending';
+            const isDeclined = attStatus === 'declined';
+            const isAttending = attStatus === 'attending';
             const displayName = getDisambiguatedName(player, allAvailablePlayers);
             return (
               <button
                 key={player.id}
                 type="button"
-                onClick={() => togglePlayerSelection(player)}
+                onClick={() => {
+                  if (isSelected) {
+                    setAdminDeselectedIds((prev) => new Set(prev).add(player.id));
+                  } else {
+                    setAdminDeselectedIds((prev) => {
+                      const next = new Set(prev);
+                      next.delete(player.id);
+                      return next;
+                    });
+                  }
+                  togglePlayerSelection(player);
+                }}
                 className={`p-2.5 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
                   isSelected
                     ? player.isGuest
                       ? 'bg-amber-950/70 border-amber-400 text-white shadow-sm'
                       : 'bg-emerald-950/70 border-emerald-400 text-white shadow-sm'
+                    : isDeclined
+                    ? 'bg-slate-950/40 border-slate-800/70 text-slate-400 opacity-50 grayscale hover:opacity-80'
                     : player.isGuest
                     ? 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-amber-500/50'
                     : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-emerald-500/50'
                 }`}
               >
                 <div className="truncate pr-1">
-                  <div className="flex items-center gap-1.5 truncate">
+                  <div className="flex items-center gap-1 truncate">
                     <span
                       className={`text-xs font-bold truncate ${
-                        player.isGuest ? 'text-amber-200' : 'text-emerald-200'
+                        isDeclined && !isSelected
+                          ? 'text-slate-400'
+                          : player.isGuest
+                          ? 'text-amber-200'
+                          : 'text-emerald-200'
                       }`}
                     >
                       {displayName}
                     </span>
-                    {player.isGuest ? (
-                      <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold shrink-0">
-                        임의
+                    {isAttending && (
+                      <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 font-black shrink-0">
+                        팝업 참석 희망
                       </span>
-                    ) : (
-                      <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold shrink-0">
-                        회원
+                    )}
+                    {isDeclined && !isSelected && (
+                      <span className="text-[9px] px-1 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700 font-bold shrink-0">
+                        불참 응답
                       </span>
+                    )}
+                    {isDeclined && isSelected && (
+                      <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/25 text-amber-200 border border-amber-400/50 font-black shrink-0">
+                        불참 → 관리자 추가
+                      </span>
+                    )}
+                    {!isAttending && !isDeclined && (
+                      player.isGuest ? (
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold shrink-0">
+                          임의
+                        </span>
+                      ) : (
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold shrink-0">
+                          회원
+                        </span>
+                      )
                     )}
                   </div>
                 </div>

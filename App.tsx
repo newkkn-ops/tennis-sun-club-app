@@ -22,6 +22,14 @@ import {
   ClubCloudSnapshot,
 } from './lib/cloudSync';
 import {
+  TournamentAnnouncement,
+  readLocalAnnouncements,
+  readDismissedAnnouncementIds,
+  dismissAnnouncementTemporarily,
+  respondToAnnouncement,
+  ANNOUNCEMENTS_SYNC_EVENT,
+} from './lib/tournamentAnnouncements';
+import {
   clampTennisScoreAdjust,
   isValidTennisCompletedScore,
   isTiebreakDeuce,
@@ -338,6 +346,36 @@ export default function TennisApp() {
   const [activeTab, setActiveTab] = useState<'courts' | 'kdk' | 'tournament' | 'mypage' | 'admin'>('courts');
   const [role, setRole] = useState<'member' | 'admin'>('member');
   const isAdmin = role === 'admin';
+  const [announcements, setAnnouncements] = useState<TournamentAnnouncement[]>(() =>
+    readLocalAnnouncements()
+  );
+  const [dismissedAnnouncementIds, setDismissedAnnouncementIds] = useState<string[]>(() =>
+    readDismissedAnnouncementIds()
+  );
+
+  useEffect(() => {
+    const syncAnn = () => setAnnouncements(readLocalAnnouncements());
+    window.addEventListener(ANNOUNCEMENTS_SYNC_EVENT, syncAnn);
+    window.addEventListener('storage', syncAnn);
+    window.addEventListener('focus', syncAnn);
+    return () => {
+      window.removeEventListener(ANNOUNCEMENTS_SYNC_EVENT, syncAnn);
+      window.removeEventListener('storage', syncAnn);
+      window.removeEventListener('focus', syncAnn);
+    };
+  }, []);
+
+  const pendingPopupAnnouncement = useMemo(() => {
+    if (!currentUser?.id) return null;
+    return (
+      announcements.find(
+        (a) =>
+          a.status === 'recruiting' &&
+          !a.attendances?.[currentUser.id] &&
+          !dismissedAnnouncementIds.includes(a.id)
+      ) || null
+    );
+  }, [announcements, currentUser?.id, dismissedAnnouncementIds]);
 
   // ----------------------------------------------------
   // 1. 등록된 공식 선수(가입회원 + 승인대기 + 미가입회원/임의선수) 명부 풀 (Supabase public.users 실시간 연동)
@@ -8903,6 +8941,78 @@ export default function TennisApp() {
                 기권 확정 (상대 6점)
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 회원용 새 대회 개설 안내 팝업 모달 (참석 희망 / 불참 / 나중에 결정) */}
+      {pendingPopupAnnouncement && currentUser && (
+        <div className="fixed inset-0 z-[140] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-indigo-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
+            <div className="space-y-1.5">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/40 text-[10px] font-black">
+                📢 새 대회 개설 안내
+              </span>
+              <h3 className="text-base font-black text-white leading-snug">
+                {pendingPopupAnnouncement.name}
+              </h3>
+              <p className="text-xs text-slate-300">
+                일시: <strong className="text-amber-300">{pendingPopupAnnouncement.date}</strong> · 방식:{' '}
+                <strong className="text-emerald-300">
+                  {pendingPopupAnnouncement.format === 'TOURNAMENT'
+                    ? `토너먼트 (${pendingPopupAnnouncement.matchDiscipline === 'SINGLES' ? '단식' : '복식'})`
+                    : 'KDK 순환'}
+                </strong>
+              </p>
+            </div>
+
+            <p className="text-[11px] text-slate-400 bg-slate-950/70 border border-slate-800 rounded-xl p-3 leading-relaxed">
+              참석 희망을 선택하시면 운영진의 대회 참여선수 명단에 <strong className="text-emerald-300">자동으로 출전 희망</strong>으로 반영됩니다.
+            </p>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = await respondToAnnouncement(
+                    pendingPopupAnnouncement.id,
+                    currentUser.id,
+                    'attending'
+                  );
+                  setAnnouncements(next);
+                  await pushCloudSnapshotNow().catch(() => {});
+                }}
+                className="py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs shadow-lg cursor-pointer transition"
+              >
+                ✅ 참석 희망
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = await respondToAnnouncement(
+                    pendingPopupAnnouncement.id,
+                    currentUser.id,
+                    'declined'
+                  );
+                  setAnnouncements(next);
+                  await pushCloudSnapshotNow().catch(() => {});
+                }}
+                className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs cursor-pointer transition"
+              >
+                ❌ 불참
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                dismissAnnouncementTemporarily(pendingPopupAnnouncement.id);
+                setDismissedAnnouncementIds(readDismissedAnnouncementIds());
+              }}
+              className="w-full py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-400 text-[11px] font-bold border border-slate-800 cursor-pointer transition"
+            >
+              나중에 결정 (닫기)
+            </button>
           </div>
         </div>
       )}
