@@ -1016,24 +1016,6 @@ export default function AdminTournamentManager({
     );
   }, [announcements, draftTournamentId, activeTournament?.id]);
 
-  // 팝업에서 '참석 희망'을 누른 회원을 3번 참여선수 선택에 자동 반영 (관리자가 수동 해제한 경우는 존중)
-  useEffect(() => {
-    if (!activeAnnouncement?.attendances) return;
-    const attendingIds = Object.values(activeAnnouncement.attendances)
-      .filter((r) => r.status === 'attending')
-      .map((r) => r.memberId);
-    if (attendingIds.length === 0) return;
-
-    setSelectedParticipants((prev) => {
-      const prevIds = new Set(prev.map((p) => p.id));
-      const toAdd = allAvailablePlayers.filter(
-        (p) => attendingIds.includes(p.id) && !prevIds.has(p.id) && !adminDeselectedIds.has(p.id)
-      );
-      if (toAdd.length === 0) return prev;
-      return [...prev, ...toAdd];
-    });
-  }, [activeAnnouncement, allAvailablePlayers, adminDeselectedIds]);
-
   const handleSendTournamentPopup = async () => {
     if (!tourName.trim()) {
       alert('먼저 1번에서 새로운 대회명을 입력해 주세요.');
@@ -1143,6 +1125,24 @@ export default function AdminTournamentManager({
       return changed ? next : prev;
     });
   }, [registeredUsers]);
+
+  // 팝업에서 '참석 희망'을 누른 회원을 3번 참여선수 선택에 자동 반영 (관리자가 수동 해제한 경우는 존중)
+  useEffect(() => {
+    if (!activeAnnouncement?.attendances) return;
+    const attendingIds = Object.values(activeAnnouncement.attendances)
+      .filter((r) => r.status === 'attending')
+      .map((r) => r.memberId);
+    if (attendingIds.length === 0) return;
+
+    setSelectedParticipants((prev) => {
+      const prevIds = new Set(prev.map((p) => p.id));
+      const toAdd = allAvailablePlayers.filter(
+        (p) => attendingIds.includes(p.id) && !prevIds.has(p.id) && !adminDeselectedIds.has(p.id)
+      );
+      if (toAdd.length === 0) return prev;
+      return [...prev, ...toAdd];
+    });
+  }, [activeAnnouncement, allAvailablePlayers, adminDeselectedIds]);
 
   const filteredPlayers = allAvailablePlayers.filter((p) => {
     if (playerFilterTab === 'MEMBER') return !p.isGuest;
