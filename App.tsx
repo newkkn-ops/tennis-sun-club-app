@@ -5558,10 +5558,9 @@ export default function TennisApp() {
                                             (matchedMember as any)?.photoUrl;
                                           return (
                                             <React.Fragment key={idx}>
-                                              <div className="inline-flex items-center gap-0.5 min-w-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-none">
+                                              <div className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-xs sm:text-[13px] font-bold text-slate-100 leading-none">
                                                 <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
-                                                <span className="truncate">{clean}</span>
-                                                <GradeBadge grade={grade} size="xs" />
+                                                <span className="whitespace-nowrap">{clean}</span>
                                               </div>
                                               {idx < validTeamA.length - 1 && (
                                                 <span className="text-slate-600 text-[10px] shrink-0">/</span>
@@ -5602,10 +5601,9 @@ export default function TennisApp() {
                                             (matchedMember as any)?.photoUrl;
                                           return (
                                             <React.Fragment key={idx}>
-                                              <div className="inline-flex items-center gap-0.5 min-w-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-none">
+                                              <div className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-xs sm:text-[13px] font-bold text-slate-100 leading-none">
                                                 <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
-                                                <span className="truncate">{clean}</span>
-                                                <GradeBadge grade={grade} size="xs" />
+                                                <span className="whitespace-nowrap">{clean}</span>
                                               </div>
                                               {idx < validTeamB.length - 1 && (
                                                 <span className="text-slate-600 text-[10px] shrink-0">/</span>
