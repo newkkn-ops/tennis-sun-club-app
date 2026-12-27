@@ -2348,125 +2348,154 @@ export default function KdkCourtOperations({
             </div>
 
             {/* 1등 / 2등 / 3등 메달 포디움 카드 */}
-            {activeCourtStandings.length >= 3 && (
-              <div className="grid grid-cols-3 gap-2">
-                {/* 1등 */}
-                <div className="bg-gradient-to-b from-amber-500/25 to-slate-950 p-3 rounded-2xl border border-amber-400/60 text-center space-y-1.5 shadow-lg">
-                  <span className="text-xl block">🥇</span>
-                  <span className="text-[10px] font-black text-amber-300 block">1등 (우승)</span>
-                  <div className="flex items-center justify-center gap-1 min-w-0">
-                    <GradeBadge grade={activeCourtStandings[0].grade} size="sm" />
-                    <span className="text-xs font-black text-white truncate">
-                      {formatPlayerCleanName(activeCourtStandings[0].name)}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-emerald-300 font-bold">
-                    {activeCourtStandings[0].wins}승 · 득실{' '}
-                    {activeCourtStandings[0].pointDiff >= 0
-                      ? `+${activeCourtStandings[0].pointDiff}`
-                      : activeCourtStandings[0].pointDiff}
-                  </p>
-                  <p className="text-[10px] text-slate-300 font-normal">
-                  </p>
-                </div>
+            {(() => {
+              const safeMemberPool = Array.isArray(availablePlayers) ? availablePlayers : [];
+              const resolveStandingAvatarUrl = (row: { playerId?: string; name?: string; avatarUrl?: string }): string | undefined => {
+                if (row?.avatarUrl) return row.avatarUrl;
+                const cleanTarget = formatPlayerCleanName(row?.name || '');
+                const found = safeMemberPool.find(
+                  (cp: any) =>
+                    cp &&
+                    (cp.id === row?.playerId ||
+                      cp.name === row?.name ||
+                      (cleanTarget && formatPlayerCleanName(cp.name || '') === cleanTarget))
+                );
+                return found?.avatarUrl || found?.photoUrl || undefined;
+              };
 
-                {/* 2등 */}
-                <div className="bg-gradient-to-b from-slate-400/20 to-slate-950 p-3 rounded-2xl border border-slate-400/50 text-center space-y-1.5 shadow-md">
-                  <span className="text-xl block">🥈</span>
-                  <span className="text-[10px] font-black text-slate-300 block">2등 (준우승)</span>
-                  <div className="flex items-center justify-center gap-1 min-w-0">
-                    <GradeBadge grade={activeCourtStandings[1].grade} size="sm" />
-                    <span className="text-xs font-black text-white truncate">
-                      {formatPlayerCleanName(activeCourtStandings[1].name)}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-emerald-300 font-bold">
-                    {activeCourtStandings[1].wins}승 · 득실{' '}
-                    {activeCourtStandings[1].pointDiff >= 0
-                      ? `+${activeCourtStandings[1].pointDiff}`
-                      : activeCourtStandings[1].pointDiff}
-                  </p>
-                  <p className="text-[10px] text-slate-300 font-normal">
-                  </p>
-                </div>
-
-                {/* 3등 */}
-                <div className="bg-gradient-to-b from-orange-600/20 to-slate-950 p-3 rounded-2xl border border-orange-500/50 text-center space-y-1.5 shadow-md">
-                  <span className="text-xl block">🥉</span>
-                  <span className="text-[10px] font-black text-orange-300 block">3등 (입상)</span>
-                  <div className="flex items-center justify-center gap-1 min-w-0">
-                    <GradeBadge grade={activeCourtStandings[2].grade} size="sm" />
-                    <span className="text-xs font-black text-white truncate">
-                      {formatPlayerCleanName(activeCourtStandings[2].name)}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-emerald-300 font-bold">
-                    {activeCourtStandings[2].wins}승 · 득실{' '}
-                    {activeCourtStandings[2].pointDiff >= 0
-                      ? `+${activeCourtStandings[2].pointDiff}`
-                      : activeCourtStandings[2].pointDiff}
-                  </p>
-                  <p className="text-[10px] text-slate-300 font-normal">
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* 코트별 상세 순위 테이블 */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-center text-xs">
-                <thead>
-                  <tr className="text-slate-400 border-b border-slate-800 text-[10px]">
-                    <th className="py-1.5">순위</th>
-                    <th className="py-1.5 text-left px-2">선수</th>
-                    <th className="py-1.5">승-패</th>
-                    <th className="py-1.5">득실</th>
-                    <th className="py-1.5">득점</th>
-                    <th className="py-1.5 text-amber-400">만 나이</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60">
-                  {activeCourtStandings.map((s) => (
-                    <tr
-                      key={s.playerId}
-                      className={s.rank <= 3 ? 'bg-amber-400/5 font-bold' : ''}
-                    >
-                      <td className="py-2">
-                        {s.rank === 1
-                          ? '🥇 1등'
-                          : s.rank === 2
-                          ? '🥈 2등'
-                          : s.rank === 3
-                          ? '🥉 3등'
-                          : `${s.rank}위`}
-                      </td>
-                      <td className="py-2 text-left px-2 text-white">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <GradeBadge grade={s.grade} size="sm" />
-                          <span className="font-bold truncate">{formatPlayerCleanName(s.name)}</span>
-                          <span className="text-[10px] text-slate-400 font-normal whitespace-nowrap">
+              return (
+                <>
+                  {activeCourtStandings.length >= 3 && (
+                    <div className="grid grid-cols-3 gap-2">
+                      {/* 1등 */}
+                      <div className="bg-gradient-to-b from-amber-500/25 to-slate-950 p-2.5 sm:p-3 rounded-2xl border border-amber-400/60 text-center space-y-1.5 shadow-lg">
+                        <span className="text-xl block">🥇</span>
+                        <span className="text-[10px] font-black text-amber-300 block">1등 (우승)</span>
+                        <div className="flex items-center justify-center gap-1 min-w-0">
+                          <PlayerAvatar
+                            avatarUrl={resolveStandingAvatarUrl(activeCourtStandings[0])}
+                            name={activeCourtStandings[0].name}
+                            size="sm"
+                          />
+                          <span className="text-xs font-black text-white truncate">
+                            {formatPlayerCleanName(activeCourtStandings[0].name)}
                           </span>
+                          <GradeBadge grade={activeCourtStandings[0].grade} size="sm" />
                         </div>
-                        {s.tieBreakApplied && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold inline-block mt-0.5">
-                            ⚖️ {s.tieBreakReason}
+                        <p className="text-[10px] text-emerald-300 font-bold">
+                          {activeCourtStandings[0].wins}승 · 득실{' '}
+                          {activeCourtStandings[0].pointDiff >= 0
+                            ? `+${activeCourtStandings[0].pointDiff}`
+                            : activeCourtStandings[0].pointDiff}
+                        </p>
+                      </div>
+
+                      {/* 2등 */}
+                      <div className="bg-gradient-to-b from-slate-400/20 to-slate-950 p-2.5 sm:p-3 rounded-2xl border border-slate-400/50 text-center space-y-1.5 shadow-md">
+                        <span className="text-xl block">🥈</span>
+                        <span className="text-[10px] font-black text-slate-300 block">2등 (준우승)</span>
+                        <div className="flex items-center justify-center gap-1 min-w-0">
+                          <PlayerAvatar
+                            avatarUrl={resolveStandingAvatarUrl(activeCourtStandings[1])}
+                            name={activeCourtStandings[1].name}
+                            size="sm"
+                          />
+                          <span className="text-xs font-black text-white truncate">
+                            {formatPlayerCleanName(activeCourtStandings[1].name)}
                           </span>
-                        )}
-                      </td>
-                      <td className="py-2 text-emerald-400">
-                        {s.wins}승 {s.losses}패
-                      </td>
-                      <td className="py-2 text-slate-300">
-                        {s.pointDiff >= 0 ? `+${s.pointDiff}` : s.pointDiff}
-                      </td>
-                      <td className="py-2 text-white font-bold">{s.pointsFor}</td>
-                      <td className="py-2 font-black text-amber-400">
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          <GradeBadge grade={activeCourtStandings[1].grade} size="sm" />
+                        </div>
+                        <p className="text-[10px] text-emerald-300 font-bold">
+                          {activeCourtStandings[1].wins}승 · 득실{' '}
+                          {activeCourtStandings[1].pointDiff >= 0
+                            ? `+${activeCourtStandings[1].pointDiff}`
+                            : activeCourtStandings[1].pointDiff}
+                        </p>
+                      </div>
+
+                      {/* 3등 */}
+                      <div className="bg-gradient-to-b from-orange-600/20 to-slate-950 p-2.5 sm:p-3 rounded-2xl border border-orange-500/50 text-center space-y-1.5 shadow-md">
+                        <span className="text-xl block">🥉</span>
+                        <span className="text-[10px] font-black text-orange-300 block">3등 (입상)</span>
+                        <div className="flex items-center justify-center gap-1 min-w-0">
+                          <PlayerAvatar
+                            avatarUrl={resolveStandingAvatarUrl(activeCourtStandings[2])}
+                            name={activeCourtStandings[2].name}
+                            size="sm"
+                          />
+                          <span className="text-xs font-black text-white truncate">
+                            {formatPlayerCleanName(activeCourtStandings[2].name)}
+                          </span>
+                          <GradeBadge grade={activeCourtStandings[2].grade} size="sm" />
+                        </div>
+                        <p className="text-[10px] text-emerald-300 font-bold">
+                          {activeCourtStandings[2].wins}승 · 득실{' '}
+                          {activeCourtStandings[2].pointDiff >= 0
+                            ? `+${activeCourtStandings[2].pointDiff}`
+                            : activeCourtStandings[2].pointDiff}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 코트별 상세 순위 테이블 */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-center text-xs">
+                      <thead>
+                        <tr className="text-slate-400 border-b border-slate-800 text-[10px]">
+                          <th className="py-1.5 w-14">순위</th>
+                          <th className="py-1.5 text-left px-2">선수</th>
+                          <th className="py-1.5 w-16">승-패</th>
+                          <th className="py-1.5 w-12">득실</th>
+                          <th className="py-1.5 w-12">득점</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60">
+                        {activeCourtStandings.map((s) => (
+                          <tr
+                            key={s.playerId}
+                            className={s.rank <= 3 ? 'bg-amber-400/5 font-bold' : ''}
+                          >
+                            <td className="py-2 whitespace-nowrap">
+                              {s.rank === 1
+                                ? '🥇 1등'
+                                : s.rank === 2
+                                ? '🥈 2등'
+                                : s.rank === 3
+                                ? '🥉 3등'
+                                : `${s.rank}위`}
+                            </td>
+                            <td className="py-2 text-left px-2 text-white">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <PlayerAvatar
+                                  avatarUrl={resolveStandingAvatarUrl(s)}
+                                  name={s.name}
+                                  size="sm"
+                                />
+                                <span className="font-bold truncate">{formatPlayerCleanName(s.name)}</span>
+                                <GradeBadge grade={s.grade} size="sm" />
+                              </div>
+                              {s.tieBreakApplied && (
+                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold inline-block mt-0.5">
+                                  ⚖️ {s.tieBreakReason}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 text-emerald-400 whitespace-nowrap">
+                              {s.wins}승 {s.losses}패
+                            </td>
+                            <td className="py-2 text-slate-300 whitespace-nowrap">
+                              {s.pointDiff >= 0 ? `+${s.pointDiff}` : s.pointDiff}
+                            </td>
+                            <td className="py-2 text-white font-bold whitespace-nowrap">{s.pointsFor}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
