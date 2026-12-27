@@ -2141,6 +2141,21 @@ export default function KdkCourtOperations({
               );
 
               const renderScoreBoardGameCard = (g: CourtKdkGame) => {
+                const safePlayersList = Array.isArray(availablePlayers) ? availablePlayers : [];
+                const resolvePlayerAvatarUrl = (player: any): string | undefined => {
+                  if (!player) return undefined;
+                  const direct = player.avatarUrl || player.photoUrl;
+                  if (direct) return direct;
+                  const cleanTarget = formatPlayerCleanName(player.name || '');
+                  const found = safePlayersList.find(
+                    (cp: any) =>
+                      cp &&
+                      (cp.id === player.id ||
+                        cp.name === player.name ||
+                        (cleanTarget && formatPlayerCleanName(cp.name || '') === cleanTarget))
+                  );
+                  return found?.avatarUrl || found?.photoUrl || undefined;
+                };
                 const ageA0 = resolvePlayerAge(g.teamA[0], 40);
                 const ageA1 = resolvePlayerAge(g.teamA[1], 40);
                 const ageB0 = resolvePlayerAge(g.teamB[0], 40);
@@ -2210,22 +2225,22 @@ export default function KdkCourtOperations({
                         <div className="font-bold text-emerald-300 flex items-center gap-1.5 whitespace-nowrap shrink-0">
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[0].id) && <span className="shrink-0">🌟</span>}
                           <GradeBadge grade={g.teamA[0].grade} size="sm" />
-                          <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamA[0].name)}</span>
                           <PlayerAvatar
-                            avatarUrl={(g.teamA[0] as any).avatarUrl || (clubPlayers.find((cp: any) => cp.id === g.teamA[0].id || cp.name === g.teamA[0].name) as any)?.avatarUrl}
+                            avatarUrl={resolvePlayerAvatarUrl(g.teamA[0])}
                             name={g.teamA[0].name}
                             size="sm"
                           />
+                          <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamA[0].name)}</span>
                         </div>
                         <div className="font-bold text-emerald-300 flex items-center gap-1.5 whitespace-nowrap shrink-0">
                           {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamA[1].id) && <span className="shrink-0">🌟</span>}
                           <GradeBadge grade={g.teamA[1].grade} size="sm" />
-                          <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamA[1].name)}</span>
                           <PlayerAvatar
-                            avatarUrl={(g.teamA[1] as any).avatarUrl || (clubPlayers.find((cp: any) => cp.id === g.teamA[1].id || cp.name === g.teamA[1].name) as any)?.avatarUrl}
+                            avatarUrl={resolvePlayerAvatarUrl(g.teamA[1])}
                             name={g.teamA[1].name}
                             size="sm"
                           />
+                          <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamA[1].name)}</span>
                         </div>
                       </div>
 
@@ -2245,22 +2260,22 @@ export default function KdkCourtOperations({
                           <div className="font-bold text-amber-300 flex items-center gap-1.5 whitespace-nowrap shrink-0">
                             {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[0].id) && <span className="shrink-0">🌟</span>}
                             <GradeBadge grade={g.teamB[0].grade} size="sm" />
-                            <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamB[0].name)}</span>
                             <PlayerAvatar
-                              avatarUrl={(g.teamB[0] as any).avatarUrl || (clubPlayers.find((cp: any) => cp.id === g.teamB[0].id || cp.name === g.teamB[0].name) as any)?.avatarUrl}
+                              avatarUrl={resolvePlayerAvatarUrl(g.teamB[0])}
                               name={g.teamB[0].name}
                               size="sm"
                             />
+                            <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamB[0].name)}</span>
                           </div>
                           <div className="font-bold text-amber-300 flex items-center gap-1.5 whitespace-nowrap shrink-0">
                             {activeCourt.assignMode === 'SEED_AUTO' && activeCourt.seedPlayerIds.includes(g.teamB[1].id) && <span className="shrink-0">🌟</span>}
                             <GradeBadge grade={g.teamB[1].grade} size="sm" />
-                            <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamB[1].name)}</span>
                             <PlayerAvatar
-                              avatarUrl={(g.teamB[1] as any).avatarUrl || (clubPlayers.find((cp: any) => cp.id === g.teamB[1].id || cp.name === g.teamB[1].name) as any)?.avatarUrl}
+                              avatarUrl={resolvePlayerAvatarUrl(g.teamB[1])}
                               name={g.teamB[1].name}
                               size="sm"
                             />
+                            <span className="truncate whitespace-nowrap">{formatPlayerCleanName(g.teamB[1].name)}</span>
                           </div>
                         </div>
                       </div>

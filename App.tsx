@@ -5499,9 +5499,20 @@ export default function TennisApp() {
                                           const clean = formatPlayerNameWithAge(m) || m;
                                           const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
                                           const grade = gradeMatch ? gradeMatch[1] : undefined;
+                                          const rawName = m.split('(')[0].trim();
+                                          const matchedMember = safeRegisteredPlayers.find(
+                                            (rp) =>
+                                              rp.name === rawName ||
+                                              rp.name === clean ||
+                                              formatPlayerNameWithAge(rp.name) === clean
+                                          );
+                                          const avatarUrl =
+                                            (matchedMember as any)?.avatarUrl ||
+                                            (matchedMember as any)?.photoUrl;
                                           return (
                                             <div key={idx} className="inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap shrink-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-tight">
                                               <GradeBadge grade={grade} size="xs" />
+                                              <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
                                               <span className="whitespace-nowrap">{clean}</span>
                                             </div>
                                           );
@@ -5527,9 +5538,20 @@ export default function TennisApp() {
                                           const clean = formatPlayerNameWithAge(m) || m;
                                           const gradeMatch = m.match(/\((금배|은배|동배|국화|개나리|시니어|테린이|신인)/);
                                           const grade = gradeMatch ? gradeMatch[1] : undefined;
+                                          const rawName = m.split('(')[0].trim();
+                                          const matchedMember = safeRegisteredPlayers.find(
+                                            (rp) =>
+                                              rp.name === rawName ||
+                                              rp.name === clean ||
+                                              formatPlayerNameWithAge(rp.name) === clean
+                                          );
+                                          const avatarUrl =
+                                            (matchedMember as any)?.avatarUrl ||
+                                            (matchedMember as any)?.photoUrl;
                                           return (
                                             <div key={idx} className="inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap shrink-0 text-[11px] sm:text-xs font-bold text-slate-100 leading-tight">
                                               <GradeBadge grade={grade} size="xs" />
+                                              <PlayerAvatar avatarUrl={avatarUrl} name={clean} size="xs" />
                                               <span className="whitespace-nowrap">{clean}</span>
                                             </div>
                                           );
